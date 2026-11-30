@@ -1,0 +1,141 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import Anthropic from "@anthropic-ai/sdk";
+import type { EditRequest, StreamEvent } from "../src/lib/protocol.ts";
+
+const MODEL = "claude-opus-5-5";
+
+const SYSTEM = `You are the editing engine inside a rich-text document editor. The user gives you a document and an instruction; your output replaces content in their document and is then shown to them as a diff they accept or reject block by block.
+
+The document is HTML with exactly one top-level block element per line: <p>, <h1>-<h3>, <ul>, <ol>, <ul data-type="taskList">, <blockquote>, <pre><code>, <hr>. Inline formatting uses <strong>, <em>, <u>, <s>, <code>, <a href>, <mark>, and <span style> for color, font family and font size (pt). Write your output in the same format: one top-level block per line, never split a block across lines, no other tags.
+
+Output only the revised HTML: no preamble, no explanation, no code fences. Copy every block the instruction does not ask you to change exactly, including its attributes (style="text-align: ...", data-type, data-checked, data-color) and inline formatting, so the diff shows only real edits. Never add empty blocks such as <p></p> for spacing; every block you write must have content (empty blocks already in the document are copied as they are). Write in the document's language unless told otherwise.`;
+
+function buildPrompt(req: EditRequest): string {
+  const { text, instruction, selection, mode } = req;
+  const ask = `<instruction>\n${instruction}\n</instruction>`;
+  if (!selection) {
+    return `<document>\n${text}\n</document>\n\n${ask}\n\nReturn the full revised document.`;
+  }
+  const lines = text.split("\n");
+  const marked = [
+    ...lines.slice(0, selection.start),
+    "<selection>",
+    ...lines.slice(selection.start, selection.end + 1),
+    "</selection>",
+    ...lines.slice(selection.end + 1),
+  ].join("\n");
+  if (mode === "write") {
+    return `<document>\n${marked}\n</document>\n\n${ask}\n\nThe empty block inside <selection> marks a spot where the user wants new content. Write it following the instruction, continuing naturally from the surrounding blocks (language, tone, formatting). Return only the new blocks, without the <selection> tags.`;
+  }
+  return `<document>\n${marked}\n</document>\n\n${ask}\n\nApply the instruction to the blocks inside <selection> only; the rest is context. Return only the rewritten blocks that replace the selection, without the <selection> tags.`;
+}
+
+function readJson(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", (chunk: string) => (body += chunk));
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(body));
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function isEditRequest(v: unknown): v is EditRequest {
+  if (typeof v !== "object" || v === null) return false;
+  const r = v as Record<string, unknown>;
+  if (typeof r.text !== "string" || typeof r.instruction !== "string") return false;
+  if (r.mode !== undefined && r.mode !== "edit" && r.mode !== "write") return false;
+  if (r.selection === undefined || r.selection === null) return true;
+  const s = r.selection as Record<string, unknown>;
+  return typeof s.start === "number" && typeof s.end === "number" && s.start <= s.end;
+}
+
+function describeError(err: unknown): string {
+  if (err instanceof Anthropic.AuthenticationError) return "API key inválida. Revisa ANTHROPIC_API_KEY en .env.local.";
+  if (err instanceof Anthropic.PermissionDeniedError) return "La API key no tiene permiso para este modelo.";
+  if (err instanceof Anthropic.RateLimitError) return "Rate limit alcanzado. Prueba en unos segundos.";
+  if (err instanceof Anthropic.APIError) return `Error de la API (${err.status ?? "red"}): ${err.message}`;
+  if (err instanceof Error) return err.message;
+  return String(err);
+}
+
+export function createEditHandler(apiKey: string | undefined) {
+  let client: Anthropic | undefined;
+
+  return async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.method !== "POST") {
+      res.statusCode = 405;
+      res.end();
+      return;
+    }
+
+    let body: unknown;
+    try {
+      body = await readJson(req);
+    } catch {
+      res.statusCode = 400;
+      res.end("invalid JSON");
+      return;
+    }
+    if (!isEditRequest(body)) {
+      res.statusCode = 400;
+      res.end("invalid request");
+      return;
+    }
+
+    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache");
+    const send = (e: StreamEvent) => res.write(JSON.stringify(e) + "\n");
+    const fail = (err: unknown) =>
+      send({
+        type: "error",
+        message: apiKey ? describeError(err) : `Falta ANTHROPIC_API_KEY en .env.local. (${describeError(err)})`,
+      });
+
+    try {
+      // Lazy so the dev server boots without a key; without one the SDK falls back to env / `ant auth` profile.
+      client ??= new Anthropic(apiKey ? { apiKey } : {});
+    } catch (err) {
+      fail(err);
+      res.end();
+      return;
+    }
+
+    const stream = client.beta.messages.stream({
+      model: MODEL,
+      max_tokens: 64000,
+      output_config: { effort: "medium" },
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: SYSTEM,
+      messages: [{ role: "user", content: buildPrompt(body) }],
+    });
+
+    res.on("close", () => {
+      if (!res.writableEnded) stream.abort();
+    });
+
+    stream.on("text", (delta) => send({ type: "text", text: delta }));
+
+    try {
+      const final = await stream.finalMessage();
+      if (final.stop_reason === "refusal") {
+        send({ type: "error", message: "Claude rechazó la petición." });
+      } else if (final.stop_reason === "max_tokens") {
+        send({ type: "error", message: "La respuesta se cortó por longitud." });
+      } else {
+        send({ type: "done", model: final.model });
+      }
+    } catch (err) {
+      if (err instanceof Anthropic.APIUserAbortError) return;
+      fail(err);
+    }
+    res.end();
+  };
+}

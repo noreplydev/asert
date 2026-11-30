@@ -1,0 +1,301 @@
+import { type Editor, useEditorState } from "@tiptap/react";
+import { useEffect, useRef, useState } from "react";
+import { FontSizeControl } from "./FontSizeControl";
+import {
+  Baseline,
+  CodeXml,
+  Bold,
+  Highlighter,
+  Italic,
+  Link,
+  List,
+  ListOrdered,
+  Ellipsis,
+  ListChecks,
+  SeparatorHorizontal,
+  Redo2,
+  RemoveFormatting,
+  Strikethrough,
+  TextQuote,
+  TextAlignCenter,
+  TextAlignEnd,
+  TextAlignJustify,
+  TextAlignStart,
+  Underline,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
+
+const FONTS = [
+  { label: "Geist", value: "" },
+  { label: "Arial", value: "Arial, sans-serif" },
+  { label: "Georgia", value: "Georgia, serif" },
+  { label: "Times New Roman", value: '"Times New Roman", serif' },
+  { label: "Courier New", value: '"Courier New", monospace' },
+  { label: "Verdana", value: "Verdana, sans-serif" },
+];
+
+const HIGHLIGHT = "#fff475";
+
+/** Defaults in pt; must match the .doc-content sizes in styles.css. */
+const BLOCK_PT = { p: 11, h1: 20, h2: 16, h3: 14 } as const;
+
+/** Pasted content may carry px or other units; the control speaks pt like Docs. */
+function toPt(size: string | undefined): number | null {
+  const m = size?.match(/^([\d.]+)(pt|px)$/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Math.round((m[2] === "px" ? n * 0.75 : n) * 10) / 10;
+}
+
+function Btn({
+  icon: Icon,
+  label,
+  active,
+  disabled,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`tb-btn ${active ? "on" : ""}`}
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+    >
+      <Icon size={16} strokeWidth={1.75} />
+    </button>
+  );
+}
+
+const Sep = () => <span className="tb-sep" />;
+
+interface MoreItem {
+  icon: LucideIcon;
+  label: string;
+  active?: boolean;
+  run: () => void;
+}
+
+/** Less-used block tools, out of the bar until asked for. */
+function More({ items, disabled }: { items: (MoreItem | "sep")[]; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const anyActive = items.some((i) => i !== "sep" && i.active);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  return (
+    <div className="tb-more" ref={ref}>
+      <button
+        type="button"
+        className={`tb-btn ${open ? "open" : ""} ${anyActive ? "has-active" : ""}`}
+        title="Más"
+        aria-label="Más herramientas"
+        aria-expanded={open}
+        disabled={disabled}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Ellipsis size={16} strokeWidth={1.75} />
+      </button>
+      {open && (
+        <div className="tb-more-panel" role="menu" onMouseDown={(e) => e.preventDefault()}>
+          {items.map((item, i) =>
+            item === "sep" ? (
+              <div key={i} className="menu-sep" />
+            ) : (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={!!item.active}
+                className={`tb-more-item ${item.active ? "on" : ""}`}
+                onClick={() => {
+                  item.run();
+                  setOpen(false);
+                }}
+              >
+                <item.icon size={16} strokeWidth={1.75} />
+                {item.label}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?: boolean }) {
+  const s = useEditorState({
+    editor,
+    selector: ({ editor: e }) =>
+      e && {
+        block: e.isActive("heading", { level: 1 })
+          ? "h1"
+          : e.isActive("heading", { level: 2 })
+            ? "h2"
+            : e.isActive("heading", { level: 3 })
+              ? "h3"
+              : "p",
+        font: (e.getAttributes("textStyle").fontFamily as string | undefined) ?? "",
+        size: toPt(e.getAttributes("textStyle").fontSize as string | undefined),
+        color: (e.getAttributes("textStyle").color as string | undefined) ?? "#202124",
+        bold: e.isActive("bold"),
+        italic: e.isActive("italic"),
+        underline: e.isActive("underline"),
+        strike: e.isActive("strike"),
+        highlight: e.isActive("highlight"),
+        link: e.isActive("link"),
+        align: (["left", "center", "right", "justify"] as const).find((a) => e.isActive({ textAlign: a })) ?? "left",
+        bullet: e.isActive("bulletList"),
+        ordered: e.isActive("orderedList"),
+        task: e.isActive("taskList"),
+        quote: e.isActive("blockquote"),
+        code: e.isActive("codeBlock"),
+        canUndo: e.can().undo(),
+        canRedo: e.can().redo(),
+      },
+  });
+
+  const off = disabled || !editor || !s;
+  const run = () => editor!.chain().focus();
+
+  const setLink = () => {
+    if (s?.link) return run().extendMarkRange("link").unsetLink().run();
+    const url = prompt("URL del enlace");
+    if (url) run().extendMarkRange("link").setLink({ href: url }).run();
+  };
+
+  return (
+    <div className="toolbar">
+      <div className={`tb-tools ${off ? "disabled" : ""}`}>
+        <Btn icon={Undo2} label="Deshacer (⌘Z)" disabled={off || !s?.canUndo} onClick={() => run().undo().run()} />
+        <Btn icon={Redo2} label="Rehacer (⌘⇧Z)" disabled={off || !s?.canRedo} onClick={() => run().redo().run()} />
+        <Sep />
+        <select
+          className="tb-select font"
+          value={s?.font ?? ""}
+          disabled={off}
+          onChange={(e) => (e.target.value ? run().setFontFamily(e.target.value).run() : run().unsetFontFamily().run())}
+        >
+          {FONTS.map((f) => (
+            <option key={f.label} value={f.value} style={{ fontFamily: f.value || "Geist" }}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        <Sep />
+        <FontSizeControl
+          value={s?.size ?? BLOCK_PT[(s?.block ?? "p") as keyof typeof BLOCK_PT]}
+          disabled={off}
+          onChange={(pt) => run().setFontSize(`${pt}pt`).run()}
+        />
+        <Sep />
+        <Btn icon={Bold} label="Negrita (⌘B)" active={s?.bold} disabled={off} onClick={() => run().toggleBold().run()} />
+        <Btn icon={Italic} label="Cursiva (⌘I)" active={s?.italic} disabled={off} onClick={() => run().toggleItalic().run()} />
+        <Btn
+          icon={Underline}
+          label="Subrayado (⌘U)"
+          active={s?.underline}
+          disabled={off}
+          onClick={() => run().toggleUnderline().run()}
+        />
+        <Btn
+          icon={Strikethrough}
+          label="Tachado"
+          active={s?.strike}
+          disabled={off}
+          onClick={() => run().toggleStrike().run()}
+        />
+        <label className={`tb-btn color ${off ? "dis" : ""}`} title="Color del texto">
+          <Baseline size={16} strokeWidth={1.75} />
+          <span className="swatch" style={{ background: s?.color ?? "#202124" }} />
+          <input
+            type="color"
+            disabled={off}
+            value={/^#[0-9a-f]{6}$/i.test(s?.color ?? "") ? s!.color : "#202124"}
+            onChange={(e) => run().setColor(e.target.value).run()}
+          />
+        </label>
+        <Btn
+          icon={Highlighter}
+          label="Resaltar"
+          active={s?.highlight}
+          disabled={off}
+          onClick={() => run().toggleHighlight({ color: HIGHLIGHT }).run()}
+        />
+        <Btn icon={Link} label="Enlace (⌘K)" active={s?.link} disabled={off} onClick={setLink} />
+        <Sep />
+        <Btn
+          icon={TextAlignStart}
+          label="Alinear a la izquierda"
+          active={s?.align === "left"}
+          disabled={off}
+          onClick={() => run().setTextAlign("left").run()}
+        />
+        <Btn
+          icon={TextAlignCenter}
+          label="Centrar"
+          active={s?.align === "center"}
+          disabled={off}
+          onClick={() => run().setTextAlign("center").run()}
+        />
+        <Btn
+          icon={TextAlignEnd}
+          label="Alinear a la derecha"
+          active={s?.align === "right"}
+          disabled={off}
+          onClick={() => run().setTextAlign("right").run()}
+        />
+        <Btn
+          icon={TextAlignJustify}
+          label="Justificar"
+          active={s?.align === "justify"}
+          disabled={off}
+          onClick={() => run().setTextAlign("justify").run()}
+        />
+        <Btn
+          icon={RemoveFormatting}
+          label="Borrar formato"
+          disabled={off}
+          onClick={() => run().unsetAllMarks().clearNodes().run()}
+        />
+        <More
+          disabled={off}
+          items={[
+            { icon: List, label: "Lista con viñetas", active: s?.bullet, run: () => run().toggleBulletList().run() },
+            { icon: ListOrdered, label: "Lista numerada", active: s?.ordered, run: () => run().toggleOrderedList().run() },
+            { icon: ListChecks, label: "Lista de tareas", active: s?.task, run: () => run().toggleTaskList().run() },
+            "sep",
+            { icon: TextQuote, label: "Cita", active: s?.quote, run: () => run().toggleBlockquote().run() },
+            { icon: CodeXml, label: "Bloque de código", active: s?.code, run: () => run().toggleCodeBlock().run() },
+            { icon: SeparatorHorizontal, label: "Línea horizontal", run: () => run().setHorizontalRule().run() },
+          ]}
+        />
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,121 @@
+import { type Editor as TiptapEditor, EditorContent, useEditor } from "@tiptap/react";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { type ReactNode, useEffect, useRef } from "react";
+import { serializeDoc } from "../lib/blocks";
+import { WRITE_EVENT } from "../lib/dragSelect";
+import { extensions } from "../lib/extensions";
+import type { Margins } from "../lib/margins";
+import { REFINE_EVENT, type SuggestionState, suggestionsKey } from "../lib/suggestions";
+import { Rulers } from "./Rulers";
+import { SelectionMenu } from "./SelectionMenu";
+import { Toolbar } from "./Toolbar";
+
+/** Top-level block indices covered by the selection, inclusive. */
+export interface BlockRange {
+  start: number;
+  end: number;
+}
+
+/** A blank line: a text block with nothing but whitespace. */
+const isBlank = (node: PMNode) => node.isTextblock && !node.textContent.trim();
+
+/**
+ * Top-level blocks the selection touches, trimmed of blank lines at either end so Claude
+ * isn't handed empty paragraphs; null when only blank lines are selected.
+ */
+function selectedBlocks(doc: PMNode, from: number, to: number): BlockRange | null {
+  let start = doc.resolve(from).index(0);
+  let end = doc.resolve(to).index(0);
+  while (start <= end && isBlank(doc.child(start))) start++;
+  while (end >= start && isBlank(doc.child(end))) end--;
+  return start <= end ? { start, end } : null;
+}
+
+/** Blocks with content in a range; blank lines between them don't count. */
+export function countBlocks(doc: PMNode, range: BlockRange): number {
+  let n = 0;
+  for (let i = range.start; i <= range.end; i++) if (!isBlank(doc.child(i))) n++;
+  return n;
+}
+
+interface Props {
+  showToolbar: boolean;
+  /** Floating UI anchored inside the sheet (the inline AI prompt). */
+  overlay?: ReactNode;
+  /** Beside the sheet, in the canvas (document status, review controls). */
+  header?: ReactNode;
+  content: string;
+  margins: Margins;
+  onMargins: (margins: Margins) => void;
+  onChange: (html: string) => void;
+  onSelection: (range: BlockRange | null) => void;
+  onReady: (editor: TiptapEditor | null) => void;
+  onSuggestions: (state: SuggestionState) => void;
+  onAskAi: () => void;
+  onRefine: (hunkId: string) => void;
+  /** An empty block was double-clicked: generate new content there. */
+  onWrite: (block: number) => void;
+}
+
+export function Editor({ showToolbar, overlay, header, content, margins, onMargins, onChange, onSelection, onReady, onSuggestions, onAskAi, onRefine, onWrite }: Props) {
+  const editor = useEditor({
+    extensions,
+    content,
+    autofocus: "end",
+    editorProps: {
+      attributes: { class: "doc-content", spellcheck: "true" },
+      handleKeyDown: (_view, event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "j") {
+          onAskAi();
+          return true;
+        }
+        return false;
+      },
+    },
+    onUpdate: ({ editor }) => onChange(serializeDoc(editor.state.doc)),
+    onSelectionUpdate: ({ editor }) => {
+      const { from, to, empty } = editor.state.selection;
+      if (empty) return onSelection(null);
+      onSelection(selectedBlocks(editor.state.doc, from, to));
+    },
+  });
+
+  // DOM listeners are bound once per editor; read the parent's latest handlers, not the first render's.
+  const handlers = useRef({ onRefine, onWrite });
+  handlers.current = { onRefine, onWrite };
+
+  useEffect(() => {
+    onReady(editor);
+    let last: SuggestionState | undefined;
+    const sync = () => {
+      const state = suggestionsKey.getState(editor.state);
+      if (state && state !== last) onSuggestions((last = state));
+    };
+    editor.on("transaction", sync);
+    sync();
+    const refine = (e: Event) => handlers.current.onRefine((e as CustomEvent<string>).detail);
+    const write = (e: Event) => handlers.current.onWrite((e as CustomEvent<number>).detail);
+    editor.view.dom.addEventListener(REFINE_EVENT, refine);
+    editor.view.dom.addEventListener(WRITE_EVENT, write);
+    return () => {
+      editor.view.dom.removeEventListener(REFINE_EVENT, refine);
+      editor.view.dom.removeEventListener(WRITE_EVENT, write);
+      editor.off("transaction", sync);
+      onReady(null);
+    };
+  }, [editor]);
+
+  return (
+    <>
+      {showToolbar && <Toolbar editor={editor} />}
+      <Rulers margins={margins} onChange={onMargins}>
+        {header}
+        <div className="page">
+          <EditorContent editor={editor} />
+          {overlay}
+          {editor && <SelectionMenu editor={editor} onAsk={onAskAi} />}
+        </div>
+      </Rulers>
+    </>
+  );
+}

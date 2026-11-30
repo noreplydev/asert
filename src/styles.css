@@ -1,0 +1,1988 @@
+:root {
+  --bg: #ffffff;
+  /* Behind the page only; the page and chrome stay white so the sheet reads as paper. */
+  --canvas: #fbfbfa;
+  --panel: #fafafa;
+  --ink: #0a0a0a;
+  --text: #1a1a1a;
+  --muted: #6e6e6e;
+  --faint: #a6a6a6;
+  --line: #e9e9e9;
+  --line-strong: #d6d6d6;
+  --hover: #f3f3f3;
+  --blue: #0d5bff;
+  --blue-hover: #0047e6;
+  --blue-soft: #eaf0ff;
+
+  --add: #0f9d4a;
+  --add-rail: #19c25c;
+  --add-bg: #effcf3;
+  --add-strong: #c3f1d2;
+  --del: #c8261a;
+  --del-rail: #ff4133;
+  --del-bg: #fff2f0;
+  --del-strong: #ffd3cd;
+
+  --sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Page margins; Rulers overrides them with the saved ones. */
+  --m-top: 25.4mm;
+  --m-right: 25.4mm;
+  --m-bottom: 25.4mm;
+  --m-left: 25.4mm;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+::selection {
+  background: var(--blue-soft);
+}
+
+/* Mono label: the Creators voice for chrome */
+.brandbar,
+.tb-select,
+.fs-input,
+.quick button,
+.scope,
+.bubble button,
+.doc-content .sg-actions button {
+  font-family: var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* Menu bar: the blue strip carries the app menus */
+.brandbar {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+}
+
+.menubar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.menu {
+  position: relative;
+}
+
+.menu-top {
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.menu-top:hover,
+.menu-top.open {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.menu-panel {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  min-width: 232px;
+  padding: 5px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.14);
+  color: var(--ink);
+  font-family: var(--sans);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.menu-panel.sub {
+  top: -7px;
+  left: calc(100% + 4px);
+}
+
+.menu-row {
+  position: relative;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 6px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13.5px;
+  letter-spacing: -0.005em;
+  text-align: left;
+  color: var(--ink);
+}
+
+.menu-item:hover:not(:disabled),
+.menu-row:has(> .menu-panel) > .menu-item {
+  background: var(--hover);
+}
+
+.menu-item:disabled {
+  color: var(--faint);
+}
+
+.menu-check {
+  width: 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--blue);
+}
+
+.menu-label {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.menu-key {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--faint);
+  letter-spacing: 0.04em;
+}
+
+.menu-sep {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--line);
+}
+
+.menu-empty {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--faint);
+}
+
+/* Right gutter: document status and review controls, pinned while scrolling. */
+.doc-side {
+  container: side / inline-size;
+  order: 2;
+  flex: 1 1 0;
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 16px 0 0 32px;
+}
+
+.doc-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.doc-meta .dot {
+  width: 3px;
+  height: 3px;
+  background: var(--line-strong);
+}
+
+/* Same inverted pill as the per-suggestion actions; labels drop to icons when the gutter is narrow. */
+.sg-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  white-space: nowrap;
+  animation: bubble-in 160ms ease-out;
+}
+
+.sg-nav-count {
+  padding: 0 6px 0 10px;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-nav-of {
+  color: #7a7a7a;
+}
+
+.sg-nav-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: #3a3a3a;
+}
+
+.sg-nav-count,
+.sg-nav button {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.sg-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #cfcfcf;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.sg-nav button svg {
+  flex-shrink: 0;
+}
+
+.sg-nav .sg-nav-arrow {
+  justify-content: center;
+  width: 26px;
+  padding: 0;
+}
+
+.sg-nav .sg-nav-arrow:hover {
+  background: #262626;
+  color: #fff;
+}
+
+.sg-nav .reject:hover {
+  background: #2a1614;
+  color: #ff8f84;
+}
+
+.sg-nav .accept {
+  background: var(--blue);
+  color: #fff;
+}
+
+.sg-nav .accept:hover {
+  background: var(--blue-hover);
+}
+
+@container side (max-width: 324px) {
+  .sg-nav-label {
+    display: none;
+  }
+  .sg-nav .reject,
+  .sg-nav .accept {
+    justify-content: center;
+    width: 30px;
+    padding: 0;
+  }
+}
+
+/* Document tab strip: hairlines, the same grammar as the sheet's frame. */
+.tabbar {
+  display: flex;
+  align-items: stretch;
+  height: 36px;
+  padding-left: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--bg);
+  box-shadow: inset 0 -1px 0 var(--line);
+  flex-shrink: 0;
+}
+
+/* Tabs stack left to right sharing hairlines; they shrink before the strip scrolls. */
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 240px;
+  min-width: 120px;
+  padding: 0 6px 0 14px;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  background: var(--canvas);
+  color: var(--muted);
+  transition: background 0.12s, color 0.12s;
+}
+
+.tab + .tab {
+  border-left: none;
+}
+
+.tab:not(.active):hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.tab.active {
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.tab-open {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-untitled {
+  color: var(--faint);
+}
+
+.tab-close {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity 0.12s, background 0.12s, color 0.12s;
+}
+
+.tab.active .tab-close,
+.tab:hover .tab-close,
+.tab-close:focus-visible {
+  opacity: 1;
+}
+
+.tab-close:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.tab-new {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.tab-new:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.tab-new:disabled {
+  color: var(--line-strong);
+}
+
+/* The bottom hairline is cut so the tab opens into the toolbar. */
+.tab.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--bg);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  color: inherit;
+  text-overflow: ellipsis;
+}
+
+.title:focus {
+  outline: none;
+}
+
+/* Hover hints the title is editable; gone once editing starts. */
+.title:hover:not(:focus),
+.tab-open:hover:not(:disabled) {
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.title::placeholder {
+  color: var(--faint);
+}
+
+/* Layout */
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+/* Main column */
+.main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+
+.ascii {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 12px;
+  color: var(--ink);
+  opacity: 0.07;
+  pointer-events: none;
+  user-select: none;
+  white-space: pre;
+  transition: opacity 0.6s;
+  /* Clear band on top keeps the gutters plain where the title and the side panel stay pinned. */
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 260px, #000 440px, #000 calc(100% - 160px), transparent 100%);
+}
+
+.ascii.active {
+  opacity: 0.13;
+  color: var(--blue);
+}
+
+.toolbar {
+  /* Soft squares, not pills: reads as a tool palette, matching the sheet's square corners. */
+  --tb-radius: 7px;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  padding: 8px 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.tb-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.tb-tools.disabled {
+  opacity: 0.45;
+}
+
+
+.tb-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--tb-radius);
+  background: transparent;
+  color: #4a4a4a;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.tb-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* Active marks speak the app's accent, like the selected states in menus and the prompt. */
+.tb-btn.on,
+.tb-btn.on:hover:not(:disabled) {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.tb-btn:disabled,
+.tb-btn.dis {
+  color: #c4c4c4;
+}
+
+.tb-btn.color {
+  cursor: pointer;
+}
+
+.tb-btn.color input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tb-btn.color .swatch {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 5px;
+  height: 3px;
+}
+
+.tb-btn.color svg {
+  margin-top: -4px;
+}
+
+.tb-more {
+  position: relative;
+}
+
+.tb-btn.open {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* A hidden tool is in effect: a dot says so without opening the menu. */
+.tb-btn.has-active::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+
+.tb-more-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: -6px;
+  z-index: 10;
+  min-width: 210px;
+  padding: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.14);
+  transform-origin: top right;
+  animation: bubble-in 140ms ease-out;
+}
+
+.tb-more-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13.5px;
+  letter-spacing: -0.005em;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.tb-more-item svg {
+  color: #4a4a4a;
+}
+
+.tb-more-item:hover {
+  background: var(--hover);
+}
+
+.tb-more-item.on,
+.tb-more-item.on svg {
+  color: var(--blue);
+}
+
+.tb-more-item.on {
+  background: var(--blue-soft);
+}
+
+/* Custom chevron so both selects share the same padding and hover pill as the buttons. */
+.tb-select {
+  appearance: none;
+  field-sizing: content;
+  height: 30px;
+  min-width: 0;
+  border: none;
+  border-radius: var(--tb-radius);
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236e6e6e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 11px;
+  font-size: 10.5px;
+  line-height: 30px;
+  color: #3d3d3d;
+  padding: 0 28px 0 12px;
+  cursor: pointer;
+}
+
+.tb-select:hover:not(:disabled) {
+  background-color: var(--hover);
+}
+
+.tb-select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--blue-soft);
+}
+
+.tb-select.font {
+  min-width: 96px;
+}
+
+.tb-select + .tb-select {
+  margin-left: 2px;
+}
+
+.tb-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line-strong);
+  margin: 0 8px;
+}
+
+.fs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fs-step {
+  width: 24px;
+  height: 28px;
+  border: none;
+  border-radius: var(--tb-radius);
+  background: transparent;
+  color: #3d3d3d;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.fs-step:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.fs-step:disabled {
+  color: #c4c4c4;
+}
+
+.fs-input {
+  width: 46px;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--tb-radius);
+  background: var(--bg);
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  padding: 0;
+}
+
+.fs-input:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-soft);
+}
+
+.fs-input:disabled {
+  color: var(--faint);
+  background: transparent;
+}
+
+/* Rulers frame the canvas; --px/--py/--pw (set by Rulers.tsx) place the sheet inside them. */
+.ruled {
+  /* Ruler thickness, and how much of it (the markers) stays out while it's tucked away. */
+  --rl: 20px;
+  --rl-peek: 8px;
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.ruled.dragging-x,
+.ruled.dragging-x * {
+  cursor: col-resize !important;
+}
+
+.ruled.dragging-y,
+.ruled.dragging-y * {
+  cursor: row-resize !important;
+}
+
+/* Rulers float over the canvas, tucked behind the toolbar and the left edge with only their markers
+   out; hovering or dragging a marker slides its ruler in, carrying the markers with it. */
+.rl-h,
+.rl-v {
+  position: absolute;
+  overflow: hidden;
+  background: transparent;
+  border: 0 solid transparent;
+  pointer-events: none;
+  user-select: none;
+  transition:
+    transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.rl-h {
+  z-index: 4;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--rl);
+  border-bottom-width: 1px;
+  transform: translateY(calc(var(--rl-peek) - var(--rl)));
+}
+
+.rl-v {
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--rl);
+  border-right-width: 1px;
+  transform: translateX(calc(var(--rl-peek) - var(--rl)));
+}
+
+.ruled.show-x .rl-h,
+.ruled.show-y .rl-v {
+  transform: none;
+  background: var(--canvas);
+  border-color: var(--line);
+}
+
+.rl-h .rl-track > :not(.rl-marker),
+.rl-sheet > :not(.rl-marker),
+.rl-h .rl-track,
+.rl-sheet {
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.rl-h .rl-track > :not(.rl-marker),
+.rl-sheet > :not(.rl-marker) {
+  opacity: 0;
+}
+
+.ruled.show-x .rl-h .rl-track > *,
+.ruled.show-y .rl-sheet > * {
+  opacity: 1;
+}
+
+.rl-h .rl-track {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--px, 0);
+  width: var(--pw, 210mm);
+}
+
+.rl-v .rl-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--py, 0);
+}
+
+.rl-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 297mm;
+}
+
+.ruled.show-x .rl-h .rl-track,
+.ruled.show-y .rl-sheet {
+  background: var(--bg);
+}
+
+/* Margins read as the shaded ends of the ruler, the text area as the white middle. */
+.rl-margin {
+  position: absolute;
+  background: var(--hover);
+}
+
+.rl-h .rl-margin {
+  top: 0;
+  bottom: 0;
+}
+
+.rl-h .rl-margin.start {
+  left: 0;
+  width: var(--m-left);
+}
+
+.rl-h .rl-margin.end {
+  right: 0;
+  width: var(--m-right);
+}
+
+.rl-v .rl-margin {
+  left: 0;
+  right: 0;
+}
+
+.rl-v .rl-margin.start {
+  top: 0;
+  height: var(--m-top);
+}
+
+.rl-v .rl-margin.end {
+  bottom: 0;
+  height: var(--m-bottom);
+}
+
+.rl-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rl-h .rl-ticks {
+  background:
+    repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 10mm) left bottom / 100% 5px no-repeat,
+    repeating-linear-gradient(90deg, var(--line-strong) 0 1px, transparent 1px 2.5mm) left bottom / 100% 3px no-repeat;
+}
+
+.rl-v .rl-ticks {
+  background:
+    repeating-linear-gradient(180deg, var(--faint) 0 1px, transparent 1px 10mm) right top / 5px 100% no-repeat,
+    repeating-linear-gradient(180deg, var(--line-strong) 0 1px, transparent 1px 2.5mm) right top / 3px 100% no-repeat;
+}
+
+.rl-num {
+  position: absolute;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  line-height: 1;
+  color: var(--faint);
+  pointer-events: none;
+}
+
+.rl-h .rl-num {
+  top: 3px;
+  transform: translateX(-50%);
+}
+
+.rl-v .rl-num {
+  left: 0;
+  right: 5px;
+  text-align: center;
+  transform: translateY(-50%);
+}
+
+.rl-marker {
+  position: absolute;
+  z-index: 1;
+  pointer-events: auto;
+  display: flex;
+  color: var(--muted);
+  touch-action: none;
+  transition: color 0.12s ease;
+}
+
+.rl-marker:hover,
+.rl-marker.on {
+  color: var(--blue);
+}
+
+.rl-h .rl-marker {
+  bottom: 0;
+  width: 15px;
+  height: 100%;
+  margin-left: -7.5px;
+  align-items: flex-end;
+  justify-content: center;
+  cursor: col-resize;
+}
+
+.rl-h .rl-marker.left {
+  left: var(--m-left);
+}
+
+.rl-h .rl-marker.right {
+  left: calc(100% - var(--m-right));
+}
+
+.rl-v .rl-marker {
+  right: 0;
+  width: 100%;
+  height: 15px;
+  margin-top: -7.5px;
+  align-items: center;
+  justify-content: flex-end;
+  cursor: row-resize;
+}
+
+.rl-v .rl-marker.top {
+  top: var(--m-top);
+}
+
+.rl-v .rl-marker.bottom {
+  top: calc(100% - var(--m-bottom));
+}
+
+/* The hovered margin as a line over the whole canvas, through every sheet. */
+.rl-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rl-guide {
+  position: absolute;
+  background: var(--blue);
+}
+
+.rl-guide.x {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.rl-guide.x.left {
+  left: calc(var(--px) + var(--m-left));
+}
+
+.rl-guide.x.right {
+  left: calc(var(--px) + var(--pw) - var(--m-right) - 1px);
+}
+
+.rl-guide.y {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.rl-guide.y.top {
+  top: calc(var(--py) + var(--sheet) + var(--m-top));
+}
+
+.rl-guide.y.bottom {
+  top: calc(var(--py) + var(--sheet) + 297mm - var(--m-bottom) - 1px);
+}
+
+.rl-label {
+  position: absolute;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.rl-guide.x .rl-label {
+  top: calc(var(--rl) + 8px);
+}
+
+.rl-guide.x.left .rl-label {
+  right: 8px;
+}
+
+.rl-guide.x.right .rl-label {
+  left: 8px;
+}
+
+.rl-guide.y .rl-label {
+  left: calc(var(--px) - 8px);
+  top: 0;
+  transform: translate(-100%, -50%);
+}
+
+/* Canvas: the page is a column framed by grid lines, with crosshairs at its corners */
+.canvas {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 48px 24px;
+  /* Sheet in the middle, title and side panel in the gutters. Flex, not grid: Chrome sized the
+     grid row to the sheet's min-height once pagination grew it, dropping the bottom padding. */
+  display: flex;
+  align-items: flex-start;
+}
+
+.canvas > .page {
+  order: 1;
+  flex: none;
+}
+
+.canvas::before {
+  content: "";
+  order: 0;
+  flex: 1 1 0;
+  padding-right: 32px;
+}
+
+/* A4 sheet; margins are app-wide (Rulers sets the vars). pagination.ts splits it into sheets with gap widgets. */
+.page {
+  position: relative;
+  width: 210mm;
+  max-width: 100%;
+  min-height: 297mm;
+  margin: 0 auto;
+  background: var(--bg);
+  /* An outline, not a border: the text column must match the PDF's to the pixel. */
+  box-shadow: 0 0 0 1px var(--line);
+  padding: var(--m-top) var(--m-right) var(--m-bottom) var(--m-left);
+}
+
+.page::before,
+.page::after {
+  content: "+";
+  position: absolute;
+  top: -9px;
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1;
+  color: var(--faint);
+  background: var(--canvas);
+}
+
+.page::before {
+  left: -5px;
+}
+
+.page::after {
+  right: -5px;
+}
+
+/* Space between sheets: covers the page's side borders so each sheet reads as its own */
+.doc-content .page-gap {
+  position: relative;
+  user-select: none;
+  pointer-events: none;
+}
+
+.doc-content .page-gap-strip {
+  position: absolute;
+  left: calc(-1 * var(--m-left) - 1px);
+  right: calc(-1 * var(--m-right) - 1px);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 4px;
+  background: var(--canvas);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.doc-content .page-gap-strip::before,
+.doc-content .page-gap-strip::after {
+  content: "+";
+  position: absolute;
+  bottom: -8px;
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--faint);
+  background: var(--canvas);
+}
+
+.doc-content .page-gap-strip::before {
+  left: -5px;
+}
+
+.doc-content .page-gap-strip::after {
+  right: -5px;
+}
+
+/* Document typography, shared by the editor and suggestion widgets */
+.doc-content {
+  font-family: var(--sans);
+  font-size: 11pt;
+  line-height: 1.7;
+  color: var(--text);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.doc-content > :first-child {
+  margin-top: 0;
+}
+
+.doc-content p {
+  margin: 0 0 10px;
+}
+
+.doc-content h1,
+.doc-content h2,
+.doc-content h3 {
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.doc-content h1 {
+  font-size: 20pt;
+  letter-spacing: -0.04em;
+  margin: 28px 0 14px;
+}
+
+.doc-content h2 {
+  font-size: 16pt;
+  letter-spacing: -0.03em;
+  margin: 26px 0 10px;
+}
+
+.doc-content h3 {
+  font-size: 14pt;
+  letter-spacing: -0.02em;
+  margin: 22px 0 8px;
+}
+
+.doc-content strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.doc-content ul,
+.doc-content ol {
+  padding-left: 26px;
+  margin: 0 0 10px;
+}
+
+.doc-content li p {
+  margin: 0 0 4px;
+}
+
+.doc-content li::marker {
+  color: var(--faint);
+}
+
+.doc-content blockquote {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  border-left: 2px solid var(--ink);
+  color: var(--muted);
+}
+
+.doc-content pre {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  margin: 0 0 12px;
+}
+
+.doc-content code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  background: var(--hover);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.doc-content pre code {
+  background: none;
+  padding: 0;
+}
+
+.doc-content hr {
+  border: none;
+  border-top: 1px solid var(--line-strong);
+  margin: 26px 0;
+}
+
+.doc-content a {
+  color: var(--blue);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.doc-content mark {
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.doc-content ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 2px;
+}
+
+.doc-content ul[data-type="taskList"] li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.doc-content ul[data-type="taskList"] li > label {
+  margin-top: 4px;
+}
+
+.doc-content ul[data-type="taskList"] input {
+  accent-color: var(--ink);
+}
+
+.doc-content ul[data-type="taskList"] li > div {
+  flex: 1;
+}
+
+.doc-content ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+
+.doc-content p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--faint);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+.doc-content .ai-target {
+  background: var(--blue-soft);
+  box-shadow: 0 1px 0 var(--blue);
+}
+
+.ProseMirror-selectednode {
+  outline: 2px solid var(--blue);
+}
+
+/* Selection popover: inverted, like the active nav pill. Mounted fresh on every appearance. */
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+
+.bubble-pos {
+  position: absolute;
+  z-index: 20;
+}
+
+.bubble-pos.up {
+  transform: translateY(-100%);
+}
+
+.bubble-pos .bubble {
+  animation: bubble-in 0.16s cubic-bezier(0.2, 0.8, 0.25, 1.15) both;
+  transform-origin: 50% 100%;
+}
+
+.bubble-pos.down .bubble {
+  transform-origin: 50% 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble-pos .bubble {
+    animation-duration: 0.01s;
+  }
+}
+
+.bubble {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  white-space: nowrap;
+}
+
+.bubble button {
+  border: none;
+  background: transparent;
+  color: #d9d9d9;
+  border-radius: 999px;
+  height: 28px;
+  font-size: 10px;
+}
+
+.bubble button:hover {
+  background: #262626;
+  color: #fff;
+}
+
+.bubble .bubble-ai {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  background: var(--blue);
+  color: #fff;
+}
+
+.bubble .bubble-ai:hover {
+  background: var(--blue-hover);
+}
+
+.bubble kbd {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: #cbdaff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 4px;
+  padding: 0 4px;
+  letter-spacing: 0.04em;
+}
+
+.bubble .bubble-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+}
+
+.bubble .bubble-icon.on {
+  background: #fff;
+  color: var(--ink);
+}
+
+.bubble-sep {
+  width: 1px;
+  height: 14px;
+  background: #3a3a3a;
+  margin: 0 4px;
+}
+
+/* Inline AI suggestions: the original stays in place, the proposal sits right under it */
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.pulse {
+  width: 7px;
+  height: 7px;
+  background: var(--blue);
+  animation: blink 1s steps(2) infinite;
+  flex-shrink: 0;
+}
+
+/*
+ * The block being replaced sits on a soft red panel; removed words are struck in red on it.
+ * The panel's padding is a same-colour shadow so lists and paragraphs keep their layout.
+ */
+.doc-content .sg-old {
+  background: var(--del-bg);
+  box-shadow: 0 0 0 7px var(--del-bg);
+  border-radius: 3px;
+}
+
+/* An empty block being written into: nothing is removed, so no red panel, just the proposal below. */
+.doc-content p.sg-old:has(> br.ProseMirror-trailingBreak:only-child) {
+  background: none;
+  box-shadow: none;
+}
+
+.doc-content .sg-del,
+.doc-content .sg-old.sg-gone {
+  color: var(--del);
+  text-decoration: line-through;
+  text-decoration-color: rgba(200, 38, 26, 0.55);
+}
+
+.doc-content .sg-new {
+  margin: 14px 0 16px;
+  user-select: none;
+  cursor: default;
+}
+
+.doc-content .sg-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* Inserted runs are merged in diff.ts, so one green fill per phrase rather than per word. */
+.doc-content .sg-new .w-ins {
+  background: var(--add-strong);
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.doc-content .sg-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.doc-content .sg-new.empty .sg-foot {
+  margin-top: 0;
+}
+
+.doc-content .sg-new.streaming {
+  opacity: 0.75;
+}
+
+/* Proposed text arrives whole, then shows word by word. */
+.doc-content .sg-word {
+  display: inline-block;
+  transform-origin: 50% 80%;
+  animation: word-in 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.doc-content .sg-run {
+  animation: run-in 0.34s ease-out both;
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+
+@keyframes run-in {
+  from {
+    background-color: transparent;
+  }
+}
+
+.doc-content .sg-writing {
+  margin: 0 0 14px;
+  color: var(--blue);
+  user-select: none;
+}
+
+.doc-content .sg-writing-label {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Placeholder lines in the body's own type and rhythm: made-up words still drifting into place. */
+.doc-content .sg-ghost {
+  overflow: hidden;
+  white-space: pre;
+  opacity: 0.3;
+}
+
+.doc-content .sg-ghost span {
+  display: inline-block;
+  will-change: transform;
+}
+
+/* Old-terminal block cursor, drawn as a glyph so it sits on the text baseline. */
+.doc-content .sg-caret {
+  margin-left: 4px;
+  font-size: 11px;
+  line-height: 1;
+  animation: caret 1.05s step-end infinite;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-content .sg-word,
+  .doc-content .sg-run,
+  .doc-content .sg-caret {
+    animation: none;
+  }
+  .doc-content .sg-target {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
+/* What Claude is rewriting fades back (it's about to be replaced) and breathes while the
+   request runs; progress itself is the terminal caret at the frontier. */
+.doc-content .sg-target {
+  animation: rewriting 2.4s ease-in-out infinite;
+}
+
+@keyframes rewriting {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* Suggestion actions: inverted pill like the selection popover; Accept is the primary. */
+.doc-content .sg-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
+.doc-content .sg-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #cfcfcf;
+  font-size: 9.5px;
+  line-height: 1;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.doc-content .sg-actions button svg {
+  flex-shrink: 0;
+}
+
+.doc-content .sg-actions .sg-reject:hover {
+  background: #2a1614;
+  color: #ff8f84;
+}
+
+.doc-content .sg-actions .sg-refine:hover {
+  background: #262626;
+  color: #fff;
+}
+
+.doc-content .sg-actions .sg-accept {
+  background: var(--blue);
+  color: #fff;
+  padding: 0 13px;
+}
+
+.doc-content .sg-actions .sg-accept:hover {
+  background: var(--blue-hover);
+}
+
+.doc-content .sg-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: #3a3a3a;
+}
+
+/* Inline AI prompt: floats inside the sheet, under the text it will change */
+@keyframes prompt-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+}
+
+/* Accent says what the prompt will do: yellow rewrites what's there, blue writes something new. */
+.prompt {
+  --p-accent: #f59100;
+  --p-hover: #db7f00;
+  --p-soft: #fff0d9;
+  --p-ink: #a35a00;
+  --p-border: #f7c98a;
+  position: absolute;
+  left: calc(var(--m-left) - 16px);
+  right: calc(var(--m-right) - 16px);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 16px 40px rgba(0, 0, 0, 0.12),
+    0 0 0 4px rgba(10, 10, 10, 0.03);
+  animation: prompt-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.prompt.write {
+  --p-accent: var(--blue);
+  --p-hover: var(--blue-hover);
+  --p-soft: var(--blue-soft);
+  --p-ink: var(--blue);
+  --p-border: #b9cdff;
+}
+
+.prompt.targeted {
+  border-color: var(--p-border);
+}
+
+.prompt-input {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 10px 4px 16px;
+}
+
+.prompt .spark {
+  color: var(--p-accent);
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.prompt textarea {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 0;
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  background: transparent;
+  color: var(--ink);
+}
+
+.prompt textarea::placeholder {
+  color: var(--faint);
+}
+
+.prompt-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--faint);
+}
+
+.prompt-close:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.prompt-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 8px 12px;
+}
+
+.prompt-spacer {
+  flex: 1;
+}
+
+.scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--hover);
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+
+.prompt.targeted .scope {
+  color: var(--p-ink);
+  background: var(--p-soft);
+}
+
+.quick {
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.quick button {
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 9px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.quick button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--ink);
+  transition: background 0.15s;
+}
+
+.send:hover:not(:disabled) {
+  background: var(--p-accent);
+}
+
+.send:disabled {
+  background: var(--hover);
+  color: var(--faint);
+}
+
+/* AI status: floats just above the block Claude is working on */
+.anchored {
+  position: absolute;
+  right: calc(var(--m-right) - 10px);
+  z-index: 14;
+  transition: top 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+
+.ai-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+  padding: 6px 6px 6px 14px;
+  background: var(--del-bg);
+  border: 1px solid var(--del-strong);
+  border-radius: 999px;
+  color: var(--del);
+  font-size: 12.5px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
+}
+
+.ai-error button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+}
+
+.ai-error button:hover {
+  background: var(--del-strong);
+}
+
+@page {
+  size: A4;
+  margin: 25.4mm;
+}
+
+/* Not enough room beside the sheet: status and review controls go above it, right-aligned. */
+@media (max-width: 1240px) {
+  .canvas {
+    flex-direction: column;
+    align-items: center;
+  }
+  .canvas::before {
+    display: none;
+  }
+  .doc-side {
+    container-type: normal;
+    order: 0;
+    flex: none;
+    position: static;
+    width: 210mm;
+    max-width: 100%;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding: 0;
+  }
+  .sg-nav-label {
+    display: none;
+  }
+  .sg-nav .reject,
+  .sg-nav .accept {
+    justify-content: center;
+    width: 30px;
+    padding: 0;
+  }
+}
+
+@media print {
+  .brandbar,
+  .tabbar,
+  .doc-side,
+  .toolbar,
+  .prompt,
+  .ascii,
+  .rl-h,
+  .rl-v,
+  .rl-guides,
+  .sg-new,
+  .sg-writing,
+  .page-gap {
+    display: none !important;
+  }
+  .app,
+  .body,
+  .main,
+  .ruled,
+  .canvas {
+    display: block;
+    height: auto;
+    overflow: visible;
+    padding: 0;
+  }
+  .doc-content {
+    min-height: 0 !important;
+  }
+  .page {
+    width: auto;
+    min-height: 0;
+    box-shadow: none;
+    padding: 0;
+    max-width: none;
+    background: none;
+  }
+  .page::before,
+  .page::after {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .doc-side {
+    padding: 0 16px;
+  }
+  .rl-h,
+  .rl-v,
+  .rl-guides {
+    display: none;
+  }
+  .canvas > .page {
+    width: 100%;
+  }
+  .prompt {
+    left: 8px;
+    right: 8px;
+  }
+  .anchored {
+    right: 8px;
+  }
+  .quick {
+    display: none;
+  }
+  .canvas {
+    padding: 24px 0 120px;
+  }
+  .page {
+    padding: 40px 24px;
+    box-shadow: none;
+  }
+  .page::before,
+  .page::after {
+    display: none;
+  }
+}
