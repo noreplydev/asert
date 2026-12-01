@@ -55,7 +55,7 @@ export const extensions = [
   TableHeader.extend({ addAttributes() { return { ...this.parent?.(), background: styleAttr("background", "background-color") }; } }),
   TableCell.extend({ addAttributes() { return { ...this.parent?.(), background: styleAttr("background", "background-color") }; } }),
   Figure,
-  Placeholder.configure({ placeholder: "Empieza a escribir…" }),
+  Placeholder.configure({ placeholder: "Doble clic para generar con IA…" }),
   // Keeps the selection painted while focus is in the AI bar, so the user sees what Claude will edit.
   Selection.configure({ className: "ai-target" }),
   AiSuggestions,

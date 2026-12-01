@@ -37,7 +37,7 @@ export function markSelection(text: string, selection: { start: number; end: num
   ].join("\n");
 }
 
-function readJson(req: IncomingMessage): Promise<unknown> {
+export function readJson(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let body = "";
     req.setEncoding("utf8");

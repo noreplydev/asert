@@ -1,4 +1,4 @@
-import { ArrowUp, Sparkle, TextSelect, X } from "lucide-react";
+import { ArrowUp, TextSelect, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface Quick {
@@ -68,7 +68,6 @@ export function InlinePrompt({ top, scope, targeted, placeholder, quick = EDIT_Q
       }}
     >
       <div className="prompt-input">
-        <Sparkle className="spark" size={16} strokeWidth={0} fill="currentColor" />
         <textarea
           ref={ref}
           rows={1}

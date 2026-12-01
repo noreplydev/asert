@@ -328,7 +328,6 @@ function WritePrompt({ top, text }: { top: number; text: string }) {
   return (
     <div className="prompt write targeted" style={{ top }} aria-hidden="true">
       <div className="prompt-input">
-        <Sparkle className="spark" size={16} strokeWidth={0} fill="currentColor" />
         <textarea rows={1} value={text} placeholder="What should I write here?" readOnly tabIndex={-1} />
       </div>
       <div className="prompt-foot">

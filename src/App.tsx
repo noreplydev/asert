@@ -453,7 +453,9 @@ export default function App() {
     const selected = editor.state.selection;
     // ⌘J on a selected drawing edits the drawing, as on text it edits the text.
     if (selected instanceof NodeSelection && selected.node.type.name === "figure") return openFigureEdit(selected.from);
-    const { from, to, empty } = editor.state.selection;
+    const { from, to, empty, $from } = editor.state.selection;
+    // On an empty line ⌘J writes there, as a double click on it does.
+    if (empty && $from.depth === 1 && $from.parent.isTextblock && $from.parent.content.size === 0) return openWrite($from.index(0));
     if (!empty && busyWith(editor.state, from, to)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc).");
     if (!empty && inReview(editor.state, from, to)) {
       setError("Este bloque ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otro cambio.");

@@ -2746,44 +2746,49 @@ figure.reviewing .fig-box.show-old > .fig-art {
   }
 }
 
-/* Accent says what the prompt will do: yellow rewrites what's there, blue writes something new. */
+/* Dark, so it reads as the AI's own surface over the page. Accent says what it will do: amber rewrites
+   what's there, blue writes something new; --p-ink is the accent lifted for text on the dark. */
 .prompt {
   --p-accent: #f59100;
   --p-hover: #db7f00;
-  --p-soft: #fff0d9;
-  --p-ink: #a35a00;
-  --p-border: #f7c98a;
+  --p-soft: rgba(245, 145, 0, 0.18);
+  --p-ink: #ffb35c;
+  --p-border: rgba(245, 145, 0, 0.5);
+  --p-bg: #141414;
+  --p-line: #2a2a2a;
+  --p-text: #f2f2f2;
+  --p-dim: #8a8a8a;
+  --p-hover-bg: rgba(255, 255, 255, 0.08);
   position: absolute;
   left: calc(var(--m-left) - 16px);
   right: calc(var(--m-right) - 16px);
   z-index: 15;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
-  border: 1px solid var(--line-strong);
+  background: var(--p-bg);
+  border: 1px solid var(--p-line);
   border-radius: 18px;
   box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.05),
-    0 16px 40px rgba(0, 0, 0, 0.12),
-    0 0 0 4px rgba(10, 10, 10, 0.03);
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 18px 44px rgba(0, 0, 0, 0.28);
   animation: prompt-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .prompt.write {
   --p-accent: var(--blue);
   --p-hover: var(--blue-hover);
-  --p-soft: var(--blue-soft);
-  --p-ink: var(--blue);
-  --p-border: #b9cdff;
+  --p-soft: rgba(0, 86, 255, 0.24);
+  --p-ink: #8fb0ff;
+  --p-border: rgba(0, 86, 255, 0.6);
 }
 
 /* Drawing: violet, so it never reads as a text edit or new text. */
 .prompt.figure {
   --p-accent: #7a45f0;
   --p-hover: #6630e0;
-  --p-soft: #f2ecff;
-  --p-ink: #5b2bc4;
-  --p-border: #d3c2fb;
+  --p-soft: rgba(122, 69, 240, 0.24);
+  --p-ink: #b99bff;
+  --p-border: rgba(122, 69, 240, 0.6);
 }
 
 .prompt.targeted {
@@ -2795,12 +2800,6 @@ figure.reviewing .fig-box.show-old > .fig-art {
   align-items: flex-start;
   gap: 10px;
   padding: 13px 10px 4px 16px;
-}
-
-.prompt .spark {
-  color: var(--p-accent);
-  flex-shrink: 0;
-  margin-top: 3px;
 }
 
 .prompt textarea {
@@ -2815,11 +2814,12 @@ figure.reviewing .fig-box.show-old > .fig-art {
   line-height: 22px;
   letter-spacing: -0.01em;
   background: transparent;
-  color: var(--ink);
+  color: var(--p-text);
+  caret-color: var(--p-ink);
 }
 
 .prompt textarea::placeholder {
-  color: var(--faint);
+  color: var(--p-dim);
 }
 
 .prompt-close {
@@ -2830,12 +2830,12 @@ figure.reviewing .fig-box.show-old > .fig-art {
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: var(--faint);
+  color: var(--p-dim);
 }
 
 .prompt-close:hover {
-  background: var(--hover);
-  color: var(--ink);
+  background: var(--p-hover-bg);
+  color: var(--p-text);
 }
 
 .prompt-foot {
@@ -2855,8 +2855,8 @@ figure.reviewing .fig-box.show-old > .fig-art {
   gap: 5px;
   font-size: 9px;
   white-space: nowrap;
-  color: var(--muted);
-  background: var(--hover);
+  color: var(--p-dim, var(--muted));
+  background: var(--p-hover-bg, var(--hover));
   padding: 4px 9px;
   border-radius: 999px;
 }
@@ -2878,13 +2878,13 @@ figure.reviewing .fig-box.show-old > .fig-art {
   border-radius: 999px;
   padding: 4px 8px;
   font-size: 9px;
-  color: var(--muted);
+  color: var(--p-dim, var(--muted));
   white-space: nowrap;
 }
 
 .quick button:hover {
-  color: var(--ink);
-  background: var(--hover);
+  color: var(--p-text, var(--ink));
+  background: var(--p-hover-bg, var(--hover));
 }
 
 .send {
@@ -2895,18 +2895,19 @@ figure.reviewing .fig-box.show-old > .fig-art {
   height: 30px;
   border: none;
   border-radius: 999px;
-  color: #fff;
-  background: var(--ink);
-  transition: background 0.15s;
+  color: var(--p-bg, #fff);
+  background: var(--p-text, var(--ink));
+  transition: background 0.15s, color 0.15s;
 }
 
 .send:hover:not(:disabled) {
+  color: #fff;
   background: var(--p-accent);
 }
 
 .send:disabled {
-  background: var(--hover);
-  color: var(--faint);
+  background: var(--p-hover-bg, var(--hover));
+  color: var(--p-dim, var(--faint));
 }
 
 /* AI status: floats just above the block Claude is working on */
