@@ -1112,46 +1112,35 @@ html:has(.ld) {
   translate: 0 -50%;
 }
 
-/* Brand line on the left, the page's links in columns on the right, the sign-off under them. */
-/* Sides line up with the header's content: the same max(20px, …) inset. */
+/* Links on top, then the name as big as the page is wide, sat on the page's bottom edge. Sides line
+   up with the header's content: the same max(20px, …) inset. */
 .ld-footer {
-  padding: 56px max(20px, calc((100% - 1200px) / 2)) 0;
-  overflow: hidden;
-}
-
-/* Cursor beside the footer's content, on the page itself. */
-.ld-footer-sheet {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 64px;
-  padding: 0 0 104px;
+  container-type: inline-size;
+  margin: 0 max(20px, calc((100% - 1200px) / 2));
+  padding-top: 120px;
+  /* The letters end on the footer's edge; past it is only the font's empty descent, which would add a blank strip. */
+  overflow-y: clip;
 }
 
 .ld-footer-top {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 40px 64px;
-  padding-bottom: 56px;
+  gap: 56px 64px;
+  padding-bottom: 72px;
 }
 
 .ld-footer-brand {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.ld-footer-brand p {
-  max-width: 22em;
-  margin: 0;
-  font-size: 14.5px;
-  line-height: 1.6;
-  color: var(--muted);
+  align-items: flex-start;
+  gap: 32px;
 }
 
 .ld-footer-cols {
-  display: flex;
-  gap: 72px;
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 32px 56px;
 }
 
 .ld-footer-cols div {
@@ -1160,45 +1149,109 @@ html:has(.ld) {
   gap: 10px;
 }
 
-.ld .ld-footer h3 {
+.ld .ld-footer-cols h3 {
   margin: 0 0 6px;
   font-size: 10px;
   font-weight: 500;
   color: var(--faint);
 }
 
-.ld-footer-cols a {
+.ld .ld-footer-cols span {
   font-size: 14.5px;
   color: var(--muted);
-  transition: color 0.12s;
+  cursor: default;
 }
 
-.ld-footer-cols a:hover {
+.ld .ld-footer-tagline {
+  max-width: 15em;
+  margin: 0;
+  font-family: "Manrope", var(--sans);
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
   color: var(--ink);
 }
 
-/* The logo's block, 9 by 17 like the header's, as tall as the sheet's content. */
-.ld-footer-legal {
+/* The editor's suggestion bar as the footer's links: an ink pill, mono caps, Start writing as Accept. */
+.ld-footer-bar {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin: 0;
-  padding: 32px 0 48px;
-  font-size: 13px;
-  color: var(--faint);
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--ink);
+  font-family: var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
-.ld-footer-legal-mark {
-  width: 7px;
-  height: 13px;
-  background: currentColor;
+.ld .ld-footer-bar a {
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: #bdbdbd;
+  transition: color 0.12s, background-color 0.12s;
 }
 
-.ld-footer-cursor {
-  height: clamp(160px, 20vw, 260px);
-  aspect-ratio: 9 / 17;
+.ld .ld-footer-bar a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.ld .ld-footer-bar a.accept {
   background: #0056ff;
+  color: #fff;
+}
+
+.ld .ld-footer-bar a.accept:hover {
+  background: #0047d6;
+}
+
+/* The logotype, sized off the footer's own width so it spans it edge to edge. */
+.ld .ld-footer-wordmark {
+  display: flex;
+  align-items: baseline;
+  margin: 0;
+  font-family: "Manrope", var(--sans);
+  font-size: 37.4cqw;
+  font-weight: 600;
+  line-height: 0.74;
+  letter-spacing: -0.06em;
+  color: var(--ink);
+  user-select: none;
+  /* Its glyph box reaches up over the links above; clicks go through to them. */
+  pointer-events: none;
+}
+
+.ld-footer-wordmark-rest {
+  visibility: hidden;
+}
+
+.ld-footer-wordmark-block {
+  position: relative;
+  flex: none;
+  width: 0.4em;
+  margin: 0 0.02em 0 0.06em;
+  /* Manrope's "t": from the baseline to the top of its stem. */
+  height: 0.69em;
+  background: #0056ff;
+}
+
+/* The sign-off centred at the block's foot. */
+.ld-footer-wordmark-block small {
+  position: absolute;
+  right: 50%;
+  translate: 50% 0;
+  bottom: 14px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 /* ---- narrow ----------------------------------------------------------------------------------- */
@@ -1235,27 +1288,9 @@ html:has(.ld) {
   .ld-section {
     padding: 64px 16px 8px;
   }
-  .ld-footer {
-    padding: 40px 12px 0;
-  }
-  .ld-footer-sheet {
-    padding: 40px 24px;
-    column-gap: 24px;
-  }
-  .ld-footer-cursor {
-    height: 120px;
-  }
 }
 
 @media (max-width: 600px) {
-  /* No room beside the block: it stands over the links. */
-  .ld-footer-sheet {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 28px;
-  }
-  .ld-footer-cursor {
-    height: 96px;
-  }
   /* No room for the sections: the empty left column keeps the logo centred. */
   .ld-nav {
     visibility: hidden;
@@ -1279,6 +1314,31 @@ html:has(.ld) {
     gap: 6px;
   }
   .ld-final {
-    padding: 112px 16px 128px;
+    padding: 112px 16px 0;
+  }
+  .ld-footer {
+    padding-top: 96px;
+  }
+  .ld-footer-cols {
+    grid-template-columns: repeat(2, auto);
+    justify-content: start;
+    column-gap: 72px;
+  }
+  .ld-footer-bar {
+    flex-wrap: nowrap;
+    letter-spacing: 0.06em;
+  }
+  /* Too narrow a block for the line across: it runs up the block instead. */
+  .ld-footer-wordmark-block small {
+    writing-mode: vertical-rl;
+    rotate: 180deg;
+    bottom: 8px;
+    font-size: 7px;
+    letter-spacing: 0.04em;
+  }
+  .ld .ld-footer-bar a {
+    padding: 7px 8px;
+    font-size: 9.5px;
+    white-space: nowrap;
   }
 }

@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Editor } from "@tiptap/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { siClaude, siCursor, siGithubcopilot, siGooglegemini, siMistralai, siPerplexity } from "simple-icons";
 import { AsciiField } from "./components/AsciiField";
 import { LiveDemo, type Script } from "./components/LiveDemo";
@@ -296,6 +296,84 @@ function AgentLogos() {
         {AGENTS.map((a) => pill(a, true))}
       </ul>
     </div>
+  );
+}
+
+/** A full footer's worth of places, ahead of the pages behind them: plain text until each page exists. */
+const FOOTER_LINKS = [
+  { title: "Product", links: ["Changelog", "Roadmap", "Pricing"] },
+  { title: "Resources", links: ["Docs", "Guides", "Help center"] },
+  { title: "Company", links: ["About", "Blog", "Careers", "Contact"] },
+  { title: "Legal", links: ["Privacy", "Terms", "Cookies"] },
+];
+
+const NAME = "asert";
+
+/**
+ * The name typed into the page as the editor types, the block cursor ahead of each letter. Letters not typed yet keep their room so nothing shifts while it types.
+ */
+function Footer() {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [typed, setTyped] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return void setTyped(NAME.length);
+    let timer = 0;
+    const seen = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        seen.disconnect();
+        let n = 0;
+        const next = () => {
+          setTyped(++n);
+          if (n < NAME.length) timer = window.setTimeout(next, 90 + Math.random() * 90);
+        };
+        timer = window.setTimeout(next, 400);
+      },
+      { threshold: 0.4 },
+    );
+    seen.observe(el);
+    return () => {
+      seen.disconnect();
+      clearTimeout(timer);
+    };
+  }, []);
+  return (
+    <footer className="ld-footer">
+      <div className="ld-footer-top">
+        <div className="ld-footer-brand">
+          <p className="ld-footer-tagline">Documents you write with AI, and every change still yours.</p>
+          {/* The editor's suggestion bar, Start writing in Accept's blue. */}
+          <nav className="ld-footer-bar" aria-label="Get started">
+            <a href="#use-cases">Use cases</a>
+            <a href={APP} className="accept">
+              Start writing
+            </a>
+          </nav>
+        </div>
+        <nav className="ld-footer-cols" aria-label="Footer">
+          {FOOTER_LINKS.map((col) => (
+            <div key={col.title}>
+              <h3>{col.title}</h3>
+              {col.links.map((label) => (
+                <span key={label}>{label}</span>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </div>
+      {/* Letters hidden from readers: the copyright inside the block already says the name. */}
+      <p className="ld-footer-wordmark" ref={ref}>
+        <span aria-hidden="true">{NAME.slice(0, typed)}</span>
+        <span className="ld-footer-wordmark-block">
+          <small>© {new Date().getFullYear()} asert</small>
+        </span>
+        <span className="ld-footer-wordmark-rest" aria-hidden="true">
+          {NAME.slice(typed)}
+        </span>
+      </p>
+    </footer>
   );
 }
 
@@ -610,37 +688,7 @@ export function Landing() {
         </section>
       </main>
 
-      <footer className="ld-footer">
-        {/* Cursor beside the footer content. */}
-        <div className="ld-footer-sheet">
-        {/* The logo as what it is, a block cursor, its own proportions, standing the sheet's full height. */}
-        <span className="ld-footer-cursor" aria-hidden="true" />
-        <div className="ld-footer-main">
-        <div className="ld-footer-top">
-          <div className="ld-footer-brand">
-            <p>The editor where AI writes with you, not over you.</p>
-          </div>
-          <nav className="ld-footer-cols" aria-label="Footer">
-            <div>
-              <h3>Product</h3>
-              <a href="#use-cases">Use cases</a>
-              <a href="#generate">Generate</a>
-              <a href="#agents">Agents</a>
-            </div>
-            <div>
-              <h3>Get started</h3>
-              <a href={APP}>Start writing</a>
-              <a href="#top">Back to top</a>
-            </div>
-          </nav>
-        </div>
-        </div>
-        </div>
-        {/* No product name yet: the block stands in for it. */}
-        <p className="ld-footer-legal">
-          © {new Date().getFullYear()} <span className="ld-footer-legal-mark" aria-label="Notes" />
-        </p>
-      </footer>
+      <Footer />
     </div>
   );
 }
