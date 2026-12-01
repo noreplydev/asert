@@ -141,7 +141,7 @@ export function createClaudeHandler<T>(apiKey: string | undefined, route: Route<
     try {
       const final = await stream.finalMessage();
       if (final.stop_reason === "refusal") {
-        send({ type: "error", message: "Claude rechazó la petición." });
+        send({ type: "error", message: "La IA rechazó la petición." });
       } else if (final.stop_reason === "max_tokens") {
         send({ type: "error", message: "La respuesta se cortó por longitud." });
       } else {

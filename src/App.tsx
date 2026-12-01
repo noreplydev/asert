@@ -180,7 +180,7 @@ export default function App() {
     if (busyWith(editor.state, from, to)) {
       setError(
         blocks
-          ? "Claude ya está trabajando en esta parte: espera a que termine o detenlo (Esc)."
+          ? "La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc)."
           : "Para pedir un cambio en todo el documento, espera a que terminen las otras peticiones.",
       );
       return null;
@@ -335,7 +335,7 @@ export default function App() {
       if (!live()) return;
       const html = extractHtml(out);
       const figure = html ? toBlocks(`<figure data-figure data-prompt="${escapeAttr(instruction)}" data-html="${escapeAttr(html)}"></figure>`) : [];
-      if (figure.length !== 1) throw new Error("Claude no devolvió un dibujo válido. Prueba a pedirlo de otra forma.");
+      if (figure.length !== 1) throw new Error("La IA no devolvió un dibujo válido. Prueba a pedirlo de otra forma.");
       updateProposal(view, id, [...blocks.slice(0, sel.end + 1), figure[0], ...blocks.slice(sel.end + 1)], true);
       endRequest(view, id, true);
       setCursor(0);
@@ -365,7 +365,7 @@ export default function App() {
     if (!editor || editor.isDestroyed) return;
     const node = editor.state.doc.nodeAt(pos);
     if (node?.type.name !== "figure") return;
-    if (busyWith(editor.state, pos, pos + node.nodeSize)) return void setError("Claude ya está trabajando en esta parte: espera a que termine o detenlo (Esc).");
+    if (busyWith(editor.state, pos, pos + node.nodeSize)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc).");
     if (inReview(editor.state, pos, pos + node.nodeSize)) {
       setError("Este dibujo ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otra.");
       return;
@@ -415,7 +415,7 @@ export default function App() {
       const html = extractHtml(out);
       // Same figure (layout, styling, prompt), new drawing; older SVG figures become HTML here.
       const revised = html ? toBlocks(withHtml(old, html)) : [];
-      if (revised.length !== 1 || !isFigureLine(revised[0])) throw new Error("Claude no devolvió un dibujo válido. Prueba a pedirlo de otra forma.");
+      if (revised.length !== 1 || !isFigureLine(revised[0])) throw new Error("La IA no devolvió un dibujo válido. Prueba a pedirlo de otra forma.");
       updateProposal(view, id, [...blocks.slice(0, index), revised[0], ...blocks.slice(index + 1)], true);
       endRequest(view, id, true);
       setCursor(0);
@@ -436,7 +436,7 @@ export default function App() {
       setError("Selecciona el texto que quieres convertir en dibujo.");
       return;
     }
-    if (busyWith(editor.state, from, to)) return void setError("Claude ya está trabajando en esta parte: espera a que termine o detenlo (Esc).");
+    if (busyWith(editor.state, from, to)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc).");
     if (inReview(editor.state, from, to)) {
       setError("Este bloque ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otra.");
       return;
@@ -454,7 +454,7 @@ export default function App() {
     // ⌘J on a selected drawing edits the drawing, as on text it edits the text.
     if (selected instanceof NodeSelection && selected.node.type.name === "figure") return openFigureEdit(selected.from);
     const { from, to, empty } = editor.state.selection;
-    if (!empty && busyWith(editor.state, from, to)) return void setError("Claude ya está trabajando en esta parte: espera a que termine o detenlo (Esc).");
+    if (!empty && busyWith(editor.state, from, to)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc).");
     if (!empty && inReview(editor.state, from, to)) {
       setError("Este bloque ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otro cambio.");
       return;
@@ -474,7 +474,7 @@ export default function App() {
     let pos = 0;
     for (let i = 0; i < block; i++) pos += doc.child(i).nodeSize;
     if (inReview(editor.state, pos, pos + doc.child(block).nodeSize)) return;
-    if (busyWith(editor.state, pos, pos + doc.child(block).nodeSize)) return void setError("Claude ya está trabajando en esta parte: espera a que termine o detenlo (Esc).");
+    if (busyWith(editor.state, pos, pos + doc.child(block).nodeSize)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc).");
     // By position, not DOM index: suggestion and page-gap widgets sit between the blocks.
     const node = editor.view.nodeDOM(pos);
     const page = editor.view.dom.closest(".page");

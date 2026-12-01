@@ -1,0 +1,646 @@
+import {
+  Baseline,
+  Bold,
+  ChevronDown,
+  Ellipsis,
+  Highlighter,
+  Italic,
+  Link,
+  Minus,
+  Plus,
+  Redo2,
+  RemoveFormatting,
+  Strikethrough,
+  TextAlignCenter,
+  TextAlignEnd,
+  TextAlignJustify,
+  TextAlignStart,
+  Underline,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
+import type { Editor } from "@tiptap/react";
+import { type ReactNode, useEffect, useState } from "react";
+import { siClaude, siCursor, siGithubcopilot, siGooglegemini, siMistralai, siPerplexity } from "simple-icons";
+import { AsciiField } from "./components/AsciiField";
+import { LiveDemo, type Script } from "./components/LiveDemo";
+import { Rulers } from "./components/Rulers";
+import { SideAnchor } from "./components/SideAnchor";
+import { TablePanel, tablePanelText } from "./components/TablePanel";
+import { DEFAULT_MARGINS, type Margins } from "./lib/margins";
+import { suggestionText } from "./lib/suggestions";
+import "./landing.css";
+
+const APP = "/app";
+
+const HERO_DOC = [
+  "<h1>Patellar reflex</h1>",
+  "<p>All of this shows that a gesture as simple as a small tap on the knee can offer very valuable information about the nervous system that would otherwise be hard to get.</p>",
+  "<table><tbody>",
+  "<tr><th><p>Stage</p></th><th><p>What happens</p></th></tr>",
+  "<tr><td><p>Tap</p></td><td><p>The small rubber hammer is used to quickly stretch the tendon that sits just below the kneecap</p></td></tr>",
+  "<tr><td><p>Signal</p></td><td><p>Sensory neurons carry the stretch to the spinal cord</p></td></tr>",
+  "<tr><td><p>Kick</p></td><td><p>The thigh muscle contracts and the leg swings forward</p></td></tr>",
+  "</tbody></table>",
+].join("");
+
+/** The paragraph first, then one cell of the table: the rest of the table is left alone. */
+const HERO_SCRIPT: Script[] = [
+  {
+    block: 1,
+    next: "<p>So a gesture as simple as a tap on the knee gives very valuable information about the nervous system.</p>",
+  },
+  { block: 2, cell: { row: 1, col: 1 }, next: "<p>The hammer stretches the tendon below the kneecap</p>" },
+];
+
+/** A highlighter stroke over the result each test looks for, as the editor stores one. */
+const hl = (text: string) => `<mark data-color="#fff1a8" style="background-color: #fff1a8; color: inherit">${text}</mark>`;
+
+const GEN_DOC = [
+  '<p><span style="color: #8a8a8a; font-size: 11px">NEUROLOGY NOTES · WEEK 3</span></p>',
+  "<h2>Two simple tests</h2>",
+  "<h3>The knee</h3>",
+  `<p>Tap just below the kneecap with a small hammer, and the ${hl("leg kicks forward")}.</p>`,
+  "<p></p>",
+  "<h3>The eye</h3>",
+  `<p>Shine a penlight into one eye, and ${hl("both pupils narrow")}.</p>`,
+].join("");
+
+const GEN_SCRIPT: Script = {
+  block: 4,
+  ask: "Write a transition between these two sections",
+  next: "<p>Different organs, same principle: a quick stimulus, and the body answers before you decide to.</p>",
+};
+
+/** A highlighted value, as the editor stores one: a highlight mark. */
+const flag = (text: string) => `<mark data-color="#ffe6bf" style="background-color: #ffe6bf; color: inherit">${text}</mark>`;
+
+/** Spinal regions, colour-coded as a report's table would: one fill per region, set on the level's cell. */
+const REGION = { cervical: "#e3ecff", lumbar: "#d8f6e3", sacral: "#ffe6bf" };
+const row = (reflex: string, level: string, region: keyof typeof REGION, latency: string) =>
+  `<tr><td><p>${reflex}</p></td><td style="background-color: ${REGION[region]}"><p>${level}</p></td><td><p>${latency}</p></td></tr>`;
+
+/** An excerpt of a report with the table the AI generated already accepted into it. */
+const GEN_TABLE_DOC = [
+  "<h2>2. Deep tendon reflexes</h2>",
+  "<table><tbody>",
+  "<tr><th><p>Reflex</p></th><th><p>Spinal level</p></th><th><p>Latency</p></th></tr>",
+  row("Biceps", "C5–C6", "cervical", "18 ms"),
+  row("Triceps", "C7–C8", "cervical", "21 ms"),
+  row("Patellar", "L3–L4", "lumbar", "24 ms"),
+  row("Achilles", "S1–S2", "sacral", flag("38 ms")),
+  "</tbody></table>",
+  "<p>Table 1. Reflexes tested in a routine exam, coloured by spinal region, with their typical latency.</p>",
+].join("");
+
+/**
+ * The reflex arc as the editor stores a drawing (a figure line holding an inline SVG), drawn as a textbook
+ * figure: a seated leg in profile, the hammer below the knee, a section of the spinal cord, the sensory
+ * path up to it and the motor path back to the thigh.
+ */
+/**
+ * A path the signal or the leg travels: a solid curve over a white halo, so it reads where it crosses the
+ * drawing, ending in an open chevron turned to the curve's last direction (from `from`, its last control
+ * point, to its end).
+ */
+const route = (d: string, color: string, end: [number, number], from: [number, number]) => {
+  const angle = (Math.atan2(end[1] - from[1], end[0] - from[0]) * 180) / Math.PI;
+  return (
+    `<path d="${d}" stroke="#ffffff" stroke-width="5" fill="none" stroke-linecap="round"/>` +
+    `<path d="${d}" stroke="${color}" stroke-width="2" fill="none" stroke-linecap="round"/>` +
+    `<path d="M-6 -4.5 L0 0 L-6 4.5" transform="translate(${end[0]} ${end[1]}) rotate(${angle.toFixed(1)})" stroke="${color}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+  );
+};
+const label = (x: number, y: number, text: string, color: string, anchor = "start") =>
+  `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Geist, sans-serif" font-size="11" font-weight="500" fill="${color}">${text}</text>`;
+const REFLEX_ARC = [
+  '<svg viewBox="0 0 300 252" xmlns="http://www.w3.org/2000/svg">',
+  // The leg seated, in profile, facing right: thigh, rounded knee, the shin's straight front and the calf
+  // swelling behind it, a narrow ankle, then heel, sole and toes. One outline, drawn clockwise from the hip.
+  '<path d="M28 134 C 70 128, 140 128, 176 134 C 192 137, 200 146, 198 158 C 196 180, 193 205, 192 222 C 196 228, 208 232, 222 236 C 232 239, 236 246, 228 248 L 180 248 C 170 248, 166 240, 168 232 C 170 226, 172 222, 171 216 C 168 200, 152 190, 156 176 C 158 170, 150 168, 140 168 C 100 170, 60 170, 30 166 C 18 162, 18 138, 28 134 Z" fill="#efe9e3" stroke="#d9d0c6" stroke-width="1.2" stroke-linejoin="round"/>',
+  // The calf's edge and the ankle bone, so the lower leg reads as one.
+  '<path d="M160 184 C 166 196, 170 206, 172 214" stroke="#d9d0c6" stroke-width="1.1" fill="none" stroke-linecap="round"/>',
+  '<circle cx="184" cy="226" r="3" fill="#e2d8cc"/>',
+  // The femur inside the thigh: its head at the hip, the shaft, the condyle at the knee.
+  '<path d="M48 148 L166 149 C 176 146, 186 151, 184 157 C 182 163, 172 163, 166 160 L 48 159 Z" fill="#f8f4ec" stroke="#d9cfbf" stroke-width="1"/>',
+  '<circle cx="44" cy="153.5" r="7" fill="#f8f4ec" stroke="#d9cfbf" stroke-width="1"/>',
+  // The quadriceps, the muscle the reflex fires, on the front of the thigh: rectus femoris on top of the
+  // vastus, fibres running lengthwise and gathering into the quadriceps tendon above the kneecap.
+  '<path d="M36 139 C 66 126, 140 125, 172 135 L 182 140 C 160 146, 100 147, 46 147 C 38 146, 33 142, 36 139 Z" fill="#ffe1b3" stroke="#f59100" stroke-width="1.25" stroke-linejoin="round"/>',
+  '<path d="M44 140 C 80 135, 130 135, 168 139" stroke="#f59100" stroke-opacity="0.7" fill="none"/>',
+  '<path d="M60 135 C 92 130, 128 130, 158 135 M58 144 C 92 141, 130 141, 166 142" stroke="#f59100" stroke-opacity="0.35" fill="none"/>',
+  '<path d="M176 137 L188 141" stroke="#e8a64a" stroke-width="3" stroke-linecap="round"/>',
+  // Kneecap and the tendon the hammer stretches.
+  '<ellipse cx="191" cy="146" rx="5.5" ry="7" fill="#ffffff" stroke="#cfcfcf" transform="rotate(-12 191 146)"/>',
+  '<path d="M194 154 L195 176" stroke="#19c25c" stroke-width="3" stroke-linecap="round"/>',
+  // A reflex hammer coming in from the front: a T, its head across the end of the steel handle, one face
+  // striking the tendon. Pivoted and scaled about that face, so it stays on the tendon.
+  '<g transform="translate(204 168) rotate(19) scale(0.7) translate(-199 -168)">',
+  '<path d="M214 168 H272" stroke="#a9a9a9" stroke-width="5" stroke-linecap="round"/>',
+  '<path d="M218 166.6 H268" stroke="#e6e6e6" stroke-width="1.2" stroke-linecap="round"/>',
+  '<circle cx="274" cy="168" r="4" fill="#7a7a7a"/>',
+  '<rect x="209" y="164" width="8" height="8" rx="1.5" fill="#7a7a7a"/>',
+  '<rect x="199" y="148" width="12" height="40" rx="5" fill="#3a3a3a"/>',
+  '<path d="M202.5 153 V183" stroke="#ffffff" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>',
+  "</g>",
+  // The kick: the foot swings forward.
+  route("M240 244 Q 264 238 268 214", "#f59100", [268, 214], [264, 238]),
+  // The spinal cord in section, back to the top: white matter round the grey-matter butterfly (narrow
+  // dorsal horns up, broad ventral horns down), the central canal, the midline sulcus and fissure.
+  '<ellipse cx="234" cy="54" rx="34" ry="26" fill="#f4f7ff" stroke="#0d5bff" stroke-width="1.5"/>',
+  '<path d="M234 49 C 238 45, 243 37, 248 33 C 251 35, 249 43, 245 50 C 251 51, 258 58, 256 66 C 251 69, 243 65, 239 59 L 229 59 C 225 65, 217 69, 212 66 C 210 58, 217 51, 223 50 C 219 43, 217 35, 220 33 C 225 37, 230 45, 234 49 Z" fill="#c9d8ff" stroke="#0d5bff" stroke-opacity="0.6" stroke-width="1"/>',
+  '<circle cx="234" cy="54" r="1.8" fill="#ffffff" stroke="#0d5bff" stroke-width="0.8"/>',
+  '<path d="M234 28 V40 M234 80 V71" stroke="#0d5bff" stroke-opacity="0.5" stroke-width="1"/>',
+  // Ventral root: where the motor path leaves the front horn.
+  '<path d="M214 64 L214 76" stroke="#f59100" stroke-width="2.5" stroke-linecap="round"/>',
+  // In: tendon up to the cord. Out: cord back to the quadriceps.
+  route("M196 156 C 240 130, 288 100, 268 48", "#19c25c", [268, 48], [288, 100]),
+  // Dorsal root ganglion: the sensory neuron's cell bodies, on the way in at the back.
+  '<ellipse cx="271" cy="82" rx="6" ry="9" fill="#d8f6e3" stroke="#19c25c" stroke-width="1.25" transform="rotate(-20 271 82)"/>',
+  route("M216 76 C 186 100, 150 106, 124 120", "#f59100", [124, 120], [150, 106]),
+  label(236, 14, "Spinal cord", "#0d5bff", "middle"),
+  label(294, 140, "Sensory", "#0b6b31", "end"),
+  label(152, 96, "Motor", "#8f4f00", "middle"),
+  label(84, 118, "Quadriceps", "#8f4f00", "middle"),
+  label(228, 200, "Tap", "#6e6e6e"),
+  label(274, 238, "Kick", "#8f4f00"),
+  "</svg>",
+].join("");
+
+/** An excerpt of a report with the figure the AI drew already accepted into it. */
+const GEN_DIAGRAM_DOC = [
+  "<h2>3. The reflex arc</h2>",
+  `<figure data-figure data-prompt="Draw this as a diagram">${REFLEX_ARC}</figure>`,
+  "<p>Figure 2. The patellar reflex. The tap stretches the tendon; the signal runs up the sensory path to the spinal cord and straight back down the motor path, and the quadriceps kicks the leg out, all in about 25 ms.</p>",
+].join("");
+
+/** Who it's for: a coloured tile each, its headline, and a glimpse of that kind of page with the editor's marks on it. */
+const CASES: { label: string; headline: string; text: string; tone: string; wide?: boolean; page: ReactNode }[] = [
+  {
+    label: "Students",
+    headline: "Essays that hold up.",
+    text: "Turn class notes into an essay, then tighten it paragraph by paragraph.",
+    tone: "blue",
+    wide: true,
+    page: (
+      <>
+        <h4>The French Revolution, 1789–1799</h4>
+        <p>
+          Ten years that ended an absolute monarchy and set out the rights of citizens.{" "}
+          <ins>Its ideas outlived the republic it founded.</ins>
+        </p>
+        <p>The Estates-General met in May 1789 for the first time since 1614.</p>
+      </>
+    ),
+  },
+  {
+    label: "Research",
+    headline: "Papers, minus the busywork.",
+    text: "Summarize sources and turn results into tables and figures.",
+    tone: "ink",
+    page: (
+      <>
+        <h4>Sleep and next-day recall</h4>
+        <table>
+          <tbody>
+            <tr>
+              <th>Group</th>
+              <th>Hours</th>
+              <th>Recall</th>
+            </tr>
+            <tr>
+              <td>A</td>
+              <td>8</td>
+              <td>78%</td>
+            </tr>
+            <tr>
+              <td>B</td>
+              <td>5</td>
+              <td>61%</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>Table 1. Words recalled after one night.</p>
+      </>
+    ),
+  },
+  {
+    label: "Proposals",
+    headline: "Pitch it by Friday.",
+    text: "From bullet points to a proposal a client can sign.",
+    tone: "green",
+    page: (
+      <>
+        <h4>Proposal: website redesign</h4>
+        <p>
+          We will <del>basically try to</del> rebuild the site in six weeks, <ins>with a fixed price</ins> and a launch
+          before the holidays.
+        </p>
+        <p>Budget, timeline and team follow below.</p>
+      </>
+    ),
+  },
+  {
+    label: "Reports",
+    headline: "Summaries that write themselves.",
+    text: "Write the summary last: the AI drafts it from everything above it.",
+    tone: "warm",
+    wide: true,
+    page: (
+      <>
+        <h4>Monthly report — October</h4>
+        <div className="ld-case-bars" aria-hidden="true">
+          {[42, 58, 51, 74, 88].map((h, i) => (
+            <span key={i} style={{ height: `${h}%` }} />
+          ))}
+        </div>
+        <p>
+          <ins>Signups grew 21% over September, the best month this year.</ins>
+        </p>
+      </>
+    ),
+  },
+];
+
+/** OpenAI's mark, from LobeHub's icon set (@lobehub/icons-static-svg, MIT); Simple Icons dropped it. */
+const OPENAI_MARK = "M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z";
+
+/** Agents people already use, as brand marks: Simple Icons (CC0), and OpenAI's from LobeHub. */
+const AGENTS: { name: string; icon?: { path: string; hex: string } }[] = [
+  { name: "ChatGPT", icon: { path: OPENAI_MARK, hex: "000000" } },
+  { name: "Claude", icon: siClaude },
+  { name: "Gemini", icon: siGooglegemini },
+  { name: "Copilot", icon: siGithubcopilot },
+  { name: "Cursor", icon: siCursor },
+  { name: "Mistral", icon: siMistralai },
+  { name: "Perplexity", icon: siPerplexity },
+];
+
+/** The agents on an endless belt: the list twice over, so sliding it half its width loops seamlessly. */
+function AgentLogos() {
+  const pill = (a: (typeof AGENTS)[number], copy: boolean) => (
+    <li key={`${a.name}${copy ? "-copy" : ""}`} aria-hidden={copy || undefined}>
+      {a.icon && (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          {/* Black marks would vanish on the dark band: they take the pill's text colour instead. */}
+          <path d={a.icon.path} fill={a.icon.hex === "000000" ? "currentColor" : `#${a.icon.hex}`} />
+        </svg>
+      )}
+      {a.name}
+    </li>
+  );
+  return (
+    <div className="ld-agent-marquee">
+      <ul className="ld-agent-logos" aria-label="Works with">
+        {AGENTS.map((a) => pill(a, false))}
+        {AGENTS.map((a) => pill(a, true))}
+      </ul>
+    </div>
+  );
+}
+
+/** One change from an agent, drawn as the editor's change card: the agent integration isn't built yet. */
+function AgentProposal() {
+  const claude = AGENTS.find((a) => a.name === "Claude")!.icon!;
+  return (
+    <div className="ld-proposal-card" aria-label="A change proposed by Claude, waiting for review">
+      <div className="ld-proposal-head">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d={claude.path} fill={`#${claude.hex}`} />
+        </svg>
+        <b>Claude</b> proposed a change
+        <span>2 minutes ago</span>
+      </div>
+      <p>
+        <del>In all of the forty participants who took part in the study, the patellar reflex was found to be present on both of the sides.</del>{" "}
+        <ins>All 40 participants showed a patellar reflex on both sides.</ins>
+      </p>
+    </div>
+  );
+}
+
+/** The editor's suggestion UI and table panel are Spanish; the live demos here speak the landing's English. */
+function englishSuggestions() {
+  Object.assign(tablePanelText, {
+    label: "Table properties",
+    table: "Table",
+    reset: "Clear the table's fill and border",
+    rows: "Rows",
+    cols: "Columns",
+    header: "Header",
+    yes: "Yes",
+    no: "No",
+    border: "Border",
+    borderColor: "Border colour",
+    tableBackground: "Table fill",
+    cellBackground: (cells: number) => (cells > 1 ? `Fill of ${cells} cells` : "Cell fill"),
+  });
+  Object.assign(suggestionText, {
+    hide: "Hide",
+    hideTitle: "Fold the suggestion: it stays pending",
+    reject: "Reject",
+    rejectTitle: "Discard this suggestion",
+    // Shown for the full picture; the demos only let the visitor fold.
+    refine: "Edit",
+    accept: "Accept",
+    acceptTitle: "Apply this suggestion",
+    changes: (n: number) => (n === 1 ? "Change" : "Changes"),
+    chipTitle: "Pending change: show the suggestion",
+    writing: "Writing",
+  });
+}
+
+const Tool = ({ icon: Icon }: { icon: LucideIcon }) => (
+  <span className="tb-btn">
+    <Icon size={16} strokeWidth={1.75} />
+  </span>
+);
+
+/**
+ * The editor's own chrome, drawn with its stylesheet's classes: tab and toolbar, then the app's real
+ * rulers, canvas and sheet. The toolbar is decoration; the rulers and what lives on the sheet are live.
+ */
+/** A phone has no room for 1-inch margins: the sheet opens with narrow ones there. */
+const NARROW_MARGINS: Margins = { top: 12, right: 6, bottom: 12, left: 6 };
+
+/** 1.9 cm at the sides: a wider column for the demo than the editor's 1-inch default. */
+const DEMO_MARGINS: Margins = { ...DEFAULT_MARGINS, right: 19, left: 19 };
+
+/** The demos' documents are read-only until a change is accepted, so their count is fixed. */
+function wordCount(html: string): number {
+  const text = new DOMParser().parseFromString(html, "text/html").body.textContent!.trim();
+  return text ? text.split(/\s+/).length : 0;
+}
+
+/** `table`: the demo editor whose table is selected, given the app's table panel in the right gutter. */
+function AppWindow({ title, words, table, children }: { title: string; words: number; table?: Editor | null; children: ReactNode }) {
+  // The app's rulers, live: dragging a margin re-lays the sheet. Kept here, never saved.
+  const [margins, setMargins] = useState(() => (matchMedia("(max-width: 600px)").matches ? NARROW_MARGINS : DEMO_MARGINS));
+  return (
+    <div className="ld-app">
+      <div className="ld-app-chrome">
+        <div className="tabbar">
+          {/* The app's own title field: renamable here too, just not saved anywhere. */}
+          <div className="tab active">
+            <input
+              className="title"
+              defaultValue={title}
+              placeholder="Untitled document"
+              aria-label="Document title"
+              spellCheck={false}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+              }}
+            />
+          </div>
+          <span className="tab-new" aria-hidden="true">
+            <Plus size={15} strokeWidth={1.75} />
+          </span>
+        </div>
+        <div className="toolbar" aria-hidden="true">
+          <div className="tb-tools">
+            <Tool icon={Undo2} />
+            <Tool icon={Redo2} />
+            <span className="tb-sep" />
+            <span className="tb-select font">
+              Geist
+              <ChevronDown size={12} strokeWidth={2} />
+            </span>
+            <span className="tb-sep" />
+            <span className="fs">
+              <span className="fs-step">
+                <Minus size={14} strokeWidth={2} />
+              </span>
+              <span className="fs-input">11</span>
+              <span className="fs-step">
+                <Plus size={14} strokeWidth={2} />
+              </span>
+            </span>
+            <span className="tb-sep" />
+            <Tool icon={Bold} />
+            <Tool icon={Italic} />
+            <Tool icon={Underline} />
+            <Tool icon={Strikethrough} />
+            <Tool icon={Baseline} />
+            <Tool icon={Highlighter} />
+            <Tool icon={Link} />
+            <span className="tb-sep" />
+            <span className="tb-btn on">
+              <TextAlignStart size={16} strokeWidth={1.75} />
+            </span>
+            <Tool icon={TextAlignCenter} />
+            <Tool icon={TextAlignEnd} />
+            <Tool icon={TextAlignJustify} />
+            <Tool icon={RemoveFormatting} />
+            <Tool icon={Ellipsis} />
+          </div>
+        </div>
+      </div>
+      <Rulers margins={margins} onChange={setMargins}>
+        <AsciiField active={false} />
+        {/* The app's gutters: status on the left, the selected table's panel on the right. */}
+        <div className="doc-head">
+          <div className="doc-left">
+            <div className="doc-meta">
+              <span>{words} words</span>
+              <span className="dot" />
+              <span>Saved</span>
+            </div>
+          </div>
+          <div className="doc-side">
+            {table && (
+              // Level with the table even where the window's cut would hide the panel's foot.
+              <SideAnchor editor={table} find={(e) => e.view.dom.querySelector("table")} clamp={false}>
+                <TablePanel editor={table} />
+              </SideAnchor>
+            )}
+          </div>
+        </div>
+        <div className="page">{children}</div>
+      </Rulers>
+    </div>
+  );
+}
+
+/** An editor tab waiting for a title. Enter, like the + beside it, opens the editor. */
+function StartTab() {
+  const [title, setTitle] = useState("");
+  return (
+    <div className="ld-start">
+      <div className="tabbar">
+        <label className="tab active">
+          <input
+            className="title"
+            value={title}
+            placeholder="Untitled document"
+            aria-label="Name your next document"
+            spellCheck={false}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") location.href = APP;
+              if (e.key === "Escape") e.currentTarget.blur();
+            }}
+          />
+        </label>
+        <a className="tab-new" href={APP} aria-label="Open the editor">
+          <Plus size={15} strokeWidth={1.75} />
+        </a>
+      </div>
+    </div>
+  );
+}
+
+export function Landing() {
+  englishSuggestions();
+  const [heroTable, setHeroTable] = useState<Editor | null>(null);
+
+  // The editor's chrome is Spanish (index.html); the landing speaks English.
+  useEffect(() => {
+    const previous = document.documentElement.lang;
+    document.documentElement.lang = "en";
+    document.title = "Build documents in minutes, not hours";
+    return () => {
+      document.documentElement.lang = previous;
+    };
+  }, []);
+
+  return (
+    <div className="ld" id="top">
+      <header className="ld-bar">
+        <nav className="ld-nav" aria-label="Sections">
+          <a href="#use-cases">Use cases</a>
+          <a href="#generate">Generate</a>
+        </nav>
+        <a className="ld-brand" href="/" aria-label="Home">
+          <span className="ld-mark" aria-hidden="true" />
+        </a>
+        <a className="ld-bar-cta" href={APP}>
+          Start writing
+        </a>
+      </header>
+
+      <main>
+        <section className="ld-hero">
+          <h1>
+            Build documents
+            <br />
+            in <mark className="ld-ins">minutes</mark>, not <s className="ld-del">hours</s>.
+          </h1>
+          <p className="ld-sub">Point at any part. The AI rewrites it. You decide what stays.</p>
+          <AppWindow title="Patellar reflex" words={wordCount(HERO_DOC)} table={heroTable}>
+            <LiveDemo content={HERO_DOC} script={HERO_SCRIPT} className="lv-bare" start="load" fold onSelectTable={setHeroTable} />
+          </AppWindow>
+        </section>
+
+        <section className="ld-split stacked" id="use-cases" aria-labelledby="ld-cases">
+          <div className="ld-split-copy">
+            <p className="ld-eyebrow" id="ld-cases">
+              Use cases
+            </p>
+            <h2 className="ld-h2">Whatever you're writing.</h2>
+            <p className="ld-body">From a first essay to a client proposal, the same editor, and every change still in your hands.</p>
+          </div>
+          <ul className="ld-cases">
+            {CASES.map((c) => (
+              <li key={c.label} className={`ld-case ${c.tone} ${c.wide ? "wide" : ""}`}>
+                <span className="ld-case-tag">{c.label}</span>
+                <h3>{c.headline}</h3>
+                <p>{c.text}</p>
+                <div className="ld-case-page" aria-hidden="true">
+                  {c.page}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="ld-split stacked" id="generate" aria-labelledby="ld-generate">
+          <div className="ld-split-copy">
+            <p className="ld-eyebrow" id="ld-generate">
+              Generate
+            </p>
+            <h2 className="ld-h2">Write what's missing.</h2>
+            <p className="ld-body">
+              All kinds of generators: transitions, intros, summaries, tables and diagrams, written from the text around them.
+            </p>
+          </div>
+          {/* Three pages in a row under coloured title chips: the live one in the middle, the others set lower
+              and running past the screen's edges. */}
+          <div className="ld-gen-row">
+            <div className="ld-gen-item gen-side">
+              <span className="ld-case-tag blue">Tables</span>
+              <div className="ld-gen-page gen-table">
+                <LiveDemo content={GEN_TABLE_DOC} className="lv-gen" />
+              </div>
+            </div>
+            <div className="ld-gen-item gen-mid">
+              <span className="ld-case-tag ink">Transitions</span>
+              <div className="ld-gen-page gen-transition">
+                <LiveDemo content={GEN_DOC} script={GEN_SCRIPT} className="lv-gen" />
+              </div>
+            </div>
+            <div className="ld-gen-item gen-side">
+              <span className="ld-case-tag warm">Diagrams</span>
+              <div className="ld-gen-page gen-figure">
+                <LiveDemo content={GEN_DIAGRAM_DOC} className="lv-gen" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="ld-split stacked ld-dev" id="agents" aria-labelledby="ld-agents">
+          <div className="ld-split-copy">
+            <p className="ld-eyebrow" id="ld-agents">
+              Agents
+            </p>
+            <h2 className="ld-h2">Let your favorite agent edit it.</h2>
+            <p className="ld-body">
+              Connect any agent to your documents. Whatever it changes arrives as a suggestion you review, never straight into
+              your text.
+            </p>
+            <AgentLogos />
+          </div>
+          <AgentProposal />
+        </section>
+
+
+        <section className="ld-final" aria-labelledby="ld-final">
+          <h2 id="ld-final">Start your next document.</h2>
+          <StartTab />
+        </section>
+      </main>
+
+      <footer className="ld-footer">
+        {/* Cursor beside the footer content. */}
+        <div className="ld-footer-sheet">
+        {/* The logo as what it is, a block cursor, its own proportions, standing the sheet's full height. */}
+        <span className="ld-footer-cursor" aria-hidden="true" />
+        <div className="ld-footer-main">
+        <div className="ld-footer-top">
+          <div className="ld-footer-brand">
+            <p>The editor where AI writes with you, not over you.</p>
+          </div>
+          <nav className="ld-footer-cols" aria-label="Footer">
+            <div>
+              <h3>Product</h3>
+              <a href="#use-cases">Use cases</a>
+              <a href="#generate">Generate</a>
+              <a href="#agents">Agents</a>
+            </div>
+            <div>
+              <h3>Get started</h3>
+              <a href={APP}>Start writing</a>
+              <a href="#top">Back to top</a>
+            </div>
+          </nav>
+        </div>
+        </div>
+        </div>
+        {/* No product name yet: the block stands in for it. */}
+        <p className="ld-footer-legal">
+          © {new Date().getFullYear()} <span className="ld-footer-legal-mark" aria-label="Notes" />
+        </p>
+      </footer>
+    </div>
+  );
+}

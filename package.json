@@ -27,7 +27,8 @@
     "lucide-react": "^1.84.0",
     "pdf-lib": "^1.17.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "simple-icons": "^16.39.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

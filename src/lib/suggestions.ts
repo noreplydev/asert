@@ -209,6 +209,24 @@ const ICONS = {
   unfold: icon('<path d="m6 9 6 6 6-6"/>'),
 };
 
+/**
+ * Words on the suggestion UI. The editor speaks Spanish; the English landing swaps them before it
+ * mounts its live demo (they never share a page). `refine: null` drops the button where no prompt answers it.
+ */
+export const suggestionText = {
+  hide: "Ocultar",
+  hideTitle: "Plegar la sugerencia: sigue pendiente",
+  reject: "Rechazar",
+  rejectTitle: "Descartar esta sugerencia",
+  refine: "Editar" as string | null,
+  refineTitle: "Pedir otro ajuste a esta sugerencia",
+  accept: "Aceptar",
+  acceptTitle: "Aplicar esta sugerencia",
+  changes: (n: number) => (n === 1 ? "Cambio" : "Cambios"),
+  chipTitle: "Cambio pendiente: ver la sugerencia",
+  writing: "Escribiendo",
+};
+
 /** Suggestions folded down to their chip; widgets are rebuilt on every change, so the choice lives here. */
 const folded = new Set<string>();
 
@@ -241,6 +259,12 @@ function changeCount(before: string[], after: string[]): number {
   }
   // A swapped drawing has no words to compare, but it is still a change.
   return Math.max(count, 1);
+}
+
+/** Folds every suggestion in the editor, as a document opened with pending changes shows them. */
+export function foldAll(view: EditorView) {
+  for (const h of suggestionsKey.getState(view.state)?.hunks ?? []) folded.add(h.id);
+  view.dom.querySelectorAll<HTMLElement>(".sg-new[data-hunk]").forEach((anchor) => anchor.classList.add("folded"));
 }
 
 function setFolded(anchor: HTMLElement, id: string, fold: boolean) {
@@ -371,19 +395,20 @@ function widget(view: EditorView, h: Hunk, shown?: { before: string[]; after: st
       b.addEventListener("click", run);
       actions.appendChild(b);
     };
-    btn(ICONS.fold, "Ocultar", "sg-fold", "Plegar la sugerencia: sigue pendiente", () => setFolded(anchor, h.id, true));
-    btn(ICONS.x, "Rechazar", "sg-reject", "Descartar esta sugerencia", () => rejectSuggestions(view, [h.id]));
+    const t = suggestionText;
+    btn(ICONS.fold, t.hide, "sg-fold", t.hideTitle, () => setFolded(anchor, h.id, true));
+    btn(ICONS.x, t.reject, "sg-reject", t.rejectTitle, () => rejectSuggestions(view, [h.id]));
     // Refining rewrites text; a drawing is regenerated from its selection instead.
-    if (h.after.length && !h.after.every(isFigureLine)) {
+    if (t.refine && h.after.length && !h.after.every(isFigureLine)) {
       // The app owns the prompt UI; the widget only announces which suggestion to refine.
-      btn(ICONS.pencil, "Editar", "sg-refine", "Pedir otro ajuste a esta sugerencia", () =>
+      btn(ICONS.pencil, t.refine, "sg-refine", t.refineTitle, () =>
         view.dom.dispatchEvent(new CustomEvent(REFINE_EVENT, { detail: h.id })),
       );
     }
     const sep = document.createElement("span");
     sep.className = "sg-sep";
     actions.appendChild(sep);
-    btn(ICONS.check, "Aceptar", "sg-accept", "Aplicar esta sugerencia", () => acceptSuggestions(view, [h.id]));
+    btn(ICONS.check, t.accept, "sg-accept", t.acceptTitle, () => acceptSuggestions(view, [h.id]));
     const row = document.createElement("div");
     row.className = "sg-foot";
     row.appendChild(actions);
@@ -392,9 +417,9 @@ function widget(view: EditorView, h: Hunk, shown?: { before: string[]; after: st
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "sg-chip";
-    chip.title = "Cambio pendiente: ver la sugerencia";
+    chip.title = t.chipTitle;
     const n = changeCount(h.before, h.after);
-    chip.innerHTML = `<span class="sg-chip-count">${n}</span><span>${n === 1 ? "Cambio" : "Cambios"}</span>${ICONS.unfold}`;
+    chip.innerHTML = `<span class="sg-chip-count">${n}</span><span>${t.changes(n)}</span>${ICONS.unfold}`;
     chip.addEventListener("mousedown", (e) => e.preventDefault());
     chip.addEventListener("click", () => setFolded(anchor, h.id, false));
     anchor.appendChild(chip);
@@ -769,7 +794,7 @@ export function beginRequest(
   view: EditorView,
   blocks: string[],
   target: { start: number; end: number } | null,
-  { rewrite = true, label = "Escribiendo", kind = "text" }: { rewrite?: boolean; label?: string; kind?: "text" | "figure" } = {},
+  { rewrite = true, label = suggestionText.writing, kind = "text" }: { rewrite?: boolean; label?: string; kind?: "text" | "figure" } = {},
 ) {
   const base = view.state.doc;
   const starts = blockStarts(base);

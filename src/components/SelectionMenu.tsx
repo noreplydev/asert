@@ -142,7 +142,7 @@ function Bubble({ pop, editor, onAsk, onGenerate }: { pop: Pop; editor: Editor; 
       onMouseDown={keep}
     >
       <div className="bubble">
-        <button className="bubble-ai" onClick={onAsk} title="Editar la selección con Claude (⌘J)">
+        <button className="bubble-ai" onClick={onAsk} title="Editar la selección con IA (⌘J)">
           <Sparkle size={15} strokeWidth={0} fill="currentColor" />
           Editar
           <kbd>⌘J</kbd>

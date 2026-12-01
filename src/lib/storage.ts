@@ -19,10 +19,10 @@ const WELCOME: Doc = {
   updatedAt: Date.now(),
   content: [
     "<h1>Bienvenido a Notes</h1>",
-    "<p>Un editor de documentos donde <strong>Claude propone cambios</strong> y tú decides cuáles entran.</p>",
+    "<p>Un editor de documentos donde <strong>la IA propone cambios</strong> y tú decides cuáles entran.</p>",
     "<h2>Cómo funciona</h2>",
     "<ol><li><p>Escribe y da formato como en cualquier procesador de textos: títulos, listas, colores, enlaces.</p></li><li><p>Selecciona texto y pulsa <strong>Editar</strong> (o ⌘J) para pedir un cambio, por ejemplo <em>“hazlo más conciso”</em>.</p></li><li><p>Revisa la propuesta: en rojo lo que se quita, en verde lo que entra.</p></li></ol>",
-    "<p>Si seleccionas texto antes de pedir el cambio, Claude solo reescribe esos bloques. Sin selección, trabaja sobre el documento entero.</p>",
+    "<p>Si seleccionas texto antes de pedir el cambio, la IA solo reescribe esos bloques. Sin selección, trabaja sobre el documento entero.</p>",
     "<blockquote><p>Acepta o rechaza cada bloque por separado, o todos a la vez, y pulsa Aplicar.</p></blockquote>",
     "<p>Los documentos se guardan en este navegador.</p>",
   ].join("\n"),

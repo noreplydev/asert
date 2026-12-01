@@ -7,6 +7,8 @@ interface Props {
   editor: Editor;
   /** Element in the document the panel lines up with. */
   find: (editor: Editor) => Element | null;
+  /** Keep the panel above the canvas's bottom edge even if that lifts it off its target; on by default. */
+  clamp?: boolean;
   children: ReactNode;
 }
 
@@ -15,7 +17,7 @@ interface Props {
  * recomputed on scroll, and clamped to the visible canvas so the panel stays in reach; while what it
  * edits is scrolled out of view, the panel hides.
  */
-export function SideAnchor({ editor, find, children }: Props) {
+export function SideAnchor({ editor, find, clamp = true, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const findRef = useRef(find);
   findRef.current = find;
@@ -37,7 +39,7 @@ export function SideAnchor({ editor, find, children }: Props) {
       const y = target.getBoundingClientRect().top - sideTop - el.offsetTop;
       // A row near the bottom of the view would push the panel's lower fields out of reach.
       const max = scroller.getBoundingClientRect().bottom - sideTop - el.offsetTop - el.offsetHeight - BOTTOM_GAP;
-      el.style.setProperty("--anchor-y", `${Math.max(0, Math.round(Math.min(y, max)))}px`);
+      el.style.setProperty("--anchor-y", `${Math.max(0, Math.round(clamp ? Math.min(y, max) : y))}px`);
     };
     place();
     editor.on("transaction", place);

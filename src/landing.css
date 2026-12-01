@@ -1,0 +1,1284 @@
+/* Landing at "/": the editor's own tokens and type (styles.css :root), laid out as a page that scrolls. */
+
+.ld {
+  min-height: 100%;
+  /* Suggestion chips hang past the demo sheets; never let them widen the page. */
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.ld a {
+  color: inherit;
+  text-decoration: none;
+}
+
+html:has(.ld) {
+  scroll-behavior: smooth;
+}
+
+.ld-eyebrow,
+.ld-document dt,
+.ld-footer h3 {
+  font-family: var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+/* Header: sections on the left, the logo centred, the editor one click away on the right; plain type. */
+.ld-bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 48px;
+  padding: 0 max(20px, calc((100% - 1200px) / 2));
+  background: var(--bg);
+  box-shadow: inset 0 -1px 0 var(--line);
+  font-size: 14.5px;
+}
+
+/* Sections as the editor's tabs: full-height blocks sharing hairlines, the whole block lit on hover. */
+.ld-nav {
+  justify-self: start;
+  align-self: stretch;
+  display: flex;
+}
+
+.ld-nav a {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.ld-nav a + a {
+  border-left: none;
+}
+
+/* --hover, not the tabs' --panel: on a white bar the tabs' fill would barely show. */
+.ld-nav a:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.ld-brand {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+}
+
+.ld-bar-cta {
+  justify-self: end;
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--ink) !important;
+  font-weight: 500;
+  transition: background 0.12s;
+}
+
+.ld-bar-cta:hover {
+  background: var(--line);
+}
+
+/* Anchored sections clear the sticky header. */
+.ld [id] {
+  scroll-margin-top: 64px;
+}
+
+/* The logo: a block cursor, blinking in three steps (full, half, empty) like a terminal's. */
+.ld-mark {
+  width: 9px;
+  height: 17px;
+  background: #0056ff;
+  animation: ld-blink 1.2s step-end infinite;
+}
+
+@keyframes ld-blink {
+  0% {
+    opacity: 1;
+  }
+  33.333% {
+    opacity: 0.5;
+  }
+  66.666% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ld-mark {
+    animation: none;
+  }
+}
+
+/* ---- hero: centred copy, the live paragraph under it ------------------------------------------- */
+
+/*
+ * The title, then a screen of the app under it: tab, toolbar, canvas and a sheet holding the live
+ * paragraph. Fixed to the screen under the header; the window runs past the bottom and is cut there,
+ * the sheet carrying on, so the proposal card always opens inside it.
+ */
+.ld-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Fixed, not the screen's height: the window is cut through the demo table's last row, under the
+     edited cell's chip, on any screen. */
+  height: 1045px;
+  overflow: hidden;
+  padding: 112px 0 0;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+
+.ld-hero > h1 {
+  padding: 0 24px;
+}
+
+.ld-sub {
+  margin: 20px 0 0;
+  padding: 0 24px;
+  font-size: clamp(16px, 1.6vw, 19px);
+  line-height: 1.5;
+  color: var(--muted);
+  text-wrap: balance;
+}
+
+.ld-app {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  flex: 1;
+  min-height: 0;
+  /* Edge to edge, as the editor fills its own window: no frame around it. */
+  margin: 72px 0 -24px;
+  text-align: left;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+/* Decoration that responds like the editor's chrome on hover (its own rules), but clicks do nothing. */
+.ld-app-chrome {
+  user-select: none;
+}
+
+.ld-app-chrome :is(.tb-btn, .tb-select, .fs-step, .tab-new) {
+  cursor: pointer;
+}
+
+.ld-app .tb-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ld-app .fs-input,
+.ld-app .fs-step {
+  display: inline-grid;
+  place-items: center;
+}
+
+/* The tab's title stays editable inside chrome that is otherwise unselectable. */
+.ld-app .tab .title {
+  align-self: center;
+  margin-right: 8px;
+  user-select: text;
+  color: var(--ink);
+}
+
+/* The strip has no top edge here; only the tab carries one, closing its box. */
+.ld-app .tab {
+  border-top: 1px solid var(--line);
+}
+
+/* Unlike the app, the change chips hang past these narrower margins into the gutter: they go over the
+   table panel, not under it. */
+.ld-app .doc-side {
+  z-index: auto;
+}
+
+/* A card in the gutter rather than the app's strip from the sheet to the window's edge. */
+.ld-app .fig-panel {
+  width: min(248px, 100%);
+  margin-left: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+/* The app's rulers and canvas fill the window; the landing scrolls, not the sheet inside it. */
+.ld-app .ruled {
+  flex: 1;
+  min-height: 0;
+}
+
+.ld-app .canvas {
+  overflow: hidden;
+}
+
+/* The title reads as a suggestion: what comes in on the editor's green, what goes struck in its red. */
+/* Inline-block so the fill spans the line, not Manrope's taller glyph box, which overran the line above. */
+.ld h1 .ld-ins {
+  display: inline-block;
+  padding: 0 0.08em;
+  line-height: 1.1;
+  border-radius: 0.14em;
+  background: var(--add-strong);
+  color: inherit;
+}
+
+/* Softer than the editor's red: at headline size the full red outweighs the green. */
+.ld h1 .ld-del {
+  color: #d9645a;
+  text-decoration-line: line-through;
+  text-decoration-thickness: 0.07em;
+  text-decoration-color: rgba(200, 38, 26, 0.5);
+}
+
+/* Right under the title. The paragraph keeps the editor's left alignment; only its column is centred. */
+.ld-eyebrow {
+  margin: 0 0 20px;
+  font-size: 10.5px;
+  color: var(--blue);
+}
+
+/* The landing's headings, not the ones inside the demo documents. */
+.ld h1:not(:where(.doc-content h1)) {
+  margin: 0;
+  font-family: "Manrope", var(--sans);
+  font-size: clamp(36px, 5.6vw, 68px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+
+/* ---- live demos: the real editor, replaying a scripted AI edit (components/LiveDemo.tsx) ----- */
+
+.ld-demo {
+  position: relative;
+  min-width: 0;
+}
+
+/* Demos sit right on the page, no sheet around them; the editor's prompt and cards size off zero margins. */
+.lv {
+  --m-left: 0px;
+  --m-right: 0px;
+  position: relative;
+}
+
+.lv-bare .doc-content {
+  min-height: 0;
+  font-size: 18px;
+  line-height: 1.65;
+}
+
+.lv-bare .doc-content h1 {
+  margin-bottom: 16px;
+}
+
+.lv-bare .doc-content table {
+  margin-top: 24px;
+}
+
+/* The demos' tables, dressed up from the editor's plain grid: softer lines, rounded outer corners
+   (the editor's separate borders let the corner cells carry them), a quiet header. */
+.lv .doc-content table {
+  --table-border: var(--line);
+  --r: 10px;
+  /* Not drawn (the cells carry the corners), but lets the outline round with them. */
+  border-radius: var(--r);
+}
+
+/* Selected as a whole, while its bar is open: outlined in the bar's blue. */
+.lv.table-on .doc-content table {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.lv .doc-content :is(th, td) {
+  padding: 10px 14px;
+}
+
+.lv .doc-content th {
+  background: var(--canvas);
+  font-size: 0.8em;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.lv .doc-content tr:first-child > :first-child {
+  border-top-left-radius: var(--r);
+}
+
+.lv .doc-content tr:first-child > :last-child {
+  border-top-right-radius: var(--r);
+}
+
+.lv .doc-content tr:last-child > :first-child {
+  border-bottom-left-radius: var(--r);
+}
+
+.lv .doc-content tr:last-child > :last-child {
+  border-bottom-right-radius: var(--r);
+}
+
+/* Room under the new paragraph for its card. */
+.lv-gen {
+  padding-bottom: 96px;
+}
+
+/* Use cases as a bento: coloured tiles of two widths, each with its headline and a page rising, tilted,
+   from its corner. */
+.ld-cases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.ld-case {
+  position: relative;
+  height: 300px;
+  overflow: hidden;
+  padding: 28px;
+  border-radius: 20px;
+}
+
+.ld-case.wide {
+  grid-column: span 2;
+}
+
+/* Tints, not solids: the tiles carry the section's colour without outweighing the sections above. */
+.ld-case.blue {
+  --tag: rgba(0, 71, 214, 0.1);
+  background: #eaf0ff;
+  color: #0040c2;
+}
+
+.ld-case.ink {
+  --tag: rgba(10, 10, 10, 0.07);
+  background: #f3f3f2;
+  color: var(--ink);
+}
+
+.ld-case.green {
+  --tag: rgba(11, 77, 36, 0.1);
+  background: #d8f6e3;
+  color: #0b4d24;
+}
+
+.ld-case.warm {
+  --tag: rgba(107, 61, 0, 0.1);
+  background: #ffe6bf;
+  color: #6b3d00;
+}
+
+.ld-case-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--tag);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.ld .ld-case > h3 {
+  max-width: 12em;
+  margin: 18px 0 10px;
+  font-family: "Manrope", var(--sans);
+  font-size: clamp(24px, 2.4vw, 32px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: inherit;
+}
+
+.ld-case > p {
+  max-width: 24em;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+
+/* The page: bigger than a thumbnail, tilted, its foot past the tile's edge. */
+.ld-case-page {
+  position: absolute;
+  right: 24px;
+  bottom: -52px;
+  width: min(340px, 78%);
+  height: 190px;
+  padding: 18px 20px 0;
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text);
+  rotate: -3deg;
+}
+
+.ld-case:nth-child(even) .ld-case-page {
+  rotate: 3deg;
+}
+
+/* Wide tiles keep their copy to the half left of the page. */
+.ld-cases .ld-case.wide > :is(h3, p) {
+  max-width: 46%;
+}
+
+/* Narrow tiles wrap their copy onto more lines: their page sits lower to stay clear of it. */
+.ld-cases .ld-case:not(.wide) .ld-case-page {
+  bottom: -104px;
+}
+
+.ld-case-page h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.ld-case-page p {
+  margin: 0 0 6px;
+}
+
+.ld-case-page ins {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--add-strong);
+  text-decoration: none;
+}
+
+.ld-case-page del {
+  color: #c8261a;
+  text-decoration-color: rgba(200, 38, 26, 0.6);
+}
+
+.ld-case-page table {
+  width: 100%;
+  margin: 4px 0 6px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 11px;
+}
+
+.ld-case-page :is(th, td) {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.ld-case-page th {
+  background: #0056ff;
+  color: #fff;
+  font-weight: 500;
+}
+
+.ld-case-page th:first-child {
+  border-radius: 4px 0 0 0;
+}
+
+.ld-case-page th:last-child {
+  border-radius: 0 4px 0 0;
+}
+
+.ld-case-page table + p {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.ld-case-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 64px;
+  margin: 4px 0 10px;
+  padding-bottom: 1px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ld-case-bars span {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  background: #c9d8ff;
+}
+
+.ld-case-bars span:last-child {
+  background: #0056ff;
+}
+
+/* Generate: three pages in a row under coloured title chips (the Use cases palette). The row is wider
+   than most screens and stays centred; whatever runs past the edges is cut (.ld clips horizontal
+   overflow). */
+.ld-gen-row {
+  display: grid;
+  grid-template-columns: 540px 640px 540px;
+  align-items: start;
+  gap: 24px;
+  justify-self: start;
+  width: 1764px;
+  margin-left: 50%;
+  translate: -50% 0;
+}
+
+.ld-gen-row .gen-side {
+  margin-top: 56px;
+}
+
+/* The title chip in its section's colour. */
+.ld-gen-item .ld-case-tag.blue {
+  background: #0056ff;
+  color: #fff;
+}
+
+.ld-gen-item .ld-case-tag.ink {
+  background: var(--ink);
+  color: #fff;
+}
+
+.ld-gen-item .ld-case-tag.warm {
+  background: #ffe6bf;
+  color: #6b3d00;
+}
+
+/* Each side item loses (1764px - 100vw) / 2 past the screen edge; its chip and its page's outer margin
+   move in by that much, keeping both just inside what's visible. */
+.ld-gen-row {
+  --cut: clamp(0px, calc((1764px - 100vw) / 2), 270px);
+}
+
+/* Chips start where their page's text does. */
+.ld-gen-item .ld-case-tag {
+  margin-left: 28px;
+}
+
+.ld-gen-row .gen-side:first-child .ld-case-tag {
+  margin-left: calc(var(--cut) + 28px);
+}
+
+.ld-gen-row .gen-side:first-child .lv {
+  --m-left: calc(var(--cut) + 28px);
+}
+
+.ld-gen-row .gen-side:last-child .lv {
+  --m-right: calc(var(--cut) + 28px);
+}
+
+/* Side pages are excerpts: cut at a height and faded out at the foot, as if the page carried on. */
+.ld-gen-row .gen-side .ld-gen-page {
+  max-height: 440px;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 80%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
+}
+
+.ld-gen-row .gen-side .doc-content {
+  font-size: 13.5px;
+}
+
+.ld-gen-page {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 12px 32px rgba(0, 0, 0, 0.06);
+  text-align: left;
+}
+
+.ld-gen-page .lv {
+  --m-left: 28px;
+  --m-right: 28px;
+  padding: 28px var(--m-right) 40px var(--m-left);
+}
+
+.ld-gen-page .doc-content {
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.ld-gen-page .doc-content h2 {
+  margin: 2px 0 14px;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+/* The caption under a table or figure, as a report sets it. */
+.ld-gen-page .doc-content :is(table, figure) + p {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.gen-transition .doc-content h2 {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+
+.gen-transition .doc-content h3 {
+  margin: 0 0 4px;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.gen-transition .doc-content p:has(+ :is(p, h3)) {
+  margin-bottom: 16px;
+}
+
+.gen-transition .doc-content mark {
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+/* The new text's card and chip anchor after the empty line they fill; lifted by that line (less the
+   card's padding) they sit on the gap itself. Folded, the chip stays inside the text column. */
+.gen-transition .sg-new .sg-pop {
+  top: calc(-1lh - 15px);
+}
+
+.ld-gen-page .sg-new .sg-chip {
+  left: auto;
+  right: 0;
+  top: -25px;
+}
+
+.gen-table .doc-content th {
+  background: #0056ff;
+  color: #fff;
+  border-color: #0056ff;
+}
+
+.gen-table .doc-content td:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+.gen-figure .doc-content figure {
+  margin: 4px 0 8px;
+}
+
+.gen-figure .doc-content .fig-art {
+  max-width: 380px;
+}
+
+@media (max-width: 1100px) {
+  .ld-cases {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ld-case.wide {
+    grid-column: auto;
+  }
+  .ld-cases .ld-case.wide > :is(h3, p) {
+    max-width: none;
+  }
+  /* Too narrow for three: the transition first, the other two under it, one column. */
+  .ld-gen-row {
+    grid-template-columns: minmax(0, 1fr);
+    justify-self: center;
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    translate: none;
+  }
+  .ld-gen-row .gen-mid {
+    order: -1;
+  }
+  .ld-gen-row {
+    --cut: 0px;
+  }
+  .ld-gen-row .gen-side {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .ld-cases {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ld-case {
+    height: 420px;
+  }
+}
+
+/* Agents, for developers: a dark full-width band under a faint dot grid, mono touches and a code card. */
+.ld .ld-split.ld-dev {
+  max-width: none;
+  margin: 40px 0 0;
+  padding: 104px max(32px, calc((100% - 1040px) / 2)) 112px;
+  box-sizing: border-box;
+  background-color: var(--ink);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: #e6e6e6;
+}
+
+.ld .ld-split.stacked.ld-dev .ld-eyebrow {
+  background: #ffffff;
+  color: var(--ink);
+}
+
+.ld-dev .ld-h2 {
+  color: #ffffff;
+}
+
+.ld-dev .ld-body {
+  color: #a6a6a6;
+}
+
+.ld-dev .ld-agent-logos li {
+  border-color: #262626;
+  background: #141414;
+  color: #e6e6e6;
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* One change from an agent: the editor's change card, drawn in the band's own dark, who proposed it on top. */
+.ld-proposal-card {
+  width: 100%;
+  max-width: 620px;
+  margin: 40px auto 0;
+  padding: 18px 22px;
+  box-sizing: border-box;
+  border: 1px solid #2a2a2a;
+  border-radius: 14px;
+  background: #181818;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  text-align: left;
+  font-size: 16px;
+  line-height: 1.65;
+  color: #e8e8e8;
+}
+
+.ld-proposal-card p {
+  margin: 0;
+}
+
+.ld-proposal-card del {
+  color: #ff8a80;
+  text-decoration-color: rgba(255, 138, 128, 0.6);
+}
+
+.ld-proposal-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  color: #8a8a8a;
+}
+
+.ld-proposal-head svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ld-proposal-head b {
+  font-weight: 600;
+  color: #fff;
+}
+
+.ld-proposal-head span {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #6a6a6a;
+}
+
+.ld-proposal-card ins {
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: rgba(52, 199, 89, 0.22);
+  text-decoration: none;
+  color: #c9f5d5;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* The agents it works with, as quiet pills sliding under the copy without pause, faded out at both ends. */
+.ld-agent-marquee {
+  width: min(880px, 100%);
+  margin: 48px auto 0;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}
+
+/* Spacing as a margin on each pill, not a gap, so the two halves are exactly equal and -50% loops clean. */
+.ld-agent-logos {
+  display: flex;
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  animation: ld-marquee 26s linear infinite;
+}
+
+@keyframes ld-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.ld-agent-logos li {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  margin-right: 12px;
+  padding: 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.ld-agent-logos svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Still: one row of the real list, wrapping, its copy hidden. */
+@media (prefers-reduced-motion: reduce) {
+  .ld-agent-marquee {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .ld-agent-logos {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: auto;
+    animation: none;
+  }
+  .ld-agent-logos li[aria-hidden] {
+    display: none;
+  }
+}
+
+/* The caret on the empty line before the prompt opens: the editor's own, blinking where the click landed. */
+.lv-caret {
+  position: absolute;
+  left: var(--m-left);
+  width: 1.5px;
+  background: var(--ink);
+  animation: lv-caret 1s step-end infinite;
+  pointer-events: none;
+}
+
+@keyframes lv-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Room under the table for the cell's card. */
+.lv-table {
+  padding-bottom: 96px;
+}
+
+/* The table bar sits its own height plus the editor's 10px gap above the table it opened on. */
+.lv .table-anchor {
+  translate: 0 calc(-100% - 10px);
+}
+
+/* The editor fills a whole inserted phrase at once, so while its words fade in the demo showed empty
+   green bars. Here each word carries the fill as it appears; the spill each side joins neighbours across
+   the space between them. */
+.lv .doc-content .sg-new .w-ins {
+  background: none;
+}
+
+.lv .doc-content .sg-new .w-ins .sg-word {
+  background: var(--add-strong);
+  box-shadow:
+    0.14em 0 0 var(--add-strong),
+    -0.14em 0 0 var(--add-strong);
+}
+
+/* Shown as in the editor but inert (LiveDemo stops their clicks): no hover suggests otherwise. */
+.lv .sg-actions button:not(.sg-fold) {
+  pointer-events: none;
+}
+
+/* The striking over the original, or the change card itself, is the progress; the editor's "Writing"
+   caption would only add noise. */
+.lv .sg-writing {
+  display: none;
+}
+
+/* ---- split section: copy beside a live demo ------------------------------------------------------ */
+
+.ld-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 64px;
+  padding: 104px max(32px, calc((100% - 1160px) / 2)) 24px;
+}
+
+/* Copy over the demo instead of beside it, both on one column. */
+.ld-split.stacked {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 40px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-left: 32px;
+  padding-right: 32px;
+  box-sizing: content-box;
+}
+
+/* The label as one of the editor's chips: white on its ink, a full pill. */
+.ld-split.stacked .ld-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+}
+
+/* A stacked section right after another reads as its continuation: a shorter run between them. */
+.ld-split.stacked + .ld-split.stacked {
+  padding-top: 40px;
+}
+
+/* Centred over it; the demo's document keeps its own left-aligned text. The column's width, not its
+   content's: the agents' belt is far wider than the screen and would size it. */
+.ld-split.stacked .ld-split-copy {
+  width: 100%;
+  text-align: center;
+}
+
+.ld-split.stacked .ld-body {
+  margin: 0 auto;
+}
+
+.ld-h2 {
+  margin: 0 0 16px !important;
+  font-size: clamp(28px, 3.4vw, 40px) !important;
+  line-height: 1.08;
+  letter-spacing: -0.03em !important;
+}
+
+.ld-body {
+  max-width: 30em;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+/* ---- sections ------------------------------------------------------------------------------- */
+
+.ld-section {
+  padding: 88px max(32px, calc((100% - 1160px) / 2)) 24px;
+}
+
+.ld h2:not(:where(.doc-content h2)) {
+  margin: 14px 0 10px;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.ld-document dd {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.ld-document {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 56px;
+  margin: 0;
+}
+
+.ld-document > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 16px;
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+}
+
+.ld-document dt {
+  padding-top: 3px;
+  font-size: 10.5px;
+  color: var(--ink);
+}
+
+/* Closing call, as Notion ends: a big line and two pills on the page itself, no panel around them. */
+.ld-final {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 56px;
+  padding: 160px 24px 0;
+  text-align: center;
+}
+
+.ld .ld-final h2 {
+  margin: 0;
+  font-family: "Manrope", var(--sans);
+  font-size: clamp(34px, 5vw, 60px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+
+/* The editor's tab strip, centred under the line: its baseline fades out both ways instead of running
+   to the edges, and the one tab on it is waiting for a title. */
+.ld-start {
+  width: min(720px, 100%);
+}
+
+.ld-start .tabbar {
+  position: relative;
+  justify-content: center;
+  height: 44px;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ld-start .tabbar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 30%, var(--line-strong) 70%, transparent);
+}
+
+.ld-start .tab {
+  z-index: 1;
+  flex: 0 0 min(280px, 70%);
+  padding: 0 16px;
+  border-top: 1px solid var(--line-strong);
+  border-left-color: var(--line-strong);
+  border-right-color: var(--line-strong);
+  cursor: text;
+  text-align: left;
+}
+
+.ld-start .title {
+  font-size: 15px;
+  caret-color: var(--ink);
+}
+
+/* The + sits outside the centred tab so the tab itself stays centred. */
+.ld-start .tab-new {
+  position: absolute;
+  left: calc(50% + min(140px, 35%) + 6px);
+  top: 50%;
+  margin: 0;
+  translate: 0 -50%;
+}
+
+/* Brand line on the left, the page's links in columns on the right, the sign-off under them. */
+/* Sides line up with the header's content: the same max(20px, …) inset. */
+.ld-footer {
+  padding: 56px max(20px, calc((100% - 1200px) / 2)) 0;
+  overflow: hidden;
+}
+
+/* Cursor beside the footer's content, on the page itself. */
+.ld-footer-sheet {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 64px;
+  padding: 0 0 104px;
+}
+
+.ld-footer-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 40px 64px;
+  padding-bottom: 56px;
+}
+
+.ld-footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ld-footer-brand p {
+  max-width: 22em;
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.ld-footer-cols {
+  display: flex;
+  gap: 72px;
+}
+
+.ld-footer-cols div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ld .ld-footer h3 {
+  margin: 0 0 6px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--faint);
+}
+
+.ld-footer-cols a {
+  font-size: 14.5px;
+  color: var(--muted);
+  transition: color 0.12s;
+}
+
+.ld-footer-cols a:hover {
+  color: var(--ink);
+}
+
+/* The logo's block, 9 by 17 like the header's, as tall as the sheet's content. */
+.ld-footer-legal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 32px 0 48px;
+  font-size: 13px;
+  color: var(--faint);
+}
+
+.ld-footer-legal-mark {
+  width: 7px;
+  height: 13px;
+  background: currentColor;
+}
+
+.ld-footer-cursor {
+  height: clamp(160px, 20vw, 260px);
+  aspect-ratio: 9 / 17;
+  background: #0056ff;
+}
+
+/* ---- narrow ----------------------------------------------------------------------------------- */
+
+/* Below this the app pins the table panel to the window's corner (styles.css); on a page that scrolls
+   on past the demo it would follow the visitor, so the demo goes without it. */
+@media (max-width: 1240px) {
+  .ld-app .side-anchor {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .ld-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+    padding: 72px 16px 8px;
+  }
+  .ld-split.stacked {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .ld-hero {
+    height: 1110px;
+    padding: 24px 0 0;
+  }
+  /* The toolbar would wrap into rows; the menu strip and tab are enough to read as the app. */
+  .ld-app .toolbar {
+    display: none;
+  }
+  .ld-document {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ld-section {
+    padding: 64px 16px 8px;
+  }
+  .ld-footer {
+    padding: 40px 12px 0;
+  }
+  .ld-footer-sheet {
+    padding: 40px 24px;
+    column-gap: 24px;
+  }
+  .ld-footer-cursor {
+    height: 120px;
+  }
+}
+
+@media (max-width: 600px) {
+  /* No room beside the block: it stands over the links. */
+  .ld-footer-sheet {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 28px;
+  }
+  .ld-footer-cursor {
+    height: 96px;
+  }
+  /* No room for the sections: the empty left column keeps the logo centred. */
+  .ld-nav {
+    visibility: hidden;
+    min-width: 0;
+    overflow: hidden;
+  }
+  /* No margin to hang the chip in, nor room for every label on the bar. */
+  .lv .sg-new .sg-chip {
+    left: auto;
+    right: 0;
+    top: 6px;
+  }
+  .lv .sg-new.sg-cell .sg-pop {
+    min-width: 0;
+  }
+  .lv .sg-actions button:not(.sg-accept) span {
+    display: none;
+  }
+  .ld-document > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .ld-final {
+    padding: 112px 16px 128px;
+  }
+}

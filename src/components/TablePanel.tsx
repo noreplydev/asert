@@ -74,7 +74,7 @@ function tableElement(editor: Editor): Element | null {
   return (node instanceof Element ? node : node.parentElement)?.closest("table") ?? null;
 }
 
-interface MenuItem {
+export interface MenuItem {
   icon: LucideIcon;
   label: string;
   del?: boolean;
@@ -85,7 +85,7 @@ interface MenuItem {
 const keep = (e: React.MouseEvent) => e.preventDefault();
 
 /** A word in the bar that opens its actions spelled out: icons alone didn't say what they'd do. */
-function BarMenu({ label, items, open, onToggle }: { label: string; items: MenuItem[]; open: boolean; onToggle: () => void }) {
+export function BarMenu({ label, items, open, onToggle }: { label: string; items: MenuItem[]; open: boolean; onToggle: () => void }) {
   return (
     <span className="tb-menu-wrap">
       <button type="button" className={`tb-menu-btn ${open ? "on" : ""}`} aria-expanded={open} onMouseDown={keep} onClick={onToggle}>
@@ -154,7 +154,7 @@ export function TableBubble({ editor, onAsk }: { editor: Editor; onAsk: () => vo
   return (
     <Anchored editor={editor} find={tableElement} className="table-anchor">
       <div className="fig-bar table-bar" ref={ref}>
-        <button type="button" className="fig-edit" title="Editar la tabla con Claude (⌘J)" onMouseDown={keep} onClick={ask}>
+        <button type="button" className="fig-edit" title="Editar la tabla con IA (⌘J)" onMouseDown={keep} onClick={ask}>
           <Sparkle size={13} fill="currentColor" strokeWidth={0} />
           <span>Editar</span>
         </button>
@@ -198,6 +198,22 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** The panel's words; Spanish as the editor, replaced wholesale where it's shown in another language. */
+export const tablePanelText = {
+  label: "Propiedades de la tabla",
+  table: "Tabla",
+  reset: "Quitar fondo y borde de la tabla",
+  rows: "Filas",
+  cols: "Columnas",
+  header: "Encabezado",
+  yes: "Sí",
+  no: "No",
+  border: "Borde",
+  borderColor: "Color del borde",
+  tableBackground: "Fondo de la tabla",
+  cellBackground: (cells: number) => (cells > 1 ? `Fondo de ${cells} celdas` : "Fondo de la celda"),
+};
+
 /** Inspector for the table holding the cursor, in the right gutter like a drawing's. */
 export function TablePanel({ editor }: { editor: Editor }) {
   const t = useEditorState({
@@ -235,13 +251,13 @@ export function TablePanel({ editor }: { editor: Editor }) {
   return (
     <section
       className="fig-panel"
-      aria-label="Propiedades de la tabla"
+      aria-label={tablePanelText.label}
       // Keep the editor's selection (the cells being styled) unless a field is being typed into.
       onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}
     >
       <header className="fp-head">
         <span>
-          Tabla · {t.rows} × {t.cols}
+          {tablePanelText.table} · {t.rows} × {t.cols}
         </span>
         <span className="fp-head-tools">
           <button
@@ -249,8 +265,8 @@ export function TablePanel({ editor }: { editor: Editor }) {
             className="fp-reset"
             disabled={!styled}
             onClick={() => setTable({ background: null, borderColor: null, borderWidth: null })}
-            title="Quitar fondo y borde de la tabla"
-            aria-label="Quitar fondo y borde de la tabla"
+            title={tablePanelText.reset}
+            aria-label={tablePanelText.reset}
           >
             <RotateCcw size={12} strokeWidth={1.75} />
           </button>
@@ -258,22 +274,22 @@ export function TablePanel({ editor }: { editor: Editor }) {
       </header>
 
       <div className="fp-section">
-        <NumberField label="Filas" value={t.rows} min={1} max={MAX_ROWS} unit="" deferred onChange={(n) => resizeTable(editor, n, t.cols)} />
-        <NumberField label="Columnas" value={t.cols} min={1} max={MAX_COLS} unit="" deferred onChange={(n) => resizeTable(editor, t.rows, n)} />
-        <Row label="Encabezado">
+        <NumberField label={tablePanelText.rows} value={t.rows} min={1} max={MAX_ROWS} unit="" deferred onChange={(n) => resizeTable(editor, n, t.cols)} />
+        <NumberField label={tablePanelText.cols} value={t.cols} min={1} max={MAX_COLS} unit="" deferred onChange={(n) => resizeTable(editor, t.rows, n)} />
+        <Row label={tablePanelText.header}>
           <button type="button" className={t.header ? "on" : ""} onClick={() => t.header || run().toggleHeaderRow().run()}>
-            Sí
+            {tablePanelText.yes}
           </button>
           <button type="button" className={t.header ? "" : "on"} onClick={() => t.header && run().toggleHeaderRow().run()}>
-            No
+            {tablePanelText.no}
           </button>
         </Row>
       </div>
 
       <div className="fp-section">
-        <NumberField label="Borde" value={t.borderWidth} min={0} max={6} unit="px" onChange={(v) => setTable({ borderWidth: v === 1 ? null : `${v}px` })} />
+        <NumberField label={tablePanelText.border} value={t.borderWidth} min={0} max={6} unit="px" onChange={(v) => setTable({ borderWidth: v === 1 ? null : `${v}px` })} />
         {t.borderWidth > 0 && (
-          <Wide label="Color del borde">
+          <Wide label={tablePanelText.borderColor}>
             <Swatches
               colors={BORDER_COLORS}
               value={t.borderColor ?? DEFAULT_BORDER}
@@ -281,13 +297,13 @@ export function TablePanel({ editor }: { editor: Editor }) {
             />
           </Wide>
         )}
-        <Wide label="Fondo de la tabla">
+        <Wide label={tablePanelText.tableBackground}>
           <Swatches colors={TABLE_BACKGROUNDS} value={t.background} onChange={(c) => setTable({ background: c })} />
         </Wide>
       </div>
 
       <div className="fp-section">
-        <Wide label={t.cells > 1 ? `Fondo de ${t.cells} celdas` : "Fondo de la celda"}>
+        <Wide label={tablePanelText.cellBackground(t.cells)}>
           <Swatches colors={CELL_BACKGROUNDS} value={t.cellBackground} onChange={(c) => editor.commands.setCellAttribute("background", c)} />
         </Wide>
       </div>

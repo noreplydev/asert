@@ -325,7 +325,7 @@ export const Figure = Node.create({
       const sep = () => bar.appendChild(Object.assign(document.createElement("span"), { className: "fig-sep" }));
 
       // Same AI edit as for text: the app owns the prompt, the figure only says which one.
-      const edit = button(`${ICONS.edit}<span>Editar</span>`, "Editar el dibujo con Claude (⌘J)", () => {
+      const edit = button(`${ICONS.edit}<span>Editar</span>`, "Editar el dibujo con IA (⌘J)", () => {
         const pos = getPos();
         if (typeof pos === "number") view.dom.dispatchEvent(new CustomEvent(FIGURE_EDIT_EVENT, { detail: pos }));
       });
