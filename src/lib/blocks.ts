@@ -42,6 +42,34 @@ export function toHtml(content: string): string {
     .join("\n");
 }
 
+/** Where a cell sits in its table: row and column index among the table's rows and the row's cells. */
+export interface CellRef {
+  row: number;
+  col: number;
+}
+
+function cellIn(tableLine: string, at: CellRef): { table: Element; cell: Element } | null {
+  const table = parseInert(tableLine).querySelector("table");
+  const cell = table?.querySelectorAll(":scope > tbody > tr")[at.row]?.children[at.col];
+  return table && cell ? { table, cell } : null;
+}
+
+/** The table line with one cell's content wrapped in <selection>, so Claude sees which cell it rewrites. */
+export function markCell(tableLine: string, at: CellRef): string {
+  const found = cellIn(tableLine, at);
+  if (!found) return tableLine;
+  found.cell.innerHTML = `<selection>${found.cell.innerHTML}</selection>`;
+  return found.table.outerHTML;
+}
+
+/** The table line with one cell's content replaced, parsed through the schema like any model output. */
+export function replaceCell(tableLine: string, at: CellRef, html: string): string {
+  const found = cellIn(tableLine, at);
+  if (!found) return tableLine;
+  found.cell.innerHTML = html;
+  return canonicalize(found.table.outerHTML);
+}
+
 export function stripFences(text: string): string {
   return text.replace(/^\s*```(?:html)?\s*\n?/, "").replace(/\n?\s*```\s*$/, "");
 }

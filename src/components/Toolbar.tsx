@@ -13,6 +13,7 @@ import {
   Ellipsis,
   ListChecks,
   SeparatorHorizontal,
+  Table,
   Redo2,
   RemoveFormatting,
   Strikethrough,
@@ -293,6 +294,7 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
             { icon: TextQuote, label: "Cita", active: s?.quote, run: () => run().toggleBlockquote().run() },
             { icon: CodeXml, label: "Bloque de código", active: s?.code, run: () => run().toggleCodeBlock().run() },
             { icon: SeparatorHorizontal, label: "Línea horizontal", run: () => run().setHorizontalRule().run() },
+            { icon: Table, label: "Tabla", run: () => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
           ]}
         />
       </div>

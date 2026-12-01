@@ -28,13 +28,15 @@ interface FieldProps {
   max: number;
   unit: string;
   onChange: (n: number) => void;
+  /** Typing applies on Enter or blur only, and the label doesn't scrub: for values whose steps destroy content. */
+  deferred?: boolean;
 }
 
 /**
  * A number with its unit, Figma-style: type it, step it with ↑↓ (⇧ for 10), or drag the label.
  * Typed values apply as soon as they're in range; anything else waits for Enter or blur, then clamps.
  */
-function NumberField({ label, value, min, max, unit, onChange }: FieldProps) {
+export function NumberField({ label, value, min, max, unit, onChange, deferred }: FieldProps) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
@@ -66,9 +68,13 @@ function NumberField({ label, value, min, max, unit, onChange }: FieldProps) {
 
   return (
     <label className="fp-field">
-      <span className="fp-field-label" onPointerDown={scrub} title="Arrastra para ajustar">
-        {label}
-      </span>
+      {deferred ? (
+        <span className="fp-field-label static">{label}</span>
+      ) : (
+        <span className="fp-field-label" onPointerDown={scrub} title="Arrastra para ajustar">
+          {label}
+        </span>
+      )}
       <span className="fp-input">
         <input
           inputMode="numeric"
@@ -78,7 +84,7 @@ function NumberField({ label, value, min, max, unit, onChange }: FieldProps) {
           onChange={(e) => {
             setDraft(e.target.value);
             const n = parse(e.target.value);
-            if (e.target.value.trim() && Number.isFinite(n) && n >= min && n <= max) onChange(Math.round(n));
+            if (!deferred && e.target.value.trim() && Number.isFinite(n) && n >= min && n <= max) onChange(Math.round(n));
           }}
           onBlur={commit}
           onKeyDown={(e) => {
@@ -100,7 +106,7 @@ function NumberField({ label, value, min, max, unit, onChange }: FieldProps) {
   );
 }
 
-function Wide({ label, children }: { label: string; children: ReactNode }) {
+export function Wide({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="fp-wide">
       <span className="fp-field-label static">{label}</span>
@@ -109,7 +115,7 @@ function Wide({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Swatches({ colors, value, onChange }: { colors: (string | null)[]; value: string | null; onChange: (c: string | null) => void }) {
+export function Swatches({ colors, value, onChange }: { colors: (string | null)[]; value: string | null; onChange: (c: string | null) => void }) {
   const custom = value !== null && !colors.includes(value);
   return (
     <div className="fp-swatches">

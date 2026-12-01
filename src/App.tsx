@@ -1,23 +1,26 @@
 import type { ChainedCommands } from "@tiptap/core";
 import { Plus, X } from "lucide-react";
-import { NodeSelection, Selection } from "@tiptap/pm/state";
+import { type EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { AsciiField } from "./components/AsciiField";
 import { Anchored } from "./components/Anchored";
 import { type FigureAttrs, FigurePanel } from "./components/FigurePanel";
+import { SideAnchor } from "./components/SideAnchor";
+import { TablePanel } from "./components/TablePanel";
 import { SuggestionNav } from "./components/SuggestionNav";
 import { TitleField } from "./components/TitleField";
 import { type BlockRange, Editor, countBlocks } from "./components/Editor";
 import { InlinePrompt, type Quick } from "./components/InlinePrompt";
 import { type Menu, MenuBar } from "./components/MenuBar";
 import { streamEdit, streamFigure } from "./lib/ai";
+import type { EditRequest } from "./lib/protocol";
 import { isFigureLine } from "./lib/figure";
 import { withHtml, withImage } from "./lib/figureLine";
 import { extractHtml, snapshotHtml } from "./lib/htmlFigure";
 import { loadMargins, saveMargins } from "./lib/margins";
 import { pageBreaks, printDocument } from "./lib/print";
-import { canonicalize, plainText, serializeBlock, serializeDoc, stripFences } from "./lib/blocks";
+import { type CellRef, canonicalize, markCell, plainText, replaceCell, serializeBlock, serializeDoc, stripFences } from "./lib/blocks";
 import { type Doc, createDoc, getDoc, listDocs, loadDoc, loadTabs, saveDoc, saveTabs } from "./lib/storage";
 import {
   type SuggestionState,
@@ -33,6 +36,7 @@ import {
   restoreSuggestions,
   revealSuggestion,
   storeSuggestions,
+  updateLive,
   updateProposal,
 } from "./lib/suggestions";
 
@@ -56,6 +60,7 @@ const WRITE_QUICK: Quick[] = [
   { label: "Continuar", instruction: "Continúa el texto desde aquí" },
   { label: "Resumir lo anterior", instruction: "Escribe un resumen breve de lo anterior" },
   { label: "Lista de ideas", instruction: "Escribe una lista de ideas relacionadas con el tema" },
+  { label: "Tabla", instruction: "Escribe una tabla que organice la información de lo anterior" },
 ];
 
 const FIGURE_QUICK: Quick[] = [
@@ -77,6 +82,26 @@ function hideFigures(blocks: string[]): { lines: string[]; restore: (text: strin
   const figures: string[] = [];
   const lines = blocks.map((line) => (isFigureLine(line) ? `<figure data-ref="${figures.push(line) - 1}"></figure>` : line));
   return { lines, restore: (text) => text.replace(/<figure data-ref="(\d+)"\s*>\s*<\/figure>/g, (_, i) => figures[+i] ?? "") };
+}
+
+/** The top-level table cell holding the whole text selection, if the user selected inside one. */
+function selectedCell(state: EditorState): { index: number; at: CellRef; range: { from: number; to: number } } | null {
+  const sel = state.selection;
+  if (!(sel instanceof TextSelection) || sel.empty) return null;
+  const { $from, $to } = sel;
+  for (let d = $from.depth; d > 2; d--) {
+    const name = $from.node(d).type.name;
+    if (name !== "tableCell" && name !== "tableHeader") continue;
+    if ($from.node(1).type.name !== "table" || $to.depth < d || $to.before(d) !== $from.before(d)) return null;
+    return { index: $from.index(0), at: { row: $from.index(d - 2), col: $from.index(d - 1) }, range: { from: $from.before(d), to: $from.after(d) } };
+  }
+  return null;
+}
+
+/** The table row holding the cursor: the table panel lines up with the row that was clicked. */
+function currentRow(editor: TiptapEditor): Element | null {
+  const { node } = editor.view.domAtPos(editor.state.selection.from);
+  return (node instanceof Element ? node : node.parentElement)?.closest("tr") ?? null;
 }
 
 function download(name: string, type: string, data: string) {
@@ -125,6 +150,7 @@ export default function App() {
   const [margins, setMargins] = useState(loadMargins);
   /** The drawing under a node selection, for the inspector; null when anything else is selected. */
   const [figure, setFigure] = useState<{ pos: number; attrs: FigureAttrs; locked: "request" | "review" | null } | null>(null);
+  const [inTable, setInTable] = useState(false);
   useEffect(() => saveMargins(margins), [margins]);
 
   // With no status chip, Esc is how a running request is stopped (also IA → Detener).
@@ -194,6 +220,7 @@ export default function App() {
     let sel: BlockRange | null;
     let before: string[];
     let after: string[];
+    let cell: ReturnType<typeof selectedCell> = null;
     if (write !== undefined && write < blocks.length) {
       sel = { start: write, end: write };
       target = sel;
@@ -209,6 +236,12 @@ export default function App() {
       sel = { start, end: start + refined.after.length - 1 };
       target = { start, end: start + count - 1 };
       rejectSuggestions(view, [refined.id]);
+    } else if ((cell = selectedCell(editor.state))) {
+      // Text selected inside one cell: Claude rewrites that cell; the review still shows the whole table.
+      sel = { start: cell.index, end: cell.index };
+      target = sel;
+      before = blocks.slice(0, cell.index);
+      after = blocks.slice(cell.index + 1);
     } else {
       sel = range && range.end < blocks.length ? range : null;
       target = sel;
@@ -227,19 +260,33 @@ export default function App() {
 
     // One block per output line: only lines Claude has closed are shown, so blocks land whole.
     const hidden = hideFigures(sent);
+    // Claude's reply as the blocks replacing the selection: in a cell, the whole table with that cell swapped.
+    const proposed = (reply: string) =>
+      cell ? [replaceCell(blocks[cell.index], cell.at, stripFences(reply))] : toBlocks(hidden.restore(stripFences(reply)));
     let shown = "";
     const onPartial = (partial: string) => {
-      const closed = partial.slice(0, partial.lastIndexOf("\n") + 1);
-      if (closed === shown || !live()) return;
-      shown = closed;
-      // Blocks after the selection stay out until done, so the frontier tracks Claude's progress.
-      updateProposal(view, id, [...before, ...toBlocks(hidden.restore(stripFences(closed)))], false);
+      if (!live()) return;
+      const cut = partial.lastIndexOf("\n") + 1;
+      const closed = partial.slice(0, cut);
+      // A cell's partial reply would show as a whole new table: its progress is the live marks alone.
+      if (!cell && closed !== shown) {
+        shown = closed;
+        // Blocks after the selection stay out until done, so the frontier tracks Claude's progress.
+        updateProposal(view, id, [...before, ...proposed(closed)], false);
+      }
+      // The line still open is marked over the original it rewrites; a cell's reply is all one cell.
+      if (cell) updateLive(view, id, partial, cell.range);
+      else updateLive(view, id, partial.slice(cut));
     };
 
+    const request: EditRequest = cell
+      ? { text: hidden.lines.map((l, i) => (i === cell!.index ? markCell(l, cell!.at) : l)).join("\n"), instruction, mode: "cell" }
+      : { text: hidden.lines.join("\n"), instruction, selection: sel, mode: write !== undefined ? "write" : "edit" };
+
     try {
-      const out = await streamEdit({ text: hidden.lines.join("\n"), instruction, selection: sel, mode: write !== undefined ? "write" : "edit" }, onPartial, controller.signal);
+      const out = await streamEdit(request, onPartial, controller.signal);
       if (!live()) return;
-      updateProposal(view, id, [...before, ...toBlocks(hidden.restore(stripFences(out))), ...after], true);
+      updateProposal(view, id, [...before, ...proposed(out), ...after], true);
       endRequest(view, id, true);
       setCursor(0);
     } catch (err) {
@@ -442,7 +489,9 @@ export default function App() {
     const editor = editorRef.current;
     if (!editor || editor.isDestroyed) return;
     const page = editor.view.dom.closest(".page");
-    const widget = editor.view.dom.querySelector(`[data-hunk="${CSS.escape(id)}"]`);
+    const anchor = editor.view.dom.querySelector(`[data-hunk="${CSS.escape(id)}"]`);
+    // The suggestion floats over the text: the prompt goes under its card, not under its zero-height anchor.
+    const widget = anchor?.querySelector(".sg-pop") ?? anchor;
     if (!page || !widget) return;
     setInline({ id: ++promptCount.current, top: widget.getBoundingClientRect().bottom - page.getBoundingClientRect().top + 4, refine: id });
   }
@@ -599,6 +648,7 @@ export default function App() {
         "sep",
         { label: "Cita", onSelect: run((c) => c.toggleBlockquote()) },
         { label: "Bloque de código", onSelect: run((c) => c.toggleCodeBlock()) },
+        { label: "Tabla", onSelect: run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })) },
       ],
     },
     {
@@ -738,7 +788,7 @@ export default function App() {
                   </div>
                 </div>
                 <div className="doc-side">
-                  {figure && <FigurePanel attrs={figure.attrs} locked={figure.locked} onChange={updateFigure} />}
+                  {/* First, so it stays at the top of the gutter whatever panel opens below it. */}
                   {pending.length > 0 && (
                     <SuggestionNav
                       at={at}
@@ -748,6 +798,16 @@ export default function App() {
                       onAcceptAll={withView((v) => acceptSuggestions(v))}
                       onRejectAll={withView((v) => rejectSuggestions(v))}
                     />
+                  )}
+                  {figure && editorRef.current && (
+                    <SideAnchor editor={editorRef.current} find={(e) => e.view.nodeDOM(figure.pos) as Element | null}>
+                      <FigurePanel attrs={figure.attrs} locked={figure.locked} onChange={updateFigure} />
+                    </SideAnchor>
+                  )}
+                  {inTable && editorRef.current && (
+                    <SideAnchor editor={editorRef.current} find={currentRow}>
+                      <TablePanel editor={editorRef.current} />
+                    </SideAnchor>
                   )}
                 </div>
               </div>
@@ -761,6 +821,7 @@ export default function App() {
               editorRef.current = e;
               if (!e) {
                 setFigure(null);
+                setInTable(false);
                 return setSuggestions(EMPTY);
               }
               const syncFigure = () => {
@@ -776,6 +837,7 @@ export default function App() {
                 );
               };
               e.on("transaction", syncFigure);
+              e.on("transaction", () => setInTable(e.isActive("table")));
               syncFigure();
               if (doc.suggestions?.length) {
                 restoreSuggestions(e.view, doc.suggestions, serializeDoc(e.state.doc).split("\n"));

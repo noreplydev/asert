@@ -4,8 +4,11 @@ export interface EditRequest {
   instruction: string;
   /** Inclusive range of block (line) indices to rewrite; absent means the whole document. */
   selection?: { start: number; end: number } | null;
-  /** "write": the selection is an empty block marking where new content goes. */
-  mode?: "edit" | "write";
+  /**
+   * "write": the selection is an empty block marking where new content goes.
+   * "cell": no line selection; one table cell's content is wrapped in <selection> and only it is rewritten.
+   */
+  mode?: "edit" | "write" | "cell";
 }
 
 /** Draw a figure for the selected blocks, or revise the selected one; the reply is an HTML fragment. */

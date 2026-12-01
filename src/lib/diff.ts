@@ -45,8 +45,16 @@ export function buildSegments(before: string, after: string): Segment[] {
 
 const plain = (html: string) => html.replace(/<[^>]*>/g, "").trim();
 
+export const isTable = (html: string) => html.startsWith("<table");
+
+/** Text turned into a table (or back) is a new structure, not an edit: striking only the words it dropped would misread. */
+export function sameKind(a: string, b: string): boolean {
+  return isTable(a) === isTable(b);
+}
+
 /** Share of characters two blocks have in common; above half they're the same paragraph edited. */
 function similar(a: string, b: string): boolean {
+  if (!sameKind(a, b)) return false;
   const x = plain(a);
   const y = plain(b);
   if (!x || !y) return x === y;
@@ -77,7 +85,7 @@ function align(before: string[], after: string[]): { before: string[]; after: st
   const flush = () => {
     if (!group.before.length && !group.after.length) return;
     // Equal-sized leftovers are rewrites in place (e.g. a translation): judge each paragraph alone.
-    if (group.before.length === group.after.length) {
+    if (group.before.length === group.after.length && group.before.every((b, k) => sameKind(b, group.after[k]))) {
       group.before.forEach((b, k) => out.push({ before: [b], after: [group.after[k]] }));
     } else {
       out.push(group);

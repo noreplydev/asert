@@ -6,13 +6,16 @@ const MODEL = "claude-opus-5-5";
 
 const SYSTEM = `You are the editing engine inside a rich-text document editor. The user gives you a document and an instruction; your output replaces content in their document and is then shown to them as a diff they accept or reject block by block.
 
-The document is HTML with exactly one top-level block element per line: <p>, <h1>-<h3>, <ul>, <ol>, <ul data-type="taskList">, <blockquote>, <pre><code>, <hr>. Inline formatting uses <strong>, <em>, <u>, <s>, <code>, <a href>, <mark>, and <span style> for color, font family and font size (pt). Write your output in the same format: one top-level block per line, never split a block across lines, no other tags.
+The document is HTML with exactly one top-level block element per line: <p>, <h1>-<h3>, <ul>, <ol>, <ul data-type="taskList">, <blockquote>, <pre><code>, <hr>, <table>. Tables are written as <table><tbody><tr><th><p>…</p></th>…</tr><tr><td><p>…</p></td>…</tr></tbody></table>: a first row of <th> header cells when the columns have names, every row with the same number of cells, each cell's content inside <p>, the whole table on one line. A cell may carry style="background-color: …"; the <table> may carry style with --table-bg, --table-border (colour) and --table-border-width. Use a table when the instruction asks for one or the content is a comparison or a set of items sharing the same fields. Inline formatting uses <strong>, <em>, <u>, <s>, <code>, <a href>, <mark>, and <span style> for color, font family and font size (pt). Write your output in the same format: one top-level block per line, never split a block across lines, no other tags.
 
 Output only the revised HTML: no preamble, no explanation, no code fences. Copy every block the instruction does not ask you to change exactly, including its attributes (style="text-align: ...", data-type, data-checked, data-color) and inline formatting, so the diff shows only real edits. Never add empty blocks such as <p></p> for spacing; every block you write must have content (empty blocks already in the document are copied as they are). A <figure data-ref="N"></figure> line stands for a drawing in the document: copy it exactly unless the instruction asks to move or remove it, and never invent one. Write in the document's language unless told otherwise.`;
 
 function buildPrompt(req: EditRequest): string {
   const { text, instruction, selection, mode } = req;
   const ask = `<instruction>\n${instruction}\n</instruction>`;
+  if (mode === "cell") {
+    return `<document>\n${text}\n</document>\n\n${ask}\n\nThe <selection> tags inside one table cell wrap that cell's content. Apply the instruction to it only; the rest of the table and document is context. Return only the cell's new content (its blocks, such as <p>…</p>), without the <selection> tags, the cell tags or anything else.`;
+  }
   if (!selection) {
     return `<document>\n${text}\n</document>\n\n${ask}\n\nReturn the full revised document.`;
   }
@@ -54,7 +57,7 @@ function isEditRequest(v: unknown): v is EditRequest {
   if (typeof v !== "object" || v === null) return false;
   const r = v as Record<string, unknown>;
   if (typeof r.text !== "string" || typeof r.instruction !== "string") return false;
-  if (r.mode !== undefined && r.mode !== "edit" && r.mode !== "write") return false;
+  if (r.mode !== undefined && r.mode !== "edit" && r.mode !== "write" && r.mode !== "cell") return false;
   if (r.selection === undefined || r.selection === null) return true;
   const s = r.selection as Record<string, unknown>;
   return typeof s.start === "number" && typeof s.end === "number" && s.start <= s.end;

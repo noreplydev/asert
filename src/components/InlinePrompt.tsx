@@ -11,6 +11,7 @@ const EDIT_QUICK: Quick[] = [
   { label: "Acortar", instruction: "Hazlo más conciso" },
   { label: "Profesional", instruction: "Usa un tono más profesional" },
   { label: "Inglés", instruction: "Traduce al inglés" },
+  { label: "Tabla", instruction: "Convierte esto en una tabla" },
 ];
 
 const MAX_HEIGHT = 140;

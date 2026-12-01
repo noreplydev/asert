@@ -1,0 +1,296 @@
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { TextSelection } from "@tiptap/pm/state";
+import { CellSelection } from "@tiptap/pm/tables";
+import { type Editor, useEditorState } from "@tiptap/react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, type LucideIcon, Minus, RotateCcw, Sparkle, Trash2 } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Anchored } from "./Anchored";
+import { NumberField, Swatches, Wide } from "./FigurePanel";
+
+/** Matches the stylesheet's default; stored as null so restyling the app restyles the table. */
+const DEFAULT_BORDER = "#d6d6d6";
+const BORDER_COLORS = [DEFAULT_BORDER, "#0a0a0a", "#a6a6a6", "#0d5bff"];
+const TABLE_BACKGROUNDS = [null, "#ffffff", "#fafafa", "#eaf0ff"];
+const CELL_BACKGROUNDS = [null, "#f3f3f3", "#eaf0ff", "#effcf3", "#fff2f0", "#fff475"];
+
+function tableAround(editor: Editor): { node: PMNode; pos: number; cell: PMNode | null } | null {
+  const { $from } = editor.state.selection;
+  let cell: PMNode | null = null;
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d);
+    if (!cell && (node.type.name === "tableCell" || node.type.name === "tableHeader")) cell = node;
+    if (node.type.name === "table") return { node, pos: $from.before(d), cell };
+  }
+  return null;
+}
+
+const MAX_ROWS = 100;
+const MAX_COLS = 20;
+
+/**
+ * Grows or trims the table at its bottom and right edges. The cursor stays in its cell (or the
+ * nearest one left), since the panel only shows while it is inside the table.
+ */
+function resizeTable(editor: Editor, rows: number, cols: number) {
+  const table = tableAround(editor);
+  if (!table) return;
+  const { node, pos } = table;
+  if (rows === node.childCount && cols === node.firstChild?.childCount) return;
+
+  const { $from } = editor.state.selection;
+  let at = { row: 0, col: 0 };
+  for (let d = $from.depth; d > 0; d--) {
+    if ($from.node(d).type.name === "tableRow") at = { row: $from.index(d - 1), col: $from.index(d) };
+  }
+
+  const cell = editor.schema.nodes.tableCell;
+  const lines: PMNode[] = [];
+  for (let r = 0; r < rows; r++) {
+    const source = node.child(Math.min(r, node.childCount - 1));
+    const fresh = r >= node.childCount;
+    const cells: PMNode[] = [];
+    for (let c = 0; c < cols; c++) {
+      // New rows are body rows even below a header; new columns follow their row (header or body).
+      if (!fresh && c < source.childCount) cells.push(source.child(c));
+      else cells.push((fresh ? cell : source.lastChild!.type).createAndFill()!);
+    }
+    lines.push(source.type.create(source.attrs, cells));
+  }
+  const next = node.type.create(node.attrs, lines);
+
+  const row = Math.min(at.row, rows - 1);
+  const col = Math.min(at.col, cols - 1);
+  let inside = pos + 1;
+  for (let r = 0; r < row; r++) inside += next.child(r).nodeSize;
+  inside += 1;
+  for (let c = 0; c < col; c++) inside += next.child(row).child(c).nodeSize;
+
+  const tr = editor.state.tr.replaceWith(pos, pos + node.nodeSize, next);
+  editor.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(inside + 1))));
+}
+
+function tableElement(editor: Editor): Element | null {
+  const { node } = editor.view.domAtPos(editor.state.selection.from);
+  return (node instanceof Element ? node : node.parentElement)?.closest("table") ?? null;
+}
+
+interface MenuItem {
+  icon: LucideIcon;
+  label: string;
+  del?: boolean;
+  disabled?: boolean;
+  run: () => void;
+}
+
+const keep = (e: React.MouseEvent) => e.preventDefault();
+
+/** A word in the bar that opens its actions spelled out: icons alone didn't say what they'd do. */
+function BarMenu({ label, items, open, onToggle }: { label: string; items: MenuItem[]; open: boolean; onToggle: () => void }) {
+  return (
+    <span className="tb-menu-wrap">
+      <button type="button" className={`tb-menu-btn ${open ? "on" : ""}`} aria-expanded={open} onMouseDown={keep} onClick={onToggle}>
+        {label}
+        <ChevronDown size={12} strokeWidth={2} />
+      </button>
+      {open && (
+        <div className="tb-menu" role="menu" onMouseDown={keep}>
+          {items.map((item) => (
+            <button key={item.label} type="button" role="menuitem" className={item.del ? "tb-del" : undefined} disabled={item.disabled} onClick={item.run}>
+              <item.icon size={14} strokeWidth={1.75} />
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** The table's bar, above it as over a drawing: Claude edit, then structure. */
+export function TableBubble({ editor, onAsk }: { editor: Editor; onAsk: () => void }) {
+  const [menu, setMenu] = useState<"row" | "col" | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: MouseEvent) => ref.current?.contains(e.target as Node) || setMenu(null);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menu]);
+
+  const t = useEditorState({
+    editor,
+    selector: ({ editor: e }) => {
+      const table = e.isEditable ? tableAround(e) : null;
+      const sel = e.state.selection;
+      // A text selection inside a cell gets the selection bubble instead.
+      if (!table || !(sel.empty || sel instanceof CellSelection)) return null;
+      return { rows: table.node.childCount, cols: table.node.firstChild?.childCount ?? 0 };
+    },
+  });
+  if (!t) return null;
+
+  const run = () => editor.chain().focus();
+  const act = (fn: () => void) => () => {
+    fn();
+    setMenu(null);
+  };
+
+  const ask = () => {
+    const table = tableAround(editor);
+    if (!table) return;
+    const { node, pos } = table;
+    const first = pos + 2;
+    const last = pos + node.nodeSize - 2 - node.lastChild!.lastChild!.nodeSize;
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, first, last)));
+    onAsk();
+  };
+
+  return (
+    <Anchored editor={editor} find={tableElement} className="table-anchor">
+      <div className="fig-bar table-bar" ref={ref}>
+        <button type="button" className="fig-edit" title="Editar la tabla con Claude (⌘J)" onMouseDown={keep} onClick={ask}>
+          <Sparkle size={13} fill="currentColor" strokeWidth={0} />
+          <span>Editar</span>
+        </button>
+        <span className="fig-sep" />
+        <BarMenu
+          label="Fila"
+          open={menu === "row"}
+          onToggle={() => setMenu(menu === "row" ? null : "row")}
+          items={[
+            { icon: ArrowUp, label: "Insertar fila encima", run: act(() => run().addRowBefore().run()) },
+            { icon: ArrowDown, label: "Insertar fila debajo", run: act(() => run().addRowAfter().run()) },
+            { icon: Minus, label: "Eliminar fila", del: true, disabled: t.rows < 2, run: act(() => run().deleteRow().run()) },
+          ]}
+        />
+        <BarMenu
+          label="Columna"
+          open={menu === "col"}
+          onToggle={() => setMenu(menu === "col" ? null : "col")}
+          items={[
+            { icon: ArrowLeft, label: "Insertar columna a la izquierda", run: act(() => run().addColumnBefore().run()) },
+            { icon: ArrowRight, label: "Insertar columna a la derecha", run: act(() => run().addColumnAfter().run()) },
+            { icon: Minus, label: "Eliminar columna", del: true, disabled: t.cols < 2, run: act(() => run().deleteColumn().run()) },
+          ]}
+        />
+        <span className="fig-sep" />
+        <button type="button" className="tb-del" title="Eliminar tabla" aria-label="Eliminar tabla" onMouseDown={keep} onClick={() => run().deleteTable().run()}>
+          <Trash2 size={14} strokeWidth={1.75} />
+        </button>
+      </div>
+    </Anchored>
+  );
+}
+
+/** Label and segmented buttons on one line, so structure tools take a line each. */
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="fp-inline">
+      <span className="fp-field-label static">{label}</span>
+      <div className="fp-segmented">{children}</div>
+    </div>
+  );
+}
+
+/** Inspector for the table holding the cursor, in the right gutter like a drawing's. */
+export function TablePanel({ editor }: { editor: Editor }) {
+  const t = useEditorState({
+    editor,
+    selector: ({ editor: e }) => {
+      const table = tableAround(e);
+      if (!table) return null;
+      const { node, cell } = table;
+      const sel = e.state.selection;
+      return {
+        rows: node.childCount,
+        cols: node.firstChild?.childCount ?? 0,
+        header: node.firstChild?.firstChild?.type.name === "tableHeader",
+        background: (node.attrs.background as string | null) ?? null,
+        borderColor: (node.attrs.borderColor as string | null) ?? null,
+        borderWidth: node.attrs.borderWidth == null ? 1 : parseFloat(node.attrs.borderWidth as string),
+        cellBackground: (cell?.attrs.background as string | null) ?? null,
+        cells: sel instanceof CellSelection ? sel.ranges.length : 1,
+      };
+    },
+  });
+  if (!t) return null;
+
+  const run = () => editor.chain().focus();
+
+  /** Table-wide attrs go straight on the node: no focus change, so a typed or scrubbed field keeps it. */
+  const setTable = (patch: Record<string, unknown>) => {
+    const table = tableAround(editor);
+    if (!table) return;
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(table.pos, undefined, { ...table.node.attrs, ...patch }));
+  };
+
+  const styled = t.background !== null || t.borderColor !== null || t.borderWidth !== 1;
+
+  return (
+    <section
+      className="fig-panel"
+      aria-label="Propiedades de la tabla"
+      // Keep the editor's selection (the cells being styled) unless a field is being typed into.
+      onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}
+    >
+      <header className="fp-head">
+        <span>
+          Tabla · {t.rows} × {t.cols}
+        </span>
+        <span className="fp-head-tools">
+          <button
+            type="button"
+            className="fp-reset"
+            disabled={!styled}
+            onClick={() => setTable({ background: null, borderColor: null, borderWidth: null })}
+            title="Quitar fondo y borde de la tabla"
+            aria-label="Quitar fondo y borde de la tabla"
+          >
+            <RotateCcw size={12} strokeWidth={1.75} />
+          </button>
+        </span>
+      </header>
+
+      <div className="fp-section">
+        <NumberField label="Filas" value={t.rows} min={1} max={MAX_ROWS} unit="" deferred onChange={(n) => resizeTable(editor, n, t.cols)} />
+        <NumberField label="Columnas" value={t.cols} min={1} max={MAX_COLS} unit="" deferred onChange={(n) => resizeTable(editor, t.rows, n)} />
+        <Row label="Encabezado">
+          <button type="button" className={t.header ? "on" : ""} onClick={() => t.header || run().toggleHeaderRow().run()}>
+            Sí
+          </button>
+          <button type="button" className={t.header ? "" : "on"} onClick={() => t.header && run().toggleHeaderRow().run()}>
+            No
+          </button>
+        </Row>
+      </div>
+
+      <div className="fp-section">
+        <NumberField label="Borde" value={t.borderWidth} min={0} max={6} unit="px" onChange={(v) => setTable({ borderWidth: v === 1 ? null : `${v}px` })} />
+        {t.borderWidth > 0 && (
+          <Wide label="Color del borde">
+            <Swatches
+              colors={BORDER_COLORS}
+              value={t.borderColor ?? DEFAULT_BORDER}
+              onChange={(c) => setTable({ borderColor: !c || c === DEFAULT_BORDER ? null : c })}
+            />
+          </Wide>
+        )}
+        <Wide label="Fondo de la tabla">
+          <Swatches colors={TABLE_BACKGROUNDS} value={t.background} onChange={(c) => setTable({ background: c })} />
+        </Wide>
+      </div>
+
+      <div className="fp-section">
+        <Wide label={t.cells > 1 ? `Fondo de ${t.cells} celdas` : "Fondo de la celda"}>
+          <Swatches colors={CELL_BACKGROUNDS} value={t.cellBackground} onChange={(c) => editor.commands.setCellAttribute("background", c)} />
+        </Wide>
+      </div>
+    </section>
+  );
+}

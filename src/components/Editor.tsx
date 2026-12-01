@@ -9,7 +9,7 @@ import type { Margins } from "../lib/margins";
 import { REFINE_EVENT, type SuggestionState, suggestionsKey } from "../lib/suggestions";
 import { Rulers } from "./Rulers";
 import { SelectionMenu } from "./SelectionMenu";
-import { Toolbar } from "./Toolbar";
+import { TableBubble } from "./TablePanel";import { Toolbar } from "./Toolbar";
 
 /** Top-level block indices covered by the selection, inclusive. */
 export interface BlockRange {
@@ -122,6 +122,7 @@ export function Editor({ showToolbar, overlay, header, content, margins, onMargi
           <EditorContent editor={editor} />
           {overlay}
           {editor && <SelectionMenu editor={editor} onAsk={onAskAi} onGenerate={onGenerate} />}
+          {editor && <TableBubble editor={editor} onAsk={onAskAi} />}
         </div>
       </Rulers>
     </>
