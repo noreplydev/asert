@@ -22,8 +22,8 @@ interface Props {
   targeted: boolean;
   placeholder?: string;
   quick?: Quick[];
-  /** "write" generates new text; anything else rewrites existing text. */
-  mode?: "edit" | "write";
+  /** "write" generates new text, "figure" draws the selection; "edit" rewrites existing text. */
+  mode?: "edit" | "write" | "figure";
   onSubmit: (instruction: string) => void;
   onClose: () => void;
 }

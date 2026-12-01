@@ -38,7 +38,7 @@ export function pageBreaks(dom: HTMLElement): Set<number> {
       continue;
     }
     // Suggestion widgets are editor UI, not blocks of the document.
-    if (el.matches(".sg-new, .sg-writing")) continue;
+    if (el.matches(".sg-new, .sg-writing, .sg-drawing")) continue;
     if (afterGap) breaks.add(index);
     afterGap = false;
     index++;

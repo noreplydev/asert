@@ -6,6 +6,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { diffWordsWithSpace } from "diff";
 import DOMPurify from "dompurify";
 import { buildSegments, highlightHunk } from "./diff";
+import { figureElement, isFigureLine } from "./figureLine";
 
 /**
  * Claude's proposals live as decorations over the real document instead of a separate review mode:
@@ -34,18 +35,25 @@ interface Request {
   dirty: { from: number; to: number }[];
   /** Live range of the blocks Claude is rewriting, shown while streaming. */
   target: { from: number; to: number } | null;
+  /** Whether the target itself is being rewritten (dimmed) or only anchors new content after it. */
+  rewrite: boolean;
+  /** Shown under the placeholder lines while Claude works. */
+  label: string;
+  /** What's coming, which picks the placeholder: ghost text, or a frame being sketched. */
+  kind: "text" | "figure";
   frontier: { pos: number; after: string[] } | null;
 }
 
 export interface SuggestionState {
   hunks: Hunk[];
-  request: Request | null;
+  /** Every request in flight; they run side by side on blocks that don't overlap. */
+  requests: Request[];
 }
 
 type Meta =
   | { type: "begin"; request: Request }
-  | { type: "proposal"; hunks: Hunk[]; frontier: Request["frontier"] }
-  | { type: "end"; keep: boolean }
+  | { type: "proposal"; id: number; hunks: Hunk[]; frontier: Request["frontier"] }
+  | { type: "end"; id: number; keep: boolean }
   | { type: "restore"; hunks: Hunk[] }
   | { type: "remove"; ids: string[] };
 
@@ -112,35 +120,39 @@ export const AiSuggestions = Extension.create({
       new Plugin<SuggestionState>({
         key: suggestionsKey,
         state: {
-          init: () => ({ hunks: [], request: null }),
+          init: () => ({ hunks: [], requests: [] }),
           apply(tr, value) {
-            let { hunks, request } = value;
+            let { hunks, requests } = value;
             if (tr.docChanged) {
               hunks = mapHunks(hunks, tr);
-              if (request) request = trackRequest(request, tr);
+              requests = requests.map((r) => trackRequest(r, tr));
             }
             const meta = tr.getMeta(suggestionsKey) as Meta | undefined;
-            if (!meta) return hunks === value.hunks && request === value.request ? value : { hunks, request };
+            if (!meta) return hunks === value.hunks && requests === value.requests ? value : { hunks, requests };
 
             switch (meta.type) {
               case "begin":
-                return { hunks, request: meta.request };
+                return { hunks, requests: [...requests, meta.request] };
               case "proposal": {
-                if (!request) return { hunks, request };
-                // Blocks already under review are locked: a new request never overwrites their suggestion.
-                const kept = hunks.filter((h) => h.requestId !== request!.id);
+                const request = requests.find((r) => r.id === meta.id);
+                if (!request) return { hunks, requests };
+                // Blocks already under review are locked: a request never overwrites another's suggestion.
+                const kept = hunks.filter((h) => h.requestId !== request.id);
                 const fresh = meta.hunks.filter((f) => !kept.some((h) => overlaps(f, h)));
-                return { hunks: [...kept, ...fresh].sort((a, b) => a.from - b.from), request: { ...request, frontier: meta.frontier } };
+                return {
+                  hunks: [...kept, ...fresh].sort((a, b) => a.from - b.from),
+                  requests: requests.map((r) => (r === request ? { ...r, frontier: meta.frontier } : r)),
+                };
               }
               case "end":
                 return {
-                  hunks: meta.keep || !request ? hunks : hunks.filter((h) => h.requestId !== request!.id),
-                  request: null,
+                  hunks: meta.keep ? hunks : hunks.filter((h) => h.requestId !== meta.id),
+                  requests: requests.filter((r) => r.id !== meta.id),
                 };
               case "remove":
-                return { hunks: hunks.filter((h) => !meta.ids.includes(h.id)), request };
+                return { hunks: hunks.filter((h) => !meta.ids.includes(h.id)), requests };
               case "restore":
-                return { hunks: meta.hunks, request };
+                return { hunks: meta.hunks, requests };
             }
           },
         },
@@ -250,10 +262,25 @@ function revealWords(root: HTMLElement, elapsed: number) {
 /** One element per proposed block; blocks seen for the first time reveal word by word. */
 function fillBlocks(body: HTMLElement, html: string[], progress: (number | null)[]) {
   html.forEach((block, i) => {
+    const elapsed = progress[i];
+    // Drawings are built, not sanitized as HTML: their markup may only run inside the sandboxed frame.
+    if (isFigureLine(block)) {
+      const fig = figureElement(block);
+      if (!fig) return;
+      if (elapsed !== null) {
+        fig.classList.add("sg-figure-in");
+        fig.style.animationDelay = `${-elapsed}ms`;
+      }
+      body.append(fig);
+      return;
+    }
     const holder = document.createElement("div");
     holder.innerHTML = sanitize(block);
-    const elapsed = progress[i];
-    if (elapsed !== null) holder.querySelectorAll<HTMLElement>(":scope > *").forEach((el) => revealWords(el, elapsed));
+    if (elapsed !== null) {
+      holder.querySelectorAll<HTMLElement>(":scope > *").forEach((el) => {
+        revealWords(el, elapsed);
+      });
+    }
     body.append(...holder.childNodes);
   });
 }
@@ -267,7 +294,9 @@ function widget(view: EditorView, h: Hunk): HTMLElement {
   if (h.after.length) {
     const body = document.createElement("div");
     body.className = "sg-body";
-    fillBlocks(body, highlightHunk(h.before, h.after).new, revealProgress(h.requestId, h.after));
+    // Word highlights would land inside a drawing's SVG text; figures show as they are.
+    const marked = highlightHunk(h.before, h.after).new.map((html, i) => (isFigureLine(h.after[i] ?? "") ? h.after[i] : html));
+    fillBlocks(body, marked, revealProgress(h.requestId, h.after));
     el.appendChild(body);
   }
 
@@ -285,7 +314,8 @@ function widget(view: EditorView, h: Hunk): HTMLElement {
       actions.appendChild(b);
     };
     btn(ICONS.x, "Rechazar", "sg-reject", "Descartar esta sugerencia", () => rejectSuggestions(view, [h.id]));
-    if (h.after.length) {
+    // Refining rewrites text; a drawing is regenerated from its selection instead.
+    if (h.after.length && !h.after.every(isFigureLine)) {
       // The app owns the prompt UI; the widget only announces which suggestion to refine.
       btn(ICONS.pencil, "Editar", "sg-refine", "Pedir otro ajuste a esta sugerencia", () =>
         view.dom.dispatchEvent(new CustomEvent(REFINE_EVENT, { detail: h.id })),
@@ -334,6 +364,13 @@ function buildDecorations(state: EditorState): DecorationSet {
       if (pos >= h.from && pos + node.nodeSize <= h.to) nodes.push({ node, pos });
       return false;
     });
+    // A redrawn figure is reviewed inside its own frame (old/new toggle), not struck with a widget below.
+    if (nodes.length === 1 && nodes[0].node.type.name === "figure" && h.after.length === 1 && isFigureLine(h.after[0])) {
+      const { node, pos } = nodes[0];
+      decos.push(Decoration.node(pos, pos + node.nodeSize, {}, { figureReview: { id: h.id, line: h.after[0] } }));
+      continue;
+    }
+
     // A block edited in place gets word marks; blocks removed outright are struck whole.
     const paired = nodes.length === 1 && h.before.length === 1 && h.after.length === 1;
     if (paired) {
@@ -358,47 +395,54 @@ function buildDecorations(state: EditorState): DecorationSet {
     );
   }
 
-  const req = plugin.request;
-  if (req?.target && req.target.to > req.target.from) {
-    doc.nodesBetween(req.target.from, req.target.to, (node, pos) => {
-      if (pos >= req.target!.from && pos + node.nodeSize <= req.target!.to) {
-        decos.push(Decoration.node(pos, pos + node.nodeSize, { class: "sg-target" }));
+  for (const req of plugin.requests) {
+    if (req.rewrite && req.target && req.target.to > req.target.from) {
+      doc.nodesBetween(req.target.from, req.target.to, (node, pos) => {
+        if (pos >= req.target!.from && pos + node.nodeSize <= req.target!.to && node.type.name !== "figure") {
+          decos.push(Decoration.node(pos, pos + node.nodeSize, { class: "sg-target" }));
+        }
+        return false;
+      });
+    }
+    if (req.frontier) {
+      const f = req.frontier;
+      // One widget per block so earlier blocks keep their DOM when a new one arrives.
+      f.after.forEach((html, i) => {
+        const id = `${req.id}:frontier:${i}:${html.length}`;
+        decos.push(
+          Decoration.widget(
+            f.pos,
+            () => {
+              const el = document.createElement("div");
+              el.className = "sg-new streaming";
+              el.contentEditable = "false";
+              fillBlocks(el, [html], revealProgress(req.id, [html]));
+              return el;
+            },
+            { side: -1000 + i, key: id, ignoreSelection: true },
+          ),
+        );
+      });
+    }
+    // Redrawing a figure: it keeps its frame and animates inside it, instead of a ghost paragraph below.
+    const redrawn = req.target && !req.frontier ? doc.nodeAt(req.target.from) : null;
+    if (redrawn?.type.name === "figure") {
+      decos.push(Decoration.node(req.target!.from, req.target!.from + redrawn.nodeSize, {}, { figureRedraw: req.label }));
+    } else {
+      // Writing into an empty block: the indicator takes that line's place instead of sitting under it.
+      // Only a text block counts as empty: a drawing has no text either, but its indicator goes below it.
+      const intoEmpty =
+        req.target && doc.nodeAt(req.target.from)?.isTextblock && doc.textBetween(req.target.from, req.target.to).trim() === "";
+      const at = req.frontier?.pos ?? (intoEmpty ? req.target?.from : req.target?.to);
+      if (at !== undefined) {
+        decos.push(
+          Decoration.widget(
+            at,
+            () => (req.kind === "figure" ? drawingIndicator(req.label) : writingIndicator(req.label)),
+            { side: -1, key: `writing:${req.id}`, ignoreSelection: true },
+          ),
+        );
       }
-      return false;
-    });
-  }
-  if (req?.frontier) {
-    const f = req.frontier;
-    // One widget per block so earlier blocks keep their DOM when a new one arrives.
-    f.after.forEach((html, i) => {
-      const id = `${req.id}:frontier:${i}:${html.length}`;
-      decos.push(
-        Decoration.widget(
-          f.pos,
-          () => {
-            const el = document.createElement("div");
-            el.className = "sg-new streaming";
-            el.contentEditable = "false";
-            fillBlocks(el, [html], revealProgress(req.id, [html]));
-            return el;
-          },
-          { side: -1000 + i, key: id, ignoreSelection: true },
-        ),
-      );
-    });
-  }
-  if (req) {
-    // Writing into an empty block: the indicator takes that line's place instead of sitting under it.
-    const intoEmpty = req.target && doc.textBetween(req.target.from, req.target.to).trim() === "";
-    const at = req.frontier?.pos ?? (intoEmpty ? req.target?.from : req.target?.to);
-    if (at !== undefined) {
-      decos.push(
-        Decoration.widget(
-          at,
-          writingIndicator,
-          { side: -1, key: `writing:${req.id}`, ignoreSelection: true },
-        ),
-      );
     }
   }
   return DecorationSet.create(doc, decos);
@@ -441,7 +485,29 @@ function flip(words: string, row: number, tick: number): string {
 }
 
 /** A few lines of drifting, half-formed words (the paragraph that hasn't arrived yet) over "Escribiendo█". */
-function writingIndicator(): HTMLElement {
+/**
+ * Placeholder for a drawing on its way: a frame shaped like one, on the same dot grid as a redraw,
+ * where a box, a circle and the arrow between them keep sketching themselves in.
+ */
+function drawingIndicator(label: string): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "sg-drawing";
+  el.contentEditable = "false";
+  el.innerHTML = `<svg class="sg-sketch" viewBox="0 0 240 90" aria-hidden="true">
+    <rect pathLength="1" x="16" y="22" width="66" height="46" rx="6"/>
+    <path pathLength="1" d="M90 45 H140"/>
+    <path pathLength="1" d="M132 38 L141 45 L132 52"/>
+    <circle pathLength="1" cx="186" cy="45" r="26"/>
+  </svg>`;
+  const caption = document.createElement("div");
+  caption.className = "sg-writing-label sg-drawing-label";
+  caption.textContent = label;
+  caption.insertAdjacentHTML("beforeend", '<span class="sg-caret">█</span>');
+  el.appendChild(caption);
+  return el;
+}
+
+function writingIndicator(label: string): HTMLElement {
   const el = document.createElement("div");
   el.className = "sg-writing";
   el.contentEditable = "false";
@@ -454,7 +520,11 @@ function writingIndicator(): HTMLElement {
     el.appendChild(row);
     return { text, words: wordStream(i) };
   });
-  el.insertAdjacentHTML("beforeend", '<div class="sg-writing-label">Escribiendo<span class="sg-caret">█</span></div>');
+  const caption = document.createElement("div");
+  caption.className = "sg-writing-label";
+  caption.textContent = label;
+  caption.insertAdjacentHTML("beforeend", '<span class="sg-caret">█</span>');
+  el.appendChild(caption);
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const start = performance.now();
@@ -498,7 +568,12 @@ function blockStarts(doc: PMNode): number[] {
 }
 
 /** Snapshots the document so the eventual proposal can be placed even if the user keeps typing. */
-export function beginRequest(view: EditorView, blocks: string[], target: { start: number; end: number } | null) {
+export function beginRequest(
+  view: EditorView,
+  blocks: string[],
+  target: { start: number; end: number } | null,
+  { rewrite = true, label = "Escribiendo", kind = "text" }: { rewrite?: boolean; label?: string; kind?: "text" | "figure" } = {},
+) {
   const base = view.state.doc;
   const starts = blockStarts(base);
   const request: Request = {
@@ -508,14 +583,18 @@ export function beginRequest(view: EditorView, blocks: string[], target: { start
     mapping: new Mapping(),
     dirty: [],
     target: target ? { from: starts[target.start], to: starts[target.end + 1] } : null,
+    rewrite,
+    label,
+    kind,
     frontier: null,
   };
   view.dispatch(view.state.tr.setMeta(suggestionsKey, { type: "begin", request } satisfies Meta));
+  return request.id;
 }
 
 /** Diffs the (partial or final) proposal against the snapshot and places the hunks in the live doc. */
-export function updateProposal(view: EditorView, proposal: string[], final: boolean) {
-  const req = suggestionsKey.getState(view.state)?.request;
+export function updateProposal(view: EditorView, id: number, proposal: string[], final: boolean) {
+  const req = suggestionsKey.getState(view.state)?.requests.find((r) => r.id === id);
   if (!req) return;
   const starts = blockStarts(req.base);
   const segments = buildSegments(req.blocks.join("\n"), proposal.join("\n"));
@@ -554,11 +633,11 @@ export function updateProposal(view: EditorView, proposal: string[], final: bool
     });
   });
 
-  view.dispatch(view.state.tr.setMeta(suggestionsKey, { type: "proposal", hunks, frontier } satisfies Meta));
+  view.dispatch(view.state.tr.setMeta(suggestionsKey, { type: "proposal", id, hunks, frontier } satisfies Meta));
 }
 
-export function endRequest(view: EditorView, keep: boolean) {
-  view.dispatch(view.state.tr.setMeta(suggestionsKey, { type: "end", keep } satisfies Meta));
+export function endRequest(view: EditorView, id: number, keep: boolean) {
+  view.dispatch(view.state.tr.setMeta(suggestionsKey, { type: "end", id, keep } satisfies Meta));
 }
 
 export function acceptSuggestions(view: EditorView, ids?: string[]) {
@@ -669,6 +748,22 @@ export function restoreSuggestions(view: EditorView, stored: StoredSuggestion[],
 }
 
 /** Whether a range touches blocks that already carry a pending suggestion (and so can't be edited by Claude again). */
+/**
+ * Whether a request in flight covers this range (a request with no target covers the whole
+ * document). Two requests never work on the same blocks.
+ */
+export function busyWith(state: EditorState, from: number, to: number): boolean {
+  return (suggestionsKey.getState(state)?.requests ?? []).some(
+    (r) => !r.target || (r.target.from < Math.max(to, from + 1) && from < Math.max(r.target.to, r.target.from + 1)),
+  );
+}
+
+/** Why a range can't be edited right now: Claude is working on it, or its proposal awaits review. */
+export function lockedBy(state: EditorState, from: number, to: number): "request" | "review" | null {
+  if (busyWith(state, from, to)) return "request";
+  return inReview(state, from, to) ? "review" : null;
+}
+
 export function inReview(state: EditorState, from: number, to: number): boolean {
   const hunks = suggestionsKey.getState(state)?.hunks ?? [];
   return hunks.some((h) => h.from < h.to && h.from < Math.max(to, from + 1) && from < h.to);

@@ -1,11 +1,12 @@
 import { type Editor, useEditorState } from "@tiptap/react";
-import { Bold, Italic, Sparkle, Underline } from "lucide-react";
+import { Bold, Italic, Shapes, Sparkle, Underline } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { inReview } from "../lib/suggestions";
 
 interface Props {
   editor: Editor;
   onAsk: () => void;
+  onGenerate: () => void;
 }
 
 /** Where the popover goes, in page coordinates; `id` changes per appearance so React mounts a fresh one. */
@@ -32,7 +33,7 @@ function hasTextSelection(e: Editor): boolean {
  * below its bottom line when dragged downward. Each appearance is a new element (so it
  * animates in) and it is removed, not hidden, when it goes away.
  */
-export function SelectionMenu({ editor, onAsk }: Props) {
+export function SelectionMenu({ editor, onAsk, onGenerate }: Props) {
   const [pop, setPop] = useState<Pop | null>(null);
   const counter = useRef(0);
 
@@ -105,11 +106,15 @@ export function SelectionMenu({ editor, onAsk }: Props) {
         setPop(null);
         onAsk();
       }}
+      onGenerate={() => {
+        setPop(null);
+        onGenerate();
+      }}
     />
   );
 }
 
-function Bubble({ pop, editor, onAsk }: { pop: Pop; editor: Editor; onAsk: () => void }) {
+function Bubble({ pop, editor, onAsk, onGenerate }: { pop: Pop; editor: Editor; onAsk: () => void; onGenerate: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const marks = useEditorState({
     editor,
@@ -141,6 +146,10 @@ function Bubble({ pop, editor, onAsk }: { pop: Pop; editor: Editor; onAsk: () =>
           <Sparkle size={15} strokeWidth={0} fill="currentColor" />
           Editar
           <kbd>⌘J</kbd>
+        </button>
+        <button className="bubble-gen" onClick={onGenerate} title="Generar un dibujo a partir de la selección">
+          <Shapes size={14} strokeWidth={1.75} />
+          Generar
         </button>
         <span className="bubble-sep" />
         <button

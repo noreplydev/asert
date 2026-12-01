@@ -24,8 +24,10 @@ export function pageMargins(dom: HTMLElement): { top: number; right: number; bot
 }
 
 interface PageGap {
-  /** Top-level block that starts the next page. */
+  /** Top-level block (or widget's position) that starts the next page. */
   pos: number;
+  /** Before the widget that crosses the sheet (low), or after every widget at a block boundary (high). */
+  side: number;
   height: number;
   /** Offset of the visible between-sheets strip inside the gap. */
   strip: number;
@@ -40,9 +42,15 @@ interface State {
 
 const key = new PluginKey<State>("pagination");
 
+/** Gap side before any widget at its position: suggestion, frontier and indicator widgets all sit above it. */
+const BEFORE_WIDGETS = -2000;
+/** Gap side after them: widgets at a block boundary belong to the block before it. */
+const AFTER_WIDGETS = 10000;
+
 /**
- * Pushes every block that would cross a sheet's bottom margin to the next sheet. Blocks are
- * measured without gaps (natural layout), so a block taller than a page simply overflows.
+ * Pushes every block, and every widget (proposals, indicators), that would cross a sheet's bottom
+ * margin to the next sheet. Elements are measured without gaps (natural layout), so one taller
+ * than a page simply overflows.
  */
 function layout(view: EditorView): { gaps: PageGap[]; height: number } {
   const dom = view.dom as HTMLElement;
@@ -71,16 +79,26 @@ function layout(view: EditorView): { gaps: PageGap[]; height: number } {
     const bottom = rect.bottom - origin + shift;
     const page = Math.floor(top / STRIDE);
     const pageEnd = page * STRIDE + body;
-    const pos = posOf.get(el);
+    let pos = posOf.get(el);
+    let side = AFTER_WIDGETS;
+    // A decoration widget has no node: it moves by a gap placed at its position, just before it.
+    if (pos === undefined) {
+      try {
+        pos = view.posAtDOM(el, 0);
+        side = BEFORE_WIDGETS;
+      } catch {
+        pos = undefined;
+      }
+    }
     const firstOnPage = top - page * STRIDE < 1;
 
-    // Only document blocks can start a page; widgets (suggestions) just take up room.
     if (pos !== undefined && pos > 0 && !firstOnPage && (bottom > pageEnd + 0.5 || top >= pageEnd)) {
       const target = (page + 1) * STRIDE;
       // The gap sits after the previous element's bottom margin and before this one's top margin.
       const gapTop = prevBottom + prevMarginBottom;
       gaps.push({
         pos,
+        side,
         height: target - mt - gapTop,
         strip: pageEnd + margin.bottom - gapTop,
         page: page + 2,
@@ -138,9 +156,8 @@ export const Pagination = Extension.create({
               state.doc,
               gaps.map((g) =>
                 Decoration.widget(g.pos, () => gapWidget(g), {
-                  // After any suggestion widget at the same boundary: those belong to the previous page.
-                  side: 10000,
-                  key: `gap:${g.pos}:${Math.round(g.height)}:${Math.round(g.strip)}:${g.page}`,
+                  side: g.side,
+                  key: `gap:${g.pos}:${g.side}:${Math.round(g.height)}:${Math.round(g.strip)}:${g.page}`,
                   ignoreSelection: true,
                 }),
               ),
@@ -155,6 +172,8 @@ export const Pagination = Extension.create({
           const run = () => {
             cancelAnimationFrame(frame);
             clearTimeout(fallback);
+            // Late callbacks (fonts, observers, HTML drawings sizing) can land after the editor is gone.
+            if (view.isDestroyed) return;
             const current = key.getState(view.state)?.gaps ?? [];
             if (matchMedia(NARROW).matches) {
               dom.style.minHeight = "";
@@ -167,6 +186,7 @@ export const Pagination = Extension.create({
             const { gaps, height } = layout(view);
             dom.style.minHeight = `${height}px`;
             if (gaps.length) view.dispatch(view.state.tr.setMeta(key, gaps));
+            watch();
           };
           const schedule = () => {
             cancelAnimationFrame(frame);
@@ -178,6 +198,24 @@ export const Pagination = Extension.create({
 
           const resize = new ResizeObserver(schedule);
           resize.observe(dom);
+          // Each block too: once the editor spans several sheets its own box rarely changes size, but
+          // a block growing (a drawing being resized mid-drag) must push what follows to the next sheet.
+          // Gap widgets are left out: they're rebuilt every pass, and each new one would trigger another.
+          const watched = new Set<Element>();
+          function watch() {
+            for (const el of watched) {
+              if (el.parentElement !== dom) {
+                resize.unobserve(el);
+                watched.delete(el);
+              }
+            }
+            for (const el of Array.from(dom.children)) {
+              if (!watched.has(el) && !el.classList.contains("page-gap")) {
+                resize.observe(el);
+                watched.add(el);
+              }
+            }
+          }
           // Top and bottom margins are inline variables on an ancestor and don't resize the editor.
           const restyle = new MutationObserver(schedule);
           const owner = dom.closest("[data-margins]") ?? dom.closest(".page");

@@ -6,6 +6,7 @@ import { Color, FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-s
 import { Placeholder, Selection } from "@tiptap/extensions";
 import StarterKit from "@tiptap/starter-kit";
 import { DragSelect } from "./dragSelect";
+import { Figure } from "./figure";
 import { Pagination } from "./pagination";
 import { AiSuggestions } from "./suggestions";
 
@@ -22,6 +23,7 @@ export const extensions = [
   FontSize,
   TaskList,
   TaskItem.configure({ nested: true }),
+  Figure,
   Placeholder.configure({ placeholder: "Empieza a escribir…" }),
   // Keeps the selection painted while focus is in the AI bar, so the user sees what Claude will edit.
   Selection.configure({ className: "ai-target" }),

@@ -1,15 +1,20 @@
 import type { ChainedCommands } from "@tiptap/core";
 import { Plus, X } from "lucide-react";
+import { NodeSelection, Selection } from "@tiptap/pm/state";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { AsciiField } from "./components/AsciiField";
 import { Anchored } from "./components/Anchored";
+import { type FigureAttrs, FigurePanel } from "./components/FigurePanel";
 import { SuggestionNav } from "./components/SuggestionNav";
 import { TitleField } from "./components/TitleField";
 import { type BlockRange, Editor, countBlocks } from "./components/Editor";
 import { InlinePrompt, type Quick } from "./components/InlinePrompt";
 import { type Menu, MenuBar } from "./components/MenuBar";
-import { streamEdit } from "./lib/ai";
+import { streamEdit, streamFigure } from "./lib/ai";
+import { isFigureLine } from "./lib/figure";
+import { withHtml, withImage } from "./lib/figureLine";
+import { extractHtml, snapshotHtml } from "./lib/htmlFigure";
 import { loadMargins, saveMargins } from "./lib/margins";
 import { pageBreaks, printDocument } from "./lib/print";
 import { canonicalize, plainText, serializeBlock, serializeDoc, stripFences } from "./lib/blocks";
@@ -18,7 +23,9 @@ import {
   type SuggestionState,
   acceptSuggestions,
   hunkBlocks,
+  busyWith,
   inReview,
+  lockedBy,
   suggestionsKey,
   beginRequest,
   endRequest,
@@ -35,11 +42,12 @@ function toBlocks(html: string): string[] {
 }
 
 function wordCount(html: string): number {
-  const text = plainText(html).trim();
+  // Labels inside drawings aren't prose.
+  const text = plainText(html.split("\n").filter((line) => !isFigureLine(line)).join("\n")).trim();
   return text ? text.split(/\s+/).length : 0;
 }
 
-const EMPTY: SuggestionState = { hunks: [], request: null };
+const EMPTY: SuggestionState = { hunks: [], requests: [] };
 
 /** Distance from the prompt's top edge to the middle of its text line. */
 const WRITE_LINE_OFFSET = 22;
@@ -49,6 +57,27 @@ const WRITE_QUICK: Quick[] = [
   { label: "Resumir lo anterior", instruction: "Escribe un resumen breve de lo anterior" },
   { label: "Lista de ideas", instruction: "Escribe una lista de ideas relacionadas con el tema" },
 ];
+
+const FIGURE_QUICK: Quick[] = [
+  { label: "Diagrama", instruction: "Un diagrama que muestre cómo se relacionan las ideas" },
+  { label: "Pasos", instruction: "Un esquema con los pasos en orden" },
+  { label: "Gráfico", instruction: "Un gráfico con los datos del texto" },
+];
+
+const FIGURE_EDIT_QUICK: Quick[] = [
+  { label: "Simplificar", instruction: "Simplifica el dibujo: menos elementos y más aire" },
+  { label: "Traducir al inglés", instruction: "Traduce todos los textos del dibujo al inglés" },
+  { label: "Más color", instruction: "Usa más el color de acento para destacar lo importante" },
+];
+
+const escapeAttr = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Figures travel to Claude as short placeholders: their SVG is heavy, and an edit never needs it. */
+function hideFigures(blocks: string[]): { lines: string[]; restore: (text: string) => string } {
+  const figures: string[] = [];
+  const lines = blocks.map((line) => (isFigureLine(line) ? `<figure data-ref="${figures.push(line) - 1}"></figure>` : line));
+  return { lines, restore: (text) => text.replace(/<figure data-ref="(\d+)"\s*>\s*<\/figure>/g, (_, i) => figures[+i] ?? "") };
+}
 
 function download(name: string, type: string, data: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -69,19 +98,22 @@ export default function App() {
   const [doc, setDoc] = useState<Doc>(loadDoc);
   const [tabs, setTabs] = useState<string[]>(() => loadTabs(doc.id));
   const [range, setRange] = useState<BlockRange | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** Requests in flight; several can run at once on different blocks. */
+  const [running, setRunning] = useState(0);
+  const busy = running > 0;
   const [error, setError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<SuggestionState>(EMPTY);
   const [cursor, setCursor] = useState(0);
   const [showToolbar, setShowToolbar] = useState(true);
   const [showAscii, setShowAscii] = useState(true);
-  const abortRef = useRef<AbortController | null>(null);
+  const controllers = useRef(new Set<AbortController>());
+  const stopAll = () => controllers.current.forEach((c) => c.abort());
   /**
    * Inline prompt position in the sheet. `refine`: the suggestion being re-edited.
    * `write`: the empty block where new text will be generated. `id` is new per opening, so each
    * prompt is a fresh element that animates in where it belongs instead of one that moves.
    */
-  const [inline, setInline] = useState<{ id: number; top: number; refine: string | null; write?: number } | null>(null);
+  const [inline, setInline] = useState<{ id: number; top: number; refine: string | null; write?: number; figure?: boolean; edit?: number } | null>(null);
   const promptCount = useRef(0);
   const editorRef = useRef<TiptapEditor | null>(null);
 
@@ -91,17 +123,54 @@ export default function App() {
   useEffect(() => saveTabs(tabs), [tabs]);
 
   const [margins, setMargins] = useState(loadMargins);
+  /** The drawing under a node selection, for the inspector; null when anything else is selected. */
+  const [figure, setFigure] = useState<{ pos: number; attrs: FigureAttrs; locked: "request" | "review" | null } | null>(null);
   useEffect(() => saveMargins(margins), [margins]);
 
   // With no status chip, Esc is how a running request is stopped (also IA → Detener).
   useEffect(() => {
     if (!busy) return;
     const stop = (e: KeyboardEvent) => {
-      if (e.key === "Escape") abortRef.current?.abort();
+      if (e.key === "Escape") stopAll();
     };
     window.addEventListener("keydown", stop);
     return () => window.removeEventListener("keydown", stop);
   }, [busy]);
+
+  /**
+   * Registers a request (for Esc / Detener and the running count), or refuses it when Claude is
+   * already working on any of these blocks: two requests never touch the same ones.
+   */
+  function claim(editor: TiptapEditor, blocks: BlockRange | null): { controller: AbortController; done: () => void } | null {
+    const doc = editor.state.doc;
+    let from = 0;
+    let to = doc.content.size;
+    if (blocks) {
+      from = 0;
+      for (let i = 0; i < blocks.start; i++) from += doc.child(i).nodeSize;
+      to = from;
+      for (let i = blocks.start; i <= blocks.end; i++) to += doc.child(i).nodeSize;
+    }
+    if (busyWith(editor.state, from, to)) {
+      setError(
+        blocks
+          ? "Claude ya está trabajando en esta parte: espera a que termine o detenlo (Esc)."
+          : "Para pedir un cambio en todo el documento, espera a que terminen las otras peticiones.",
+      );
+      return null;
+    }
+    const controller = new AbortController();
+    controllers.current.add(controller);
+    setRunning((n) => n + 1);
+    setError(null);
+    return {
+      controller,
+      done: () => {
+        controllers.current.delete(controller);
+        setRunning((n) => n - 1);
+      },
+    };
+  }
 
   const updateDoc = (patch: Partial<Doc>) => setDoc((d) => ({ ...d, ...patch, updatedAt: Date.now() }));
 
@@ -111,7 +180,7 @@ export default function App() {
 
   async function requestEdit(instruction: string, refineId: string | null = null, write?: number) {
     const editor = editorRef.current;
-    if (!editor || busy) return;
+    if (!editor) return;
     setInline(null);
     const view = editor.view;
     const live = () => !editor.isDestroyed;
@@ -147,37 +216,37 @@ export default function App() {
       after = sel ? blocks.slice(sel.end + 1) : [];
     }
 
+    const job = claim(editor, target);
+    if (!job) return;
+    const { controller } = job;
+
     // The block now carries the suggestion panel; a lingering selection highlight would sit on top of it.
     if (!editor.state.selection.empty) editor.commands.setTextSelection(editor.state.selection.to);
 
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setError(null);
-    setBusy(true);
-    beginRequest(view, blocks, target);
+    const id = beginRequest(view, blocks, target);
 
     // One block per output line: only lines Claude has closed are shown, so blocks land whole.
+    const hidden = hideFigures(sent);
     let shown = "";
     const onPartial = (partial: string) => {
       const closed = partial.slice(0, partial.lastIndexOf("\n") + 1);
       if (closed === shown || !live()) return;
       shown = closed;
       // Blocks after the selection stay out until done, so the frontier tracks Claude's progress.
-      updateProposal(view, [...before, ...toBlocks(stripFences(closed))], false);
+      updateProposal(view, id, [...before, ...toBlocks(hidden.restore(stripFences(closed)))], false);
     };
 
     try {
-      const out = await streamEdit({ text: sent.join("\n"), instruction, selection: sel, mode: write !== undefined ? "write" : "edit" }, onPartial, controller.signal);
+      const out = await streamEdit({ text: hidden.lines.join("\n"), instruction, selection: sel, mode: write !== undefined ? "write" : "edit" }, onPartial, controller.signal);
       if (!live()) return;
-      updateProposal(view, [...before, ...toBlocks(stripFences(out)), ...after], true);
-      endRequest(view, true);
+      updateProposal(view, id, [...before, ...toBlocks(hidden.restore(stripFences(out))), ...after], true);
+      endRequest(view, id, true);
       setCursor(0);
     } catch (err) {
-      if (live()) endRequest(view, false);
+      if (live()) endRequest(view, id, false);
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
     } finally {
-      abortRef.current = null;
-      setBusy(false);
+      job.done();
     }
   }
 
@@ -197,10 +266,148 @@ export default function App() {
   };
 
   /** Opens the inline prompt just under the selection (or cursor), inside the sheet. */
+  /** Asks Claude to draw the selected blocks; the SVG is proposed as a new block right after them. */
+  async function requestFigure(instruction: string) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    setInline(null);
+    const view = editor.view;
+    const live = () => !editor.isDestroyed;
+    const blocks = serializeDoc(editor.state.doc).split("\n");
+    const sel = range && range.end < blocks.length ? range : null;
+    if (!sel) return;
+    const job = claim(editor, sel);
+    if (!job) return;
+    const { controller } = job;
+
+    if (!editor.state.selection.empty) editor.commands.setTextSelection(editor.state.selection.to);
+    const id = beginRequest(view, blocks, sel, { rewrite: false, label: "Dibujando", kind: "figure" });
+
+    try {
+      const out = await streamFigure({ text: hideFigures(blocks).lines.join("\n"), instruction, selection: sel }, () => {}, controller.signal);
+      if (!live()) return;
+      const html = extractHtml(out);
+      const figure = html ? toBlocks(`<figure data-figure data-prompt="${escapeAttr(instruction)}" data-html="${escapeAttr(html)}"></figure>`) : [];
+      if (figure.length !== 1) throw new Error("Claude no devolvió un dibujo válido. Prueba a pedirlo de otra forma.");
+      updateProposal(view, id, [...blocks.slice(0, sel.end + 1), figure[0], ...blocks.slice(sel.end + 1)], true);
+      endRequest(view, id, true);
+      setCursor(0);
+    } catch (err) {
+      if (live()) endRequest(view, id, false);
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      job.done();
+    }
+  }
+
+  /** Applies inspector edits to the selected drawing, keeping it selected (a leaf's markup change is a replace). */
+  function updateFigure(patch: FigureAttrs) {
+    const editor = editorRef.current;
+    // Styling a drawing Claude is redrawing (or whose redraw awaits review) would drop that proposal.
+    if (!editor || editor.isDestroyed || !figure || figure.locked) return;
+    const node = editor.state.doc.nodeAt(figure.pos);
+    if (node?.type.name !== "figure") return;
+    const tr = editor.state.tr.setNodeMarkup(figure.pos, undefined, { ...node.attrs, ...patch });
+    tr.setSelection(NodeSelection.create(tr.doc, figure.pos));
+    editor.view.dispatch(tr);
+  }
+
+  /** The prompt for revising a drawing, just under it. */
+  function openFigureEdit(pos: number) {
+    const editor = editorRef.current;
+    if (!editor || editor.isDestroyed) return;
+    const node = editor.state.doc.nodeAt(pos);
+    if (node?.type.name !== "figure") return;
+    if (busyWith(editor.state, pos, pos + node.nodeSize)) return void setError("Claude ya está trabajando en esta parte: espera a que termine o detenlo (Esc).");
+    if (inReview(editor.state, pos, pos + node.nodeSize)) {
+      setError("Este dibujo ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otra.");
+      return;
+    }
+    const page = editor.view.dom.closest(".page");
+    const dom = editor.view.nodeDOM(pos);
+    if (!page || !(dom instanceof HTMLElement)) return;
+    // The box, not the figure: a free drawing's figure is a zero-height anchor.
+    const box = dom.querySelector(".fig-box") ?? dom;
+    setInline({ id: ++promptCount.current, top: box.getBoundingClientRect().bottom - page.getBoundingClientRect().top + 12, refine: null, edit: pos });
+  }
+
+  /**
+   * Asks Claude to revise a drawing. The proposal replaces it like any edit, and keeps the figure's
+   * size, layout and styling: only the SVG inside changes.
+   */
+  async function requestFigureEdit(instruction: string, pos: number) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    setInline(null);
+    const view = editor.view;
+    const live = () => !editor.isDestroyed;
+    const node = editor.state.doc.nodeAt(pos);
+    if (node?.type.name !== "figure") return;
+    const index = editor.state.doc.resolve(pos).index(0);
+    const blocks = serializeDoc(editor.state.doc).split("\n");
+    const old = blocks[index];
+    if (!old || !isFigureLine(old)) return;
+    const sel = { start: index, end: index };
+
+    const job = claim(editor, sel);
+    if (!job) return;
+    const { controller } = job;
+
+    // Off the drawing, so its bar and inspector don't sit over the proposal.
+    const after = view.state.doc.resolve(pos + node.nodeSize);
+    view.dispatch(view.state.tr.setSelection(Selection.near(after)));
+    const id = beginRequest(view, blocks, sel, { label: "Redibujando" });
+
+    try {
+      const out = await streamFigure(
+        { text: hideFigures(blocks).lines.join("\n"), instruction, selection: sel, current: (node.attrs.html as string | null) ?? (node.attrs.svg as string) },
+        () => {},
+        controller.signal,
+      );
+      if (!live()) return;
+      const html = extractHtml(out);
+      // Same figure (layout, styling, prompt), new drawing; older SVG figures become HTML here.
+      const revised = html ? toBlocks(withHtml(old, html)) : [];
+      if (revised.length !== 1 || !isFigureLine(revised[0])) throw new Error("Claude no devolvió un dibujo válido. Prueba a pedirlo de otra forma.");
+      updateProposal(view, id, [...blocks.slice(0, index), revised[0], ...blocks.slice(index + 1)], true);
+      endRequest(view, id, true);
+      setCursor(0);
+    } catch (err) {
+      if (live()) endRequest(view, id, false);
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      job.done();
+    }
+  }
+
+  /** The prompt for a drawing, under the selection it will illustrate. */
+  function openFigure() {
+    const editor = editorRef.current;
+    if (!editor || editor.isDestroyed) return;
+    const { from, to, empty } = editor.state.selection;
+    if (empty || !range) {
+      setError("Selecciona el texto que quieres convertir en dibujo.");
+      return;
+    }
+    if (busyWith(editor.state, from, to)) return void setError("Claude ya está trabajando en esta parte: espera a que termine o detenlo (Esc).");
+    if (inReview(editor.state, from, to)) {
+      setError("Este bloque ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otra.");
+      return;
+    }
+    const page = editor.view.dom.closest(".page");
+    if (!page) return;
+    const below = editor.view.coordsAtPos(to).bottom;
+    setInline({ id: ++promptCount.current, top: below - page.getBoundingClientRect().top + 10, refine: null, figure: true });
+  }
+
   function askAi() {
     const editor = editorRef.current;
-    if (!editor || editor.isDestroyed || busy) return;
+    if (!editor || editor.isDestroyed) return;
+    const selected = editor.state.selection;
+    // ⌘J on a selected drawing edits the drawing, as on text it edits the text.
+    if (selected instanceof NodeSelection && selected.node.type.name === "figure") return openFigureEdit(selected.from);
     const { from, to, empty } = editor.state.selection;
+    if (!empty && busyWith(editor.state, from, to)) return void setError("Claude ya está trabajando en esta parte: espera a que termine o detenlo (Esc).");
     if (!empty && inReview(editor.state, from, to)) {
       setError("Este bloque ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otro cambio.");
       return;
@@ -214,12 +421,13 @@ export default function App() {
   /** Opens the prompt on an empty block to have Claude write something new there. */
   function openWrite(block: number) {
     const editor = editorRef.current;
-    if (!editor || editor.isDestroyed || busy) return;
+    if (!editor || editor.isDestroyed) return;
     const doc = editor.state.doc;
     if (block >= doc.childCount) return;
     let pos = 0;
     for (let i = 0; i < block; i++) pos += doc.child(i).nodeSize;
     if (inReview(editor.state, pos, pos + doc.child(block).nodeSize)) return;
+    if (busyWith(editor.state, pos, pos + doc.child(block).nodeSize)) return void setError("Claude ya está trabajando en esta parte: espera a que termine o detenlo (Esc).");
     // By position, not DOM index: suggestion and page-gap widgets sit between the blocks.
     const node = editor.view.nodeDOM(pos);
     const page = editor.view.dom.closest(".page");
@@ -232,7 +440,7 @@ export default function App() {
   /** Opens the prompt under a suggestion to ask Claude for another pass on it. */
   function refine(id: string) {
     const editor = editorRef.current;
-    if (!editor || editor.isDestroyed || busy) return;
+    if (!editor || editor.isDestroyed) return;
     const page = editor.view.dom.closest(".page");
     const widget = editor.view.dom.querySelector(`[data-hunk="${CSS.escape(id)}"]`);
     if (!page || !widget) return;
@@ -275,10 +483,28 @@ export default function App() {
     }
   }
 
-  function print() {
+  async function print() {
     const editor = editorRef.current;
     if (!editor || editor.isDestroyed) return;
-    printDocument(doc.title, serializeDoc(editor.state.doc).split("\n"), pageBreaks(editor.view.dom), margins);
+    const blocks = serializeDoc(editor.state.doc).split("\n");
+    try {
+      // HTML drawings print as stills: their sandboxed frames don't come along into the print page.
+      const lines = await Promise.all(
+        blocks.map(async (line, i) => {
+          const node = editor.state.doc.child(i);
+          if (node.type.name !== "figure" || !node.attrs.html) return line;
+          let pos = 0;
+          for (let j = 0; j < i; j++) pos += editor.state.doc.child(j).nodeSize;
+          const host = (editor.view.nodeDOM(pos) as HTMLElement | null)?.querySelector(".fig-box > .fig-art.fig-html");
+          if (!host) return line;
+          const shot = await snapshotHtml(host, 3 * host.clientWidth);
+          return withImage(line, shot.url);
+        }),
+      );
+      printDocument(doc.title, lines, pageBreaks(editor.view.dom), margins);
+    } catch (err) {
+      setError(`No se pudo preparar la impresión: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   async function downloadPdf() {
@@ -406,15 +632,16 @@ export default function App() {
     {
       label: "IA",
       items: [
-        { label: "Pedir un cambio", shortcut: "⌘J", disabled: busy, onSelect: askAi },
-        { label: "Corregir ortografía", disabled: busy, onSelect: () => requestEdit("Corrige ortografía y gramática") },
+        { label: "Pedir un cambio", shortcut: "⌘J", onSelect: askAi },
+        { label: "Generar dibujo", disabled: !range, onSelect: openFigure },
+        { label: "Corregir ortografía", onSelect: () => requestEdit("Corrige ortografía y gramática") },
         "sep",
         { label: "Sugerencia anterior", disabled: !pending.length, onSelect: () => navigate(-1) },
         { label: "Siguiente sugerencia", disabled: !pending.length, onSelect: () => navigate(1) },
         { label: "Aceptar todas", disabled: !pending.length, onSelect: withView((v) => acceptSuggestions(v)) },
         { label: "Rechazar todas", disabled: !pending.length, onSelect: withView((v) => rejectSuggestions(v)) },
         "sep",
-        { label: "Detener", shortcut: "Esc", disabled: !busy, onSelect: () => abortRef.current?.abort() },
+        { label: running > 1 ? `Detener las ${running} peticiones` : "Detener", shortcut: "Esc", disabled: !busy, onSelect: stopAll },
       ],
     },
   ];
@@ -429,12 +656,12 @@ export default function App() {
       const old = hunk.from < hunk.to ? view.nodeDOM(hunk.from) : null;
       return old instanceof Element ? old : view.dom.querySelector(`[data-hunk="${CSS.escape(hunk.id)}"]`);
     }
-    const target = state?.request?.target;
+    const target = state?.requests.at(-1)?.target;
     if (target && target.to > target.from) {
       const el = view.nodeDOM(target.from);
       if (el instanceof Element) return el;
     }
-    return view.dom.querySelector(".sg-new.streaming, .sg-writing");
+    return view.dom.querySelector(".sg-new.streaming, .sg-writing, .sg-drawing");
   }
 
   return (
@@ -502,13 +729,16 @@ export default function App() {
             key={doc.id}
             showToolbar={showToolbar}
             header={
-              <>
-                <div className="doc-side">
+              <div className="doc-head">
+                <div className="doc-left">
                   <div className="doc-meta">
                     <span>{wordCount(doc.content)} palabras</span>
                     <span className="dot" />
                     <span>Guardado</span>
                   </div>
+                </div>
+                <div className="doc-side">
+                  {figure && <FigurePanel attrs={figure.attrs} locked={figure.locked} onChange={updateFigure} />}
                   {pending.length > 0 && (
                     <SuggestionNav
                       at={at}
@@ -520,7 +750,7 @@ export default function App() {
                     />
                   )}
                 </div>
-              </>
+              </div>
             }
             content={doc.content}
             margins={margins}
@@ -529,7 +759,24 @@ export default function App() {
             onSelection={setRange}
             onReady={(e) => {
               editorRef.current = e;
-              if (!e) return setSuggestions(EMPTY);
+              if (!e) {
+                setFigure(null);
+                return setSuggestions(EMPTY);
+              }
+              const syncFigure = () => {
+                const sel = e.state.selection;
+                const node = sel instanceof NodeSelection && sel.node.type.name === "figure" ? sel.node : null;
+                const locked = node ? lockedBy(e.state, sel.from, sel.to) : null;
+                setFigure((prev) =>
+                  !node
+                    ? null
+                    : prev && prev.pos === sel.from && prev.attrs === node.attrs && prev.locked === locked
+                      ? prev
+                      : { pos: sel.from, attrs: node.attrs, locked },
+                );
+              };
+              e.on("transaction", syncFigure);
+              syncFigure();
               if (doc.suggestions?.length) {
                 restoreSuggestions(e.view, doc.suggestions, serializeDoc(e.state.doc).split("\n"));
               }
@@ -546,6 +793,8 @@ export default function App() {
               );
             }}
             onAskAi={askAi}
+            onGenerate={openFigure}
+            onEditFigure={openFigureEdit}
             onRefine={refine}
             onWrite={openWrite}
             overlay={
@@ -554,14 +803,28 @@ export default function App() {
                   <InlinePrompt
                     key={inline.id}
                     top={inline.top}
-                    scope={inline.refine ? "Sugerencia" : inline.write !== undefined ? "Texto nuevo" : scope}
-                    targeted={inline.refine !== null || inline.write !== undefined || range !== null}
+                    scope={inline.figure || inline.edit !== undefined ? "Dibujo" : inline.refine ? "Sugerencia" : inline.write !== undefined ? "Texto nuevo" : scope}
+                    targeted={inline.figure || inline.edit !== undefined || inline.refine !== null || inline.write !== undefined || range !== null}
                     placeholder={
-                      inline.refine ? "¿Cómo la ajusto?" : inline.write !== undefined ? "¿Qué escribo aquí?" : undefined
+                      inline.edit !== undefined
+                        ? "¿Qué cambio en el dibujo?"
+                        : inline.figure
+                          ? "¿Qué dibujo genero con este texto?"
+                          : inline.refine
+                            ? "¿Cómo la ajusto?"
+                            : inline.write !== undefined
+                              ? "¿Qué escribo aquí?"
+                              : undefined
                     }
-                    quick={inline.write !== undefined ? WRITE_QUICK : undefined}
-                    mode={inline.write !== undefined ? "write" : "edit"}
-                    onSubmit={(instruction) => requestEdit(instruction, inline.refine, inline.write)}
+                    quick={inline.edit !== undefined ? FIGURE_EDIT_QUICK : inline.figure ? FIGURE_QUICK : inline.write !== undefined ? WRITE_QUICK : undefined}
+                    mode={inline.figure || inline.edit !== undefined ? "figure" : inline.write !== undefined ? "write" : "edit"}
+                    onSubmit={(instruction) =>
+                      inline.edit !== undefined
+                        ? requestFigureEdit(instruction, inline.edit)
+                        : inline.figure
+                          ? requestFigure(instruction)
+                          : requestEdit(instruction, inline.refine, inline.write)
+                    }
                     onClose={closePrompt}
                   />
                 )}

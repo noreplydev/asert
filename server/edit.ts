@@ -8,7 +8,7 @@ const SYSTEM = `You are the editing engine inside a rich-text document editor. T
 
 The document is HTML with exactly one top-level block element per line: <p>, <h1>-<h3>, <ul>, <ol>, <ul data-type="taskList">, <blockquote>, <pre><code>, <hr>. Inline formatting uses <strong>, <em>, <u>, <s>, <code>, <a href>, <mark>, and <span style> for color, font family and font size (pt). Write your output in the same format: one top-level block per line, never split a block across lines, no other tags.
 
-Output only the revised HTML: no preamble, no explanation, no code fences. Copy every block the instruction does not ask you to change exactly, including its attributes (style="text-align: ...", data-type, data-checked, data-color) and inline formatting, so the diff shows only real edits. Never add empty blocks such as <p></p> for spacing; every block you write must have content (empty blocks already in the document are copied as they are). Write in the document's language unless told otherwise.`;
+Output only the revised HTML: no preamble, no explanation, no code fences. Copy every block the instruction does not ask you to change exactly, including its attributes (style="text-align: ...", data-type, data-checked, data-color) and inline formatting, so the diff shows only real edits. Never add empty blocks such as <p></p> for spacing; every block you write must have content (empty blocks already in the document are copied as they are). A <figure data-ref="N"></figure> line stands for a drawing in the document: copy it exactly unless the instruction asks to move or remove it, and never invent one. Write in the document's language unless told otherwise.`;
 
 function buildPrompt(req: EditRequest): string {
   const { text, instruction, selection, mode } = req;
@@ -16,18 +16,22 @@ function buildPrompt(req: EditRequest): string {
   if (!selection) {
     return `<document>\n${text}\n</document>\n\n${ask}\n\nReturn the full revised document.`;
   }
+  const marked = markSelection(text, selection);
+  if (mode === "write") {
+    return `<document>\n${marked}\n</document>\n\n${ask}\n\nThe empty block inside <selection> marks a spot where the user wants new content. Write it following the instruction, continuing naturally from the surrounding blocks (language, tone, formatting). Return only the new blocks, without the <selection> tags.`;
+  }
+  return `<document>\n${marked}\n</document>\n\n${ask}\n\nApply the instruction to the blocks inside <selection> only; the rest is context. Return only the rewritten blocks that replace the selection, without the <selection> tags.`;
+}
+
+export function markSelection(text: string, selection: { start: number; end: number }): string {
   const lines = text.split("\n");
-  const marked = [
+  return [
     ...lines.slice(0, selection.start),
     "<selection>",
     ...lines.slice(selection.start, selection.end + 1),
     "</selection>",
     ...lines.slice(selection.end + 1),
   ].join("\n");
-  if (mode === "write") {
-    return `<document>\n${marked}\n</document>\n\n${ask}\n\nThe empty block inside <selection> marks a spot where the user wants new content. Write it following the instruction, continuing naturally from the surrounding blocks (language, tone, formatting). Return only the new blocks, without the <selection> tags.`;
-  }
-  return `<document>\n${marked}\n</document>\n\n${ask}\n\nApply the instruction to the blocks inside <selection> only; the rest is context. Return only the rewritten blocks that replace the selection, without the <selection> tags.`;
 }
 
 function readJson(req: IncomingMessage): Promise<unknown> {
@@ -65,7 +69,15 @@ function describeError(err: unknown): string {
   return String(err);
 }
 
-export function createEditHandler(apiKey: string | undefined) {
+interface Route<T> {
+  validate: (body: unknown) => body is T;
+  system: string;
+  prompt: (body: T) => string;
+  maxTokens: number;
+}
+
+/** POST JSON in, Claude's reply streamed back as NDJSON `StreamEvent`s. */
+export function createClaudeHandler<T>(apiKey: string | undefined, route: Route<T>) {
   let client: Anthropic | undefined;
 
   return async (req: IncomingMessage, res: ServerResponse) => {
@@ -83,7 +95,7 @@ export function createEditHandler(apiKey: string | undefined) {
       res.end("invalid JSON");
       return;
     }
-    if (!isEditRequest(body)) {
+    if (!route.validate(body)) {
       res.statusCode = 400;
       res.end("invalid request");
       return;
@@ -109,12 +121,12 @@ export function createEditHandler(apiKey: string | undefined) {
 
     const stream = client.beta.messages.stream({
       model: MODEL,
-      max_tokens: 64000,
+      max_tokens: route.maxTokens,
       output_config: { effort: "medium" },
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      system: SYSTEM,
-      messages: [{ role: "user", content: buildPrompt(body) }],
+      system: route.system,
+      messages: [{ role: "user", content: route.prompt(body) }],
     });
 
     res.on("close", () => {
@@ -139,3 +151,6 @@ export function createEditHandler(apiKey: string | undefined) {
     res.end();
   };
 }
+
+export const createEditHandler = (apiKey: string | undefined) =>
+  createClaudeHandler(apiKey, { validate: isEditRequest, system: SYSTEM, prompt: buildPrompt, maxTokens: 64000 });

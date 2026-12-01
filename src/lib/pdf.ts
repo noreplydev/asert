@@ -12,6 +12,8 @@ import geistSemiBoldItalic from "../assets/fonts/Geist-SemiBoldItalic.ttf?url";
 import monoMedium from "../assets/fonts/GeistMono-Medium.ttf?url";
 import monoRegular from "../assets/fonts/GeistMono-Regular.ttf?url";
 import { extensions } from "./extensions";
+import { SHADOWS } from "./figure";
+import { htmlReady, snapshotHtml } from "./htmlFigure";
 import { type Margins, marginVars } from "./margins";
 import { STRIDE, pageMargins } from "./pagination";
 
@@ -147,6 +149,12 @@ async function layout(html: string, margins: Margins): Promise<{ editor: Editor;
   // Pagination measures after mount (rAF or a 200 ms fallback); wait until it has written the height.
   const dom = editor.view.dom as HTMLElement;
   for (let waited = 0; waited < 3000 && !dom.style.minHeight; waited += 50) await new Promise((r) => setTimeout(r, 50));
+  // HTML drawings size themselves once their frames load; pagination then lays the pages out again.
+  const frames = Array.from(dom.querySelectorAll(".fig-html"));
+  if (frames.length) {
+    await Promise.all(frames.map((f) => htmlReady(f)));
+    await new Promise((r) => setTimeout(r, 300));
+  }
   await new Promise((r) => setTimeout(r, 60));
   return { editor, host };
 }
@@ -181,7 +189,7 @@ function roundedRect(w: number, h: number, r: number): string {
 /** Backgrounds, borders, list markers and checkboxes: everything that isn't a glyph of text. */
 async function paintBoxes(root: HTMLElement, p: Painter, fonts: Fonts) {
   for (const el of Array.from(root.querySelectorAll<HTMLElement>("*"))) {
-    if (el.closest(".page-gap")) continue;
+    if (el.closest(".page-gap, figure[data-figure]")) continue;
     const style = getComputedStyle(el);
     const inline = style.display === "inline";
     const radius = parseFloat(style.borderTopLeftRadius) || 0;
@@ -307,7 +315,7 @@ async function paintText(root: HTMLElement, p: Painter, fonts: Fonts) {
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
     const parent = node.parentElement;
     const text = node.textContent ?? "";
-    if (!parent || !text.trim() || parent.closest(".page-gap") || visuallyHidden(parent, root)) continue;
+    if (!parent || !text.trim() || parent.closest(".page-gap, figure[data-figure]") || visuallyHidden(parent, root)) continue;
 
     const style = getComputedStyle(parent);
     const color = parseColor(style.color);
@@ -371,6 +379,144 @@ async function paintText(root: HTMLElement, p: Painter, fonts: Fonts) {
   }
 }
 
+// ---- figures -----------------------------------------------------------------------------------
+
+/** Figures are rasterized at print resolution; pdf-lib can't draw arbitrary SVG as vectors. */
+const FIGURE_DPI = 300;
+
+let figureFonts: Promise<string> | undefined;
+
+/** Geist as data-URL faces: an SVG rendered as an image can't reach the page's web fonts. */
+function fontFaces(): Promise<string> {
+  const faces: [string, number][] = [
+    [geistRegular, 400],
+    [geistMedium, 500],
+    [geistSemiBold, 600],
+    [geistBold, 700],
+  ];
+  figureFonts ??= Promise.all(
+    faces.map(async ([url, weight]) => {
+      const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return `@font-face{font-family:Geist;font-weight:${weight};src:url(data:font/ttf;base64,${btoa(bin)}) format("truetype")}`;
+    }),
+  ).then((rules) => rules.join(""));
+  return figureFonts;
+}
+
+/** The drawing alone, rendered at `width` × `height` CSS px, as an image ready for a canvas. */
+async function drawingImage(svg: SVGSVGElement, width: number, height: number): Promise<HTMLImageElement> {
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  clone.removeAttribute("class");
+  clone.setAttribute("width", String(width));
+  clone.setAttribute("height", String(height));
+  const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
+  style.textContent = await fontFaces();
+  clone.prepend(style);
+  const img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(clone))}`;
+  await img.decode();
+  return img;
+}
+
+/**
+ * The figure as it looks on screen: background, border, rounded corners, padding, shadow and
+ * opacity live in CSS on the SVG element, which an SVG-as-image doesn't carry, so they're
+ * painted around the drawing here. `bleed` is how far the shadow reaches past the box.
+ */
+async function rasterize(art: Element, width: number, height: number): Promise<{ png: Uint8Array; bleed: number }> {
+  const css = getComputedStyle(art);
+  const border = parseFloat(css.borderTopWidth) || 0;
+  const pad = parseFloat(css.paddingTop) || 0;
+  const radius = Math.min(parseFloat(css.borderTopLeftRadius) || 0, width / 2, height / 2);
+  const bg = css.backgroundColor;
+  const hasBg = !!bg && bg !== "transparent" && !/rgba\(.*,\s*0\)$/.test(bg);
+  const shadowKey = art.closest<HTMLElement>("figure[data-figure]")?.dataset.shadow as keyof typeof SHADOWS | undefined;
+  const shadow = shadowKey && SHADOWS[shadowKey];
+  const bleed = shadow ? shadow.blur + shadow.y : 0;
+
+  const scale = FIGURE_DPI / 96;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round((width + 2 * bleed) * scale);
+  canvas.height = Math.round((height + 2 * bleed) * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(scale, scale);
+  ctx.translate(bleed, bleed);
+  ctx.globalAlpha = parseFloat(css.opacity) || 1;
+  const box = (inset: number, r: number) => {
+    ctx.beginPath();
+    ctx.roundRect(inset, inset, width - 2 * inset, height - 2 * inset, Math.max(r, 0));
+  };
+
+  if (shadow) {
+    // Like box-shadow: cast by the box, never visible inside it.
+    ctx.save();
+    ctx.shadowColor = `rgba(0,0,0,${shadow.alpha})`;
+    ctx.shadowBlur = shadow.blur * scale;
+    ctx.shadowOffsetY = shadow.y * scale;
+    box(0, radius);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    box(0, radius);
+    ctx.clip();
+    ctx.clearRect(0, 0, width, height);
+    ctx.restore();
+  }
+  if (hasBg) {
+    box(0, radius);
+    ctx.fillStyle = bg;
+    ctx.fill();
+  }
+
+  const inset = border + pad;
+  const w = width - 2 * inset;
+  const h = height - 2 * inset;
+  if (w > 0 && h > 0) {
+    ctx.save();
+    box(border, radius - border);
+    ctx.clip();
+    ctx.drawImage(await drawing(art, w, h, scale), inset, inset, w, h);
+    ctx.restore();
+  }
+
+  if (border) {
+    box(border / 2, radius - border / 2);
+    ctx.lineWidth = border;
+    ctx.strokeStyle = css.borderTopColor;
+    ctx.stroke();
+  }
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("No se pudo convertir un dibujo a imagen.");
+  return { png: new Uint8Array(await blob.arrayBuffer()), bleed };
+}
+
+/** The drawing inside a figure's box: an SVG rendered as an image, or the sandbox's own snapshot of its HTML. */
+async function drawing(art: Element, width: number, height: number, scale: number): Promise<CanvasImageSource> {
+  if (art instanceof SVGSVGElement) return drawingImage(art, width, height);
+  const shot = await snapshotHtml(art, width * scale);
+  const img = new Image();
+  img.src = shot.url;
+  await img.decode();
+  return img;
+}
+
+async function paintFigures(root: HTMLElement, pdf: PDFDocument, p: Painter) {
+  for (const art of Array.from(root.querySelectorAll<Element>("figure[data-figure] .fig-box > .fig-art"))) {
+    const r = art.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const { png, bleed } = await rasterize(art, r.width, r.height);
+    const image = await pdf.embedPng(png);
+    const at = p.place(r.left - bleed, r.top - bleed);
+    const w = (r.width + 2 * bleed) * PT;
+    const h = (r.height + 2 * bleed) * PT;
+    p.page(at.index).drawImage(image, { x: at.x, y: at.y - h, width: w, height: h });
+  }
+}
+
 // ---- entry -------------------------------------------------------------------------------------
 
 export async function exportPdf(title: string, html: string, margins: Margins): Promise<void> {
@@ -389,6 +535,7 @@ export async function exportPdf(title: string, html: string, margins: Margins): 
 
     await paintBoxes(root, p, fonts);
     await paintText(root, p, fonts);
+    await paintFigures(root, pdf, p);
 
     const bytes = await pdf.save();
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));

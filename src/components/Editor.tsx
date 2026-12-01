@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { serializeDoc } from "../lib/blocks";
 import { WRITE_EVENT } from "../lib/dragSelect";
 import { extensions } from "../lib/extensions";
+import { FIGURE_EDIT_EVENT } from "../lib/figure";
 import type { Margins } from "../lib/margins";
 import { REFINE_EVENT, type SuggestionState, suggestionsKey } from "../lib/suggestions";
 import { Rulers } from "./Rulers";
@@ -52,12 +53,16 @@ interface Props {
   onReady: (editor: TiptapEditor | null) => void;
   onSuggestions: (state: SuggestionState) => void;
   onAskAi: () => void;
+  /** "Generar" on the selection: draw it as a figure. */
+  onGenerate: () => void;
   onRefine: (hunkId: string) => void;
   /** An empty block was double-clicked: generate new content there. */
   onWrite: (block: number) => void;
+  /** A drawing's "Editar": revise it with Claude; the argument is its position. */
+  onEditFigure: (pos: number) => void;
 }
 
-export function Editor({ showToolbar, overlay, header, content, margins, onMargins, onChange, onSelection, onReady, onSuggestions, onAskAi, onRefine, onWrite }: Props) {
+export function Editor({ showToolbar, overlay, header, content, margins, onMargins, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onRefine, onWrite, onEditFigure }: Props) {
   const editor = useEditor({
     extensions,
     content,
@@ -81,8 +86,8 @@ export function Editor({ showToolbar, overlay, header, content, margins, onMargi
   });
 
   // DOM listeners are bound once per editor; read the parent's latest handlers, not the first render's.
-  const handlers = useRef({ onRefine, onWrite });
-  handlers.current = { onRefine, onWrite };
+  const handlers = useRef({ onRefine, onWrite, onEditFigure });
+  handlers.current = { onRefine, onWrite, onEditFigure };
 
   useEffect(() => {
     onReady(editor);
@@ -97,9 +102,12 @@ export function Editor({ showToolbar, overlay, header, content, margins, onMargi
     const write = (e: Event) => handlers.current.onWrite((e as CustomEvent<number>).detail);
     editor.view.dom.addEventListener(REFINE_EVENT, refine);
     editor.view.dom.addEventListener(WRITE_EVENT, write);
+    const editFigure = (e: Event) => handlers.current.onEditFigure((e as CustomEvent<number>).detail);
+    editor.view.dom.addEventListener(FIGURE_EDIT_EVENT, editFigure);
     return () => {
       editor.view.dom.removeEventListener(REFINE_EVENT, refine);
       editor.view.dom.removeEventListener(WRITE_EVENT, write);
+      editor.view.dom.removeEventListener(FIGURE_EDIT_EVENT, editFigure);
       editor.off("transaction", sync);
       onReady(null);
     };
@@ -113,7 +121,7 @@ export function Editor({ showToolbar, overlay, header, content, margins, onMargi
         <div className="page">
           <EditorContent editor={editor} />
           {overlay}
-          {editor && <SelectionMenu editor={editor} onAsk={onAskAi} />}
+          {editor && <SelectionMenu editor={editor} onAsk={onAskAi} onGenerate={onGenerate} />}
         </div>
       </Rulers>
     </>

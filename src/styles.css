@@ -214,6 +214,7 @@ button:disabled {
 
 /* Right gutter: document status and review controls, pinned while scrolling. */
 .doc-side {
+  --side-gap: 16px;
   container: side / inline-size;
   order: 2;
   flex: 1 1 0;
@@ -224,7 +225,7 @@ button:disabled {
   flex-direction: column;
   align-items: flex-start;
   gap: 18px;
-  padding: 16px 0 0 32px;
+  padding: 16px 0 0 var(--side-gap);
 }
 
 .doc-meta {
@@ -243,6 +244,268 @@ button:disabled {
   width: 3px;
   height: 3px;
   background: var(--line-strong);
+}
+
+/* Drawing inspector: a white strip docked to the sheet, its top and bottom hairlines running from the
+   sheet's edge to the end of the canvas, like a drawer pulled out of the page. Its fields reflow from
+   two columns to one as the gutter narrows. */
+.fig-panel {
+  container: panel / inline-size;
+  box-sizing: border-box;
+  /* Out past the gutter's padding: from just after the sheet's 1px outline to the canvas edge. */
+  width: calc(100% + var(--side-gap) - 1px + var(--canvas-pad));
+  margin-left: calc(1px - var(--side-gap));
+  min-width: 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  /* Unrolls out of the sheet: the hairlines draw from its edge outward, then the fields settle in. */
+  animation: panel-unroll 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.fig-panel > * {
+  animation: panel-content 240ms ease-out 140ms both;
+}
+
+@keyframes panel-unroll {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes panel-content {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+.fp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.fp-reset {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.fp-reset:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.fp-reset:disabled {
+  color: var(--line-strong);
+}
+
+.fp-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  transition: opacity 0.15s;
+}
+
+.fp-fields:disabled {
+  opacity: 0.4;
+}
+
+.fp-fields:disabled .fp-field-label {
+  cursor: default;
+}
+
+.fp-lock {
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--blue-soft);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--blue);
+}
+
+.fp-section {
+  display: grid;
+  /* Capped columns rather than a capped section, so the separators still run to the canvas edge. */
+  grid-template-columns: repeat(2, minmax(0, 124px));
+  gap: 10px 8px;
+  padding: 12px 16px;
+}
+
+.fp-section + .fp-section {
+  border-top: 1px solid var(--line);
+}
+
+@container panel (max-width: 168px) {
+  .fp-section {
+    grid-template-columns: minmax(0, 124px);
+  }
+}
+
+.fp-field,
+.fp-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.fp-wide {
+  grid-column: 1 / -1;
+}
+
+.fp-field-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.fp-field-label.static {
+  cursor: default;
+}
+
+.fp-input {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  transition: border-color 0.12s, box-shadow 0.12s, background 0.12s;
+}
+
+.fp-input:hover {
+  border-color: var(--line-strong);
+}
+
+.fp-input:focus-within {
+  background: var(--bg);
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-soft);
+}
+
+.fp-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  outline: none;
+}
+
+.fp-unit {
+  flex-shrink: 0;
+  margin-left: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.fp-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fp-swatch {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.fp-swatch.on {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3.5px var(--blue);
+}
+
+/* "No fill": a struck-through chip. */
+.fp-swatch.none {
+  background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--del-rail) calc(50% - 0.75px), var(--del-rail) calc(50% + 0.75px), transparent calc(50% + 0.75px)), var(--bg);
+}
+
+.fp-swatch.custom {
+  background: conic-gradient(from 90deg, #ff4133, #f59100, #19c25c, #0d5bff, #7a45f0, #ff4133);
+}
+
+.fp-swatch.custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.fp-segmented {
+  display: flex;
+  padding: 2px;
+  gap: 2px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.fp-segmented button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 24px;
+  padding: 0 1px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fp-segmented button:hover:not(.on) {
+  color: var(--ink);
+}
+
+.fp-segmented button.on {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 /* Same inverted pill as the per-suggestion actions; labels drop to icons when the gutter is narrow. */
@@ -366,6 +629,8 @@ button:disabled {
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
   background: var(--canvas);
+  /* The strip's bottom hairline sits under the tab's fill; only the active tab opens it. */
+  box-shadow: inset 0 -1px 0 var(--line);
   color: var(--muted);
   transition: background 0.12s, color 0.12s;
 }
@@ -1093,13 +1358,14 @@ button:disabled {
 
 /* Canvas: the page is a column framed by grid lines, with crosshairs at its corners */
 .canvas {
+  --canvas-pad: 24px;
   position: relative;
   z-index: 1;
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 48px 24px;
+  padding: 48px var(--canvas-pad);
   /* Sheet in the middle, title and side panel in the gutters. Flex, not grid: Chrome sized the
      grid row to the sheet's min-height once pagination grew it, dropping the bottom padding. */
   display: flex;
@@ -1111,15 +1377,26 @@ button:disabled {
   flex: none;
 }
 
-.canvas::before {
-  content: "";
+/* Gutters either side of the sheet, equal so it stays centred: status on the left, review on the right. */
+.doc-head {
+  display: contents;
+}
+
+.doc-left {
   order: 0;
   flex: 1 1 0;
-  padding-right: 32px;
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 16px 0 0;
 }
 
 /* A4 sheet; margins are app-wide (Rulers sets the vars). pagination.ts splits it into sheets with gap widgets. */
 .page {
+  /* A sheet's text area: nothing in the document may be taller, so a sheet never grows. */
+  --body-h: calc(297mm - var(--m-top) - var(--m-bottom));
   position: relative;
   width: 210mm;
   max-width: 100%;
@@ -1198,6 +1475,8 @@ button:disabled {
 
 /* Document typography, shared by the editor and suggestion widgets */
 .doc-content {
+  /* Contains wrapped drawings, so a float near the end can't spill past the document. */
+  display: flow-root;
   font-family: var(--sans);
   font-size: 11pt;
   line-height: 1.7;
@@ -1210,8 +1489,329 @@ button:disabled {
   margin-top: 0;
 }
 
+/* Generated drawings: the SVG's viewBox sets the shape; width, alignment and position come from the figure. */
+.doc-content figure[data-figure] {
+  position: relative;
+  width: var(--fig-w, 100%);
+  margin: 1.2em auto;
+  padding: 0;
+  /* A drawing is one object: a text selection running across it shouldn't light up its labels. */
+  user-select: none;
+}
+
+.doc-content figure[data-figure][data-align="left"] {
+  margin-left: 0;
+}
+
+.doc-content figure[data-figure][data-align="right"] {
+  margin-right: 0;
+}
+
+/* Box styling from the inspector sits on the SVG itself, so the editor, print and export share one box. */
+.doc-content figure[data-figure] > svg,
+.doc-content figure[data-figure] > .fig-art,
+.doc-content .fig-box > .fig-art,
+.doc-content .fig-box > .fig-next {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  max-height: var(--body-h, 246mm);
+  padding: var(--fig-pad, 0);
+  border: var(--fig-bw, 0) solid var(--fig-bc, #0a0a0a);
+  border-radius: var(--fig-r, 0);
+  background: var(--fig-bg, transparent);
+  box-shadow: var(--fig-shadow, none);
+  opacity: var(--fig-op, 1);
+}
+
+/* Wrapped: floated to one side, the following text flows around it. */
+.doc-content figure[data-figure][data-wrap] {
+  float: left;
+  margin: 0.35em 1.6em 0.8em 0;
+}
+
+.doc-content figure[data-figure][data-wrap][data-align="right"] {
+  float: right;
+  margin: 0.35em 0 0.8em 1.6em;
+}
+
+/* Free: a zero-height anchor in the text, the drawing floating over it at its offset. */
+.doc-content figure[data-figure][data-free] {
+  width: 100%;
+  height: 0;
+  margin: 0;
+}
+
+.doc-content figure[data-free] > svg,
+.doc-content figure[data-free] > .fig-box {
+  position: absolute;
+  z-index: 1;
+  left: var(--fig-x, 0px);
+  top: var(--fig-y, 0px);
+  width: var(--fig-w, 100%);
+}
+
+/* In front of the text: drawings are often transparent, and text showing through reads as a glitch. */
+.doc-content figure[data-free] > svg,
+.doc-content figure[data-free] > .fig-box > .fig-art,
+.doc-content figure[data-free] > .fig-box > .fig-next {
+  background: var(--fig-bg, var(--bg));
+}
+
+/* HTML drawings: the frame is laid out at its design width and scaled to the box (see htmlFigure.ts). */
+.doc-content .fig-html {
+  max-height: none;
+  overflow: hidden;
+}
+
+.fig-html-stage {
+  position: relative;
+  max-width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+.fig-html-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 640px;
+  border: 0;
+  background: transparent;
+  transform-origin: 0 0;
+  pointer-events: none;
+  color-scheme: light;
+}
+
+/* Edit chrome, editor only: the box carries the outline, side handles and the bar. */
+.fig-box {
+  position: relative;
+}
+
+.fig-box {
+  cursor: grab;
+  touch-action: none;
+}
+
+figure.moving > .fig-box {
+  cursor: grabbing;
+}
+
+/* In line or wrapped, the drawing being dragged is a ghost over the text until it's dropped. */
+figure.moving:not([data-free]) > .fig-box {
+  z-index: 5;
+  opacity: 0.85;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16);
+}
+
+/* The box shows the selection; ProseMirror's own outline would draw a line on a free figure's empty anchor. */
+.doc-content figure[data-figure].ProseMirror-selectednode {
+  outline: none;
+}
+
+.ProseMirror-selectednode > .fig-box {
+  outline: 1.5px solid var(--blue);
+  outline-offset: 4px;
+  border-radius: calc(var(--fig-r, 0px) + 4px);
+}
+
+.fig-handle {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 8px;
+  height: 36px;
+  margin-top: -18px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1.5px solid var(--blue);
+  cursor: ew-resize;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.fig-handle.left {
+  left: -8px;
+}
+
+.fig-handle.right {
+  right: -8px;
+}
+
+.ProseMirror-selectednode .fig-handle,
+figure.resizing .fig-handle {
+  opacity: 1;
+}
+
+figure.moving .fig-handle {
+  opacity: 0;
+}
+
+/* Cropping: the box is the kept region; a dark tab on each edge trims (inward) or restores (outward). */
+.fig-crop-handle {
+  position: absolute;
+  z-index: 3;
+  display: none;
+  background: var(--ink);
+  border: 1.5px solid var(--bg);
+  border-radius: 3px;
+  touch-action: none;
+}
+
+.fig-crop-handle.t,
+.fig-crop-handle.b {
+  left: 50%;
+  width: 30px;
+  height: 7px;
+  margin-left: -15px;
+  cursor: ns-resize;
+}
+
+.fig-crop-handle.t {
+  top: -4px;
+}
+
+.fig-crop-handle.b {
+  bottom: -4px;
+}
+
+.fig-crop-handle.l,
+.fig-crop-handle.r {
+  top: 50%;
+  width: 7px;
+  height: 30px;
+  margin-top: -15px;
+  cursor: ew-resize;
+}
+
+.fig-crop-handle.l {
+  left: -4px;
+}
+
+.fig-crop-handle.r {
+  right: -4px;
+}
+
+figure.cropping .fig-crop-handle {
+  display: block;
+}
+
+figure.cropping .fig-handle {
+  display: none;
+}
+
+figure.cropping.ProseMirror-selectednode > .fig-box {
+  outline-style: dashed;
+  outline-color: var(--ink);
+}
+
+figure.cropping > .fig-box {
+  cursor: default;
+}
+
+/* In flow, an aligned figure grows from its anchored edge only. */
+figure[data-align="left"] .fig-handle.left,
+figure[data-align="right"] .fig-handle.right {
+  display: none;
+}
+
+.fig-bar {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  /* Centred with auto margins: bubble-in animates transform, which would undo a translate. */
+  left: 0;
+  right: 0;
+  width: max-content;
+  margin: 0 auto;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  white-space: nowrap;
+  cursor: default;
+  animation: bubble-in 140ms ease-out;
+}
+
+.ProseMirror-selectednode:not(.resizing):not(.moving) .fig-bar {
+  display: flex;
+}
+
+.fig-bar button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #d9d9d9;
+  cursor: pointer;
+}
+
+/* "Editar" leads the bar in the app's AI blue, as on the text selection bubble. */
+.fig-bar button.fig-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 11px 0 10px;
+  background: var(--blue);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.fig-bar button.fig-edit:hover {
+  background: var(--blue-hover);
+  color: #fff;
+}
+
+.fig-bar button:hover:not(:disabled) {
+  background: #262626;
+  color: #fff;
+}
+
+.fig-bar button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.fig-bar button.on {
+  background: #fff;
+  color: var(--ink);
+}
+
+.fig-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: #3a3a3a;
+}
+
+.doc-content .sg-figure-in {
+  animation: figure-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes figure-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+/* Paragraphs sit a plain line apart, like a newline; space between them is an empty line, as in Docs. */
 .doc-content p {
-  margin: 0 0 10px;
+  margin: 0;
 }
 
 .doc-content h1,
@@ -1225,19 +1825,19 @@ button:disabled {
 .doc-content h1 {
   font-size: 20pt;
   letter-spacing: -0.04em;
-  margin: 28px 0 14px;
+  margin: 0;
 }
 
 .doc-content h2 {
   font-size: 16pt;
   letter-spacing: -0.03em;
-  margin: 26px 0 10px;
+  margin: 0;
 }
 
 .doc-content h3 {
   font-size: 14pt;
   letter-spacing: -0.02em;
-  margin: 22px 0 8px;
+  margin: 0;
 }
 
 .doc-content strong {
@@ -1245,14 +1845,15 @@ button:disabled {
   color: var(--ink);
 }
 
+/* Headings and lists follow the paragraphs: a plain line apart, extra space only from empty lines. */
 .doc-content ul,
 .doc-content ol {
   padding-left: 26px;
-  margin: 0 0 10px;
+  margin: 0;
 }
 
 .doc-content li p {
-  margin: 0 0 4px;
+  margin: 0;
 }
 
 .doc-content li::marker {
@@ -1379,6 +1980,17 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sg-sketch > * {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .doc-content .sg-drawing::before,
+  .fig-redraw::before,
+  .doc-content .sg-figure-in,
+  .fig-panel,
+  .fig-panel > * {
+    animation: none;
+  }
   .bubble-pos .bubble {
     animation-duration: 0.01s;
   }
@@ -1420,6 +2032,13 @@ button:disabled {
 
 .bubble .bubble-ai:hover {
   background: var(--blue-hover);
+}
+
+.bubble .bubble-gen {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px 0 10px;
 }
 
 .bubble kbd {
@@ -1486,6 +2105,267 @@ button:disabled {
   color: var(--del);
   text-decoration: line-through;
   text-decoration-color: rgba(200, 38, 26, 0.55);
+}
+
+/* A drawing on its way: a frame on the redraw's dot grid, its shapes sketching in one after another. */
+.doc-content .sg-drawing {
+  position: relative;
+  margin: 14px 0 16px;
+  color: var(--blue);
+  height: 88px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.doc-content .sg-drawing::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  background-image: radial-gradient(circle, var(--blue) 1.2px, transparent 1.6px);
+  background-size: 16px 16px;
+  animation:
+    redraw-drift 6s linear infinite,
+    redraw-breathe 2.4s ease-in-out infinite;
+}
+
+.sg-sketch {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: auto;
+  height: 100%;
+  padding: 12px 0;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.sg-sketch > * {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: sketch 3.2s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+
+.sg-sketch > :nth-child(2) {
+  animation-delay: 0.35s;
+}
+
+.sg-sketch > :nth-child(3) {
+  animation-delay: 0.55s;
+}
+
+.sg-sketch > :nth-child(4) {
+  animation-delay: 0.75s;
+}
+
+/* Draw in, hold, then fade so the next pass starts on a clean frame. */
+@keyframes sketch {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  45%,
+  80% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+.sg-drawing-label {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  margin: 0;
+}
+
+/* Redrawing: the frame (border, fill, radius) holds; a veil inside it hides the drawing while a dot
+   grid drifts and breathes, with the status in the corner. */
+.fig-redraw {
+  position: absolute;
+  inset: var(--fig-bw, 0px);
+  z-index: 1;
+  overflow: hidden;
+  border-radius: max(calc(var(--fig-r, 0px) - var(--fig-bw, 0px)), 0px);
+  background: color-mix(in srgb, var(--fig-bg, var(--bg)) 88%, transparent);
+  pointer-events: none;
+  animation: panel-content 240ms ease-out both;
+}
+
+.fig-redraw::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  background-image: radial-gradient(circle, var(--blue) 1.2px, transparent 1.6px);
+  background-size: 16px 16px;
+  animation:
+    redraw-drift 6s linear infinite,
+    redraw-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes redraw-drift {
+  to {
+    transform: translate(16px, 16px);
+  }
+}
+
+@keyframes redraw-breathe {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+
+.fig-redraw-label {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+
+/* While Claude redraws it, or its redraw awaits review, the drawing can't be moved, resized or restyled:
+   any of those would drop the proposal. */
+figure.redrawing .fig-handle,
+figure.reviewing .fig-handle {
+  display: none;
+}
+
+figure.redrawing .fig-bar button,
+figure.reviewing .fig-bar button {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+figure.redrawing > .fig-box,
+figure.reviewing > .fig-box {
+  cursor: default;
+}
+
+/* Reviewing a redraw in place: the frame shows the proposal (green ring) or, toggled, the current drawing (red ring). */
+figure.reviewing .fig-box:not(.show-old) > .fig-art,
+figure.reviewing .fig-box.show-old > .fig-next {
+  display: none;
+}
+
+figure.reviewing .fig-box > .fig-art,
+figure.reviewing .fig-box > .fig-next {
+  outline: 2px solid var(--add-strong);
+  outline-offset: 4px;
+}
+
+figure.reviewing .fig-box.show-old > .fig-art {
+  outline-color: var(--del-strong);
+}
+
+/* Room under an in-flow figure for its review bar, so the bar doesn't sit on the next line of text. */
+.doc-content figure.reviewing:not([data-free]) {
+  margin-bottom: 64px;
+}
+
+.fig-review-bar {
+  position: absolute;
+  top: calc(100% + 14px);
+  right: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  white-space: nowrap;
+  cursor: default;
+  animation: bubble-in 160ms ease-out;
+}
+
+.fig-toggle {
+  display: flex;
+  gap: 2px;
+}
+
+.fig-review-bar button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #cfcfcf;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.fig-review-bar button:hover {
+  background: #262626;
+  color: #fff;
+}
+
+.fig-toggle button.on,
+.fig-toggle button.on:hover {
+  background: #fff;
+  color: var(--ink);
+}
+
+.fig-review-bar .fig-reject:hover {
+  background: #2a1614;
+  color: #ff8f84;
+}
+
+.fig-review-bar .fig-accept,
+.fig-review-bar .fig-accept:hover {
+  background: var(--blue);
+  color: #fff;
+}
+
+.fig-review-bar .fig-accept:hover {
+  background: var(--blue-hover);
+}
+
+/* A drawing about to be replaced fades back behind a red ring; no red panel, which a free figure's anchor would draw as a line. */
+.doc-content figure[data-figure].sg-old {
+  background: none;
+  box-shadow: none;
+}
+
+.doc-content figure.sg-old .fig-box > .fig-art,
+.doc-content figure.sg-old > .fig-art {
+  opacity: 0.45;
+  outline: 2px solid var(--del-strong);
+  outline-offset: 4px;
+}
+
+/* A proposed drawing reads in place under the one it replaces, whatever layout the original uses. */
+.doc-content .sg-new figure[data-figure] {
+  float: none;
+  height: auto;
+  margin: 0 auto;
+}
+
+.doc-content .sg-new figure[data-free] > .fig-art,
+.doc-content .sg-new figure[data-free] > svg {
+  position: static;
 }
 
 .doc-content .sg-new {
@@ -1587,6 +2467,17 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sg-sketch > * {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .doc-content .sg-drawing::before,
+  .fig-redraw::before,
+  .doc-content .sg-figure-in,
+  .fig-panel,
+  .fig-panel > * {
+    animation: none;
+  }
   .doc-content .sg-word,
   .doc-content .sg-run,
   .doc-content .sg-caret {
@@ -1710,6 +2601,15 @@ button:disabled {
   --p-soft: var(--blue-soft);
   --p-ink: var(--blue);
   --p-border: #b9cdff;
+}
+
+/* Drawing: violet, so it never reads as a text edit or new text. */
+.prompt.figure {
+  --p-accent: #7a45f0;
+  --p-hover: #6630e0;
+  --p-soft: #f2ecff;
+  --p-ink: #5b2bc4;
+  --p-border: #d3c2fb;
 }
 
 .prompt.targeted {
@@ -1878,25 +2778,47 @@ button:disabled {
 
 /* Not enough room beside the sheet: status and review controls go above it, right-aligned. */
 @media (max-width: 1240px) {
+  /* No gutter to dock in: the inspector floats in the corner instead. */
+  .fig-panel {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    width: min(264px, calc(100vw - 32px));
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    animation: bubble-in 160ms ease-out;
+    z-index: 25;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.14);
+  }
   .canvas {
     flex-direction: column;
     align-items: center;
   }
-  .canvas::before {
-    display: none;
+  /* One row above the sheet: status left, review right. */
+  .doc-head {
+    display: flex;
+    order: 0;
+    width: 210mm;
+    max-width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .doc-left {
+    position: static;
+    flex: none;
+    padding: 0;
   }
   .doc-side {
     container-type: normal;
-    order: 0;
     flex: none;
     position: static;
-    width: 210mm;
-    max-width: 100%;
     flex-direction: row;
     justify-content: flex-end;
     align-items: center;
     gap: 12px;
-    margin-bottom: 14px;
     padding: 0;
   }
   .sg-nav-label {
@@ -1913,7 +2835,7 @@ button:disabled {
 @media print {
   .brandbar,
   .tabbar,
-  .doc-side,
+  .doc-head,
   .toolbar,
   .prompt,
   .ascii,
@@ -1922,6 +2844,7 @@ button:disabled {
   .rl-guides,
   .sg-new,
   .sg-writing,
+  .sg-drawing,
   .page-gap {
     display: none !important;
   }
@@ -1953,7 +2876,7 @@ button:disabled {
 }
 
 @media (max-width: 900px) {
-  .doc-side {
+  .doc-head {
     padding: 0 16px;
   }
   .rl-h,
