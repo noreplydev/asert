@@ -2479,6 +2479,10 @@ figure.reviewing .fig-box.show-old > .fig-art {
   border-radius: 12px;
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.14);
   transform-origin: top center;
+  /* Long proposals scroll inside the body so the action bar never leaves the card. */
+  display: flex;
+  flex-direction: column;
+  max-height: 600px;
 }
 
 .doc-content .sg-new:not(.streaming) .sg-pop {
@@ -2548,6 +2552,12 @@ figure.reviewing .fig-box.show-old > .fig-art {
   line-height: 1;
 }
 
+.doc-content .sg-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .doc-content .sg-body > :last-child {
   margin-bottom: 0;
 }
@@ -2612,16 +2622,11 @@ figure.reviewing .fig-box.show-old > .fig-art {
   text-transform: uppercase;
 }
 
-/* Placeholder lines in the body's own type and rhythm: made-up words still drifting into place. */
-.doc-content .sg-ghost {
-  overflow: hidden;
-  white-space: pre;
-  opacity: 0.3;
-}
-
-.doc-content .sg-ghost span {
-  display: inline-block;
-  will-change: transform;
+/* Footer of a streaming card: stays put below the body while it scrolls. */
+.doc-content .sg-pop > .sg-writing-label {
+  flex-shrink: 0;
+  margin-top: 10px;
+  color: var(--blue);
 }
 
 /* Old-terminal block cursor, drawn as a glyph so it sits on the text baseline. */

@@ -39,7 +39,7 @@ interface Request {
   rewrite: boolean;
   /** Shown under the placeholder lines while Claude works. */
   label: string;
-  /** What's coming, which picks the placeholder: ghost text, or a frame being sketched. */
+  /** What's coming, which picks the placeholder: a caption, or a frame being sketched. */
   kind: "text" | "figure";
   frontier: { pos: number; after: string[] } | null;
   /**
@@ -599,6 +599,8 @@ function buildDecorations(state: EditorState): DecorationSet {
       });
     }
     if (req.live) decos.push(...liveMarks(doc, req.live));
+    // The caption rides in the card's footer: floated separately at the same spot, it would sit on the card's text.
+    const inCard = !!req.frontier?.after.length && req.kind !== "figure";
     if (req.frontier?.after.length) {
       const f = req.frontier;
       // One card for everything streamed so far: separate floating cards at one spot would stack.
@@ -608,14 +610,18 @@ function buildDecorations(state: EditorState): DecorationSet {
           f.pos,
           () => {
             const { anchor, card } = floating("sg-new streaming");
-            fillBlocks(card, f.after, revealProgress(req.id, f.after));
+            const body = document.createElement("div");
+            body.className = "sg-body";
+            fillBlocks(body, f.after, revealProgress(req.id, f.after));
+            card.appendChild(body);
+            if (inCard) card.appendChild(writingCaption(req.label));
             return anchor;
           },
           { side: -1000, key: `${req.id}:frontier:${f.after.length}:${f.after.join("").length}`, ignoreSelection: true },
         ),
       );
     }
-    // Redrawing a figure: it keeps its frame and animates inside it, instead of a ghost paragraph below.
+    // Redrawing a figure: it keeps its frame and animates inside it, instead of a caption below.
     const redrawn = req.target && !req.frontier ? doc.nodeAt(req.target.from) : null;
     if (redrawn?.type.name === "figure") {
       decos.push(Decoration.node(req.target!.from, req.target!.from + redrawn.nodeSize, {}, { figureRedraw: req.label }));
@@ -625,19 +631,12 @@ function buildDecorations(state: EditorState): DecorationSet {
       const intoEmpty =
         req.target && doc.nodeAt(req.target.from)?.isTextblock && doc.textBetween(req.target.from, req.target.to).trim() === "";
       const at = req.frontier?.pos ?? (intoEmpty ? req.target?.from : req.target?.to);
-      const source: PMNode[] = [];
-      if (req.rewrite && req.target && !intoEmpty && !req.frontier) {
-        doc.nodesBetween(req.target.from, req.target.to, (node, pos) => {
-          if (pos >= req.target!.from && pos + node.nodeSize <= req.target!.to && node.type.name !== "figure") source.push(node);
-          return false;
-        });
-      }
-      if (at !== undefined) {
+      if (at !== undefined && !inCard) {
         decos.push(
           Decoration.widget(
             at,
-            () => (req.kind === "figure" ? drawingIndicator(req.label) : writingIndicator(req.label, source)),
-            { side: -1, key: `writing:${req.id}:${source.length ? "caption" : "ghost"}`, ignoreSelection: true },
+            () => (req.kind === "figure" ? drawingIndicator(req.label) : writingIndicator(req.label)),
+            { side: -1, key: `writing:${req.id}`, ignoreSelection: true },
           ),
         );
       }
@@ -646,43 +645,6 @@ function buildDecorations(state: EditorState): DecorationSet {
   return DecorationSet.create(doc, decos);
 }
 
-/** Ghost paragraph shape: each line's share of the column. */
-const GHOST_LINES = [0.94, 0.86, 0.58];
-const LETTERS = "abcdefghijklmnopqrstuvwxyzáéíóúñ";
-/** Pixels per second each line drifts left, and how often letters flip. */
-const DRIFT_PX = 14;
-const FLIPS_PER_SEC = 6;
-const FLIP_RATE = 0.04;
-
-function rand(seed: number): number {
-  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-}
-
-/** A run of made-up words, different for each line. */
-function wordStream(row: number, length = 260): string {
-  let out = "";
-  let i = 0;
-  while (out.length < length) {
-    const len = 2 + Math.floor(rand(row * 1000 + i) * 8);
-    for (let k = 0; k < len; k++) out += LETTERS[Math.floor(rand(row * 7919 + i * 31 + k) * LETTERS.length)];
-    out += " ";
-    i++;
-  }
-  return out;
-}
-
-/** A few letters swapped per tick, like text still settling. */
-function flip(words: string, row: number, tick: number): string {
-  let out = "";
-  for (let g = 0; g < words.length; g++) {
-    const c = words[g];
-    out += c !== " " && rand(g * 13 + tick * 7 + row) < FLIP_RATE ? LETTERS[Math.floor(rand(g + tick) * LETTERS.length)] : c;
-  }
-  return out;
-}
-
-/** A few lines of drifting, half-formed words (the paragraph that hasn't arrived yet) over "Escribiendo█". */
 /**
  * Placeholder for a drawing on its way: a frame shaped like one, on the same dot grid as a redraw,
  * where a box, a circle and the arrow between them keep sketching themselves in.
@@ -705,17 +667,21 @@ function drawingIndicator(label: string): HTMLElement {
   return el;
 }
 
-/** Rewriting a selection: the selection itself breathes in place (`.sg-target`), so only the caption goes under it. */
-function captionIndicator(label: string): HTMLElement {
+/** Just the caption: a rewrite's selection already breathes in place (`.sg-target`), and an empty spot has nothing to show yet. */
+function writingIndicator(label: string): HTMLElement {
   const el = document.createElement("div");
   el.className = "sg-writing sg-writing-caption";
   el.contentEditable = "false";
+  el.appendChild(writingCaption(label));
+  return floatChildren(el);
+}
+
+function writingCaption(label: string): HTMLElement {
   const caption = document.createElement("div");
   caption.className = "sg-writing-label";
   caption.textContent = label;
   caption.insertAdjacentHTML("beforeend", '<span class="sg-caret">█</span>');
-  el.appendChild(caption);
-  return floatChildren(el);
+  return caption;
 }
 
 /** Moves an indicator's content into a layer over the text, leaving a zero-height anchor in the flow. */
@@ -725,56 +691,6 @@ function floatChildren(el: HTMLElement): HTMLElement {
   layer.append(...Array.from(el.childNodes));
   el.appendChild(layer);
   return el;
-}
-
-function writingIndicator(label: string, source: PMNode[] = []): HTMLElement {
-  // Made-up words under the user's text read as Claude scrambling it; they only fill an empty spot.
-  if (source.some((n) => n.textContent.trim())) return captionIndicator(label);
-  const el = document.createElement("div");
-  el.className = "sg-writing";
-  el.contentEditable = "false";
-  const lines = GHOST_LINES.map((share, i) => {
-    const row = document.createElement("div");
-    row.className = "sg-ghost";
-    row.style.width = `${share * 100}%`;
-    const text = document.createElement("span");
-    row.appendChild(text);
-    el.appendChild(row);
-    return { text, words: wordStream(i) };
-  });
-  const caption = document.createElement("div");
-  caption.className = "sg-writing-label";
-  caption.textContent = label;
-  caption.insertAdjacentHTML("beforeend", '<span class="sg-caret">█</span>');
-  el.appendChild(caption);
-
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const start = performance.now();
-  let seen = false;
-  let lastTick = -1;
-  const frame = (now: number) => {
-    // ProseMirror drops the widget without notice; stop once it has left the page.
-    if (!el.isConnected) {
-      if (!seen && now - start < 5000) requestAnimationFrame(frame);
-      return;
-    }
-    seen = true;
-    const t = reduced ? 0 : (now - start) / 1000;
-    const tick = Math.floor(t * FLIPS_PER_SEC);
-    lines.forEach(({ text, words }, i) => {
-      // Two copies side by side so the drift wraps without a seam.
-      if (tick !== lastTick) {
-        const w = flip(words, i, tick);
-        text.textContent = w + w;
-      }
-      const loop = text.offsetWidth / 2;
-      text.style.transform = `translateX(${-((t * DRIFT_PX + i * 37) % loop)}px)`;
-    });
-    lastTick = tick;
-    if (!reduced) requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
-  return floatChildren(el);
 }
 
 // ---- commands -----------------------------------------------------------------------------
