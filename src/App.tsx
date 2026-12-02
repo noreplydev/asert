@@ -14,7 +14,7 @@ import { type BlockRange, Editor, countBlocks } from "./components/Editor";
 import { InlinePrompt, type Quick } from "./components/InlinePrompt";
 import { type Menu, MenuBar } from "./components/MenuBar";
 import { streamEdit, streamFigure } from "./lib/ai";
-import type { EditRequest } from "./lib/protocol";
+import type { EditRequest, Reference } from "./lib/protocol";
 import { isFigureLine } from "./lib/figure";
 import { withHtml, withImage } from "./lib/figureLine";
 import { extractHtml, snapshotHtml } from "./lib/htmlFigure";
@@ -204,7 +204,7 @@ export default function App() {
   const blockCount = range && live && !live.isDestroyed && range.end < live.state.doc.childCount ? countBlocks(live.state.doc, range) : 0;
   const scope = range ? `${blockCount} ${blockCount === 1 ? "bloque" : "bloques"}` : "Documento";
 
-  async function requestEdit(instruction: string, refineId: string | null = null, write?: number) {
+  async function requestEdit(instruction: string, refineId: string | null = null, write?: number, references: Reference[] = []) {
     const editor = editorRef.current;
     if (!editor) return;
     setInline(null);
@@ -280,8 +280,8 @@ export default function App() {
     };
 
     const request: EditRequest = cell
-      ? { text: hidden.lines.map((l, i) => (i === cell!.index ? markCell(l, cell!.at) : l)).join("\n"), instruction, mode: "cell" }
-      : { text: hidden.lines.join("\n"), instruction, selection: sel, mode: write !== undefined ? "write" : "edit" };
+      ? { text: hidden.lines.map((l, i) => (i === cell!.index ? markCell(l, cell!.at) : l)).join("\n"), instruction, mode: "cell", references }
+      : { text: hidden.lines.join("\n"), instruction, selection: sel, mode: write !== undefined ? "write" : "edit", references };
 
     try {
       const out = await streamEdit(request, onPartial, controller.signal);
@@ -314,7 +314,7 @@ export default function App() {
 
   /** Opens the inline prompt just under the selection (or cursor), inside the sheet. */
   /** Asks Claude to draw the selected blocks; the SVG is proposed as a new block right after them. */
-  async function requestFigure(instruction: string) {
+  async function requestFigure(instruction: string, references: Reference[] = []) {
     const editor = editorRef.current;
     if (!editor) return;
     setInline(null);
@@ -331,7 +331,7 @@ export default function App() {
     const id = beginRequest(view, blocks, sel, { rewrite: false, label: "Dibujando", kind: "figure" });
 
     try {
-      const out = await streamFigure({ text: hideFigures(blocks).lines.join("\n"), instruction, selection: sel }, () => {}, controller.signal);
+      const out = await streamFigure({ text: hideFigures(blocks).lines.join("\n"), instruction, selection: sel, references }, () => {}, controller.signal);
       if (!live()) return;
       const html = extractHtml(out);
       const figure = html ? toBlocks(`<figure data-figure data-prompt="${escapeAttr(instruction)}" data-html="${escapeAttr(html)}"></figure>`) : [];
@@ -382,7 +382,7 @@ export default function App() {
    * Asks Claude to revise a drawing. The proposal replaces it like any edit, and keeps the figure's
    * size, layout and styling: only the SVG inside changes.
    */
-  async function requestFigureEdit(instruction: string, pos: number) {
+  async function requestFigureEdit(instruction: string, pos: number, references: Reference[] = []) {
     const editor = editorRef.current;
     if (!editor) return;
     setInline(null);
@@ -407,7 +407,7 @@ export default function App() {
 
     try {
       const out = await streamFigure(
-        { text: hideFigures(blocks).lines.join("\n"), instruction, selection: sel, current: (node.attrs.html as string | null) ?? (node.attrs.svg as string) },
+        { text: hideFigures(blocks).lines.join("\n"), instruction, selection: sel, current: (node.attrs.html as string | null) ?? (node.attrs.svg as string), references },
         () => {},
         controller.signal,
       );
@@ -882,12 +882,12 @@ export default function App() {
                     }
                     quick={inline.edit !== undefined ? FIGURE_EDIT_QUICK : inline.figure ? FIGURE_QUICK : inline.write !== undefined ? WRITE_QUICK : undefined}
                     mode={inline.figure || inline.edit !== undefined ? "figure" : inline.write !== undefined ? "write" : "edit"}
-                    onSubmit={(instruction) =>
+                    onSubmit={(instruction, references) =>
                       inline.edit !== undefined
-                        ? requestFigureEdit(instruction, inline.edit)
+                        ? requestFigureEdit(instruction, inline.edit, references)
                         : inline.figure
-                          ? requestFigure(instruction)
-                          : requestEdit(instruction, inline.refine, inline.write)
+                          ? requestFigure(instruction, references)
+                          : requestEdit(instruction, inline.refine, inline.write, references)
                     }
                     onClose={closePrompt}
                   />

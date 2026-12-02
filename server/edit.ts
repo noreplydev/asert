@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import Anthropic from "@anthropic-ai/sdk";
-import type { EditRequest, StreamEvent } from "../src/lib/protocol.ts";
+import type { EditRequest, Reference, StreamEvent } from "../src/lib/protocol.ts";
 
 const MODEL = "claude-opus-5-5";
 
@@ -63,6 +63,34 @@ function isEditRequest(v: unknown): v is EditRequest {
   return typeof s.start === "number" && typeof s.end === "number" && s.start <= s.end;
 }
 
+/** Absent is valid; anything else must be a list of named base64 strings. */
+function readReferences(body: unknown): Reference[] | null {
+  const refs = (body as { references?: unknown }).references;
+  if (refs === undefined) return [];
+  if (!Array.isArray(refs)) return null;
+  const ok = refs.every((r) => typeof r?.name === "string" && typeof r?.data === "string" && /^[A-Za-z0-9+/]+=*$/.test(r.data));
+  return ok ? (refs as Reference[]) : null;
+}
+
+const REFERENCE_NOTE =
+  "The attached PDFs are reference material the user gave with this instruction. Draw facts, data, wording or style from them as the instruction asks; the document's format rules still apply, so never copy their layout or page furniture, and never mention them unless asked.";
+
+/** References go before the prompt, the last one cached: asking again with the same PDFs reuses them. */
+function userContent(prompt: string, refs: Reference[]): string | Anthropic.Beta.BetaContentBlockParam[] {
+  if (!refs.length) return prompt;
+  return [
+    ...refs.map(
+      (r, i): Anthropic.Beta.BetaRequestDocumentBlock => ({
+        type: "document",
+        source: { type: "base64", media_type: "application/pdf", data: r.data },
+        title: r.name,
+        ...(i === refs.length - 1 && { cache_control: { type: "ephemeral" } }),
+      }),
+    ),
+    { type: "text", text: `${REFERENCE_NOTE}\n\n${prompt}` },
+  ];
+}
+
 function describeError(err: unknown): string {
   if (err instanceof Anthropic.AuthenticationError) return "API key inválida. Revisa ANTHROPIC_API_KEY en .env.local.";
   if (err instanceof Anthropic.PermissionDeniedError) return "La API key no tiene permiso para este modelo.";
@@ -98,7 +126,8 @@ export function createClaudeHandler<T>(apiKey: string | undefined, route: Route<
       res.end("invalid JSON");
       return;
     }
-    if (!route.validate(body)) {
+    const references = readReferences(body);
+    if (!route.validate(body) || !references) {
       res.statusCode = 400;
       res.end("invalid request");
       return;
@@ -129,7 +158,7 @@ export function createClaudeHandler<T>(apiKey: string | undefined, route: Route<
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       system: route.system,
-      messages: [{ role: "user", content: route.prompt(body) }],
+      messages: [{ role: "user", content: userContent(route.prompt(body), references) }],
     });
 
     res.on("close", () => {
