@@ -1,5 +1,6 @@
 import DOMPurify from "dompurify";
 import { type Crop, mountHtml } from "./htmlFigure";
+import { imageRatio, imageSrc, mountImage } from "./imageFigure";
 
 /** A canonical line holding a generated drawing. Own module: suggestions and the figure node both need it. */
 export const isFigureLine = (html: string) => html.startsWith("<figure data-figure");
@@ -34,10 +35,12 @@ export function cleanSvg(raw: string): string | null {
   return svg.outerHTML.replace(/\s*\n\s*/g, " ");
 }
 
-/** What a figure draws: an inline SVG (older drawings) or sandboxed HTML. */
+/** What a figure draws: an inline SVG (older drawings), sandboxed HTML, or a pasted image. */
 export interface Art {
   svg: string;
   html: string | null;
+  src?: string | null;
+  ratio?: number | null;
   crop?: Crop | null;
 }
 
@@ -64,7 +67,13 @@ export function cropSvg(el: Element, crop: Crop | null | undefined, original?: s
 }
 
 /** The element that shows a drawing; it carries the figure's box styling, as `.fig-art`. */
-export function renderArt({ svg, html, crop }: Art): HTMLElement | SVGElement | null {
+export function renderArt({ svg, html, src, ratio, crop }: Art): HTMLElement | SVGElement | null {
+  if (src) {
+    const host = document.createElement("div");
+    host.className = "fig-art fig-img";
+    mountImage(host, src, ratio ?? null, crop ?? undefined);
+    return host;
+  }
   if (html) {
     const host = document.createElement("div");
     host.className = "fig-art fig-html";
@@ -86,13 +95,15 @@ export function parseFigureLine(line: string): { art: Art; attrs: [string, strin
   const fig = doc.body.querySelector("figure[data-figure]");
   if (!fig) return null;
   const html = fig.getAttribute("data-html");
-  const svg = html ? "" : (cleanSvg(fig.querySelector("svg")?.outerHTML ?? "") ?? "");
-  if (!html && !svg) return null;
+  const src = html ? null : imageSrc(fig.getAttribute("data-src"));
+  const ratio = imageRatio(fig.getAttribute("data-ratio"));
+  const svg = html || src ? "" : (cleanSvg(fig.querySelector("svg")?.outerHTML ?? "") ?? "");
+  if (!html && !src && !svg) return null;
   const crop = parseCrop(fig.getAttribute("data-crop"));
   const attrs = Array.from(fig.attributes)
-    .filter((a) => (a.name.startsWith("data-") || a.name === "style") && a.name !== "data-html")
+    .filter((a) => (a.name.startsWith("data-") || a.name === "style") && a.name !== "data-html" && a.name !== "data-src")
     .map((a) => [a.name, a.value] as [string, string]);
-  return { art: { svg, html, crop }, attrs };
+  return { art: { svg, html, src, ratio, crop }, attrs };
 }
 
 /** A proposed figure as a live element (for suggestion widgets), its drawing mounted. */
@@ -127,6 +138,7 @@ export const withHtml = (line: string, html: string) =>
 export const withImage = (line: string, src: string) =>
   rewriteFigure(line, (fig) => {
     fig.removeAttribute("data-html");
+    fig.removeAttribute("data-src");
     const img = fig.ownerDocument.createElement("img");
     img.className = "fig-art";
     img.src = src;

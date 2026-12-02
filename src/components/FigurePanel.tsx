@@ -159,12 +159,12 @@ export function FigurePanel({ attrs, locked, onChange }: Props) {
   return (
     <section
       className={`fig-panel ${locked ? "locked" : ""}`}
-      aria-label="Propiedades del dibujo"
+      aria-label={attrs.src ? "Propiedades de la imagen" : "Propiedades del dibujo"}
       // Keep the editor's focus (and node selection) unless a field is being typed into.
       onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}
     >
       <header className="fp-head">
-        <span>Dibujo</span>
+        <span>{attrs.src ? "Imagen" : "Dibujo"}</span>
         <button type="button" className="fp-reset" disabled={!styled || !!locked} onClick={() => onChange({ ...STYLE_DEFAULTS })} title="Quitar borde, fondo y efectos">
           <RotateCcw size={12} strokeWidth={1.75} />
         </button>

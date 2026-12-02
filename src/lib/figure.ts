@@ -13,6 +13,7 @@ export function extractSvg(text: string): string | null {
 export { cleanSvg, isFigureLine } from "./figureLine";
 import { cleanSvg, cropSvg, formatCrop, parseCrop, parseFigureLine, renderArt } from "./figureLine";
 import { type Crop, DESIGN_WIDTH, MAX_HTML, NO_CROP, setHtmlCrop } from "./htmlFigure";
+import { imageExtension, imageRatio, imageSrc, setImageCrop } from "./imageFigure";
 import { SHEET, pageMargins } from "./pagination";
 
 export type FigureAlign = "left" | "center" | "right";
@@ -171,6 +172,9 @@ export const Figure = Node.create({
           return v && v.length <= MAX_HTML ? v : null;
         },
       },
+      /** Pasted images: a base64 raster data URL, and its width / height so layout needs no decode. */
+      src: { default: null, rendered: false, parseHTML: (el) => imageSrc(el.getAttribute("data-src")) },
+      ratio: { default: null, rendered: false, parseHTML: (el) => imageRatio(el.getAttribute("data-ratio")) },
       /** What the user asked for, kept so the figure can be described or regenerated. */
       prompt: { default: "", rendered: false, parseHTML: (el) => el.getAttribute("data-prompt") ?? "" },
       /** Share of the text column, in %; null fills it. */
@@ -227,6 +231,8 @@ export const Figure = Node.create({
         getAttrs: (el) => {
           const html = (el as HTMLElement).getAttribute("data-html");
           if (html) return html.length <= MAX_HTML ? {} : false;
+          const src = (el as HTMLElement).getAttribute("data-src");
+          if (src) return imageSrc(src) ? {} : false;
           const svg = cleanSvg((el as HTMLElement).querySelector("svg")?.outerHTML ?? "");
           return svg ? { svg } : false;
         },
@@ -241,6 +247,10 @@ export const Figure = Node.create({
     applyLayout(fig, node.attrs);
     // HTML stays an inert attribute in the document; only the sandboxed frame ever runs it.
     if (node.attrs.html) fig.setAttribute("data-html", node.attrs.html);
+    else if (node.attrs.src) {
+      fig.setAttribute("data-src", node.attrs.src);
+      if (node.attrs.ratio) fig.setAttribute("data-ratio", String(node.attrs.ratio));
+    }
     // SVG was sanitized when parsed; every way into the document goes through parseHTML.
     else {
       fig.innerHTML = node.attrs.svg;
@@ -262,7 +272,13 @@ export const Figure = Node.create({
       fig.appendChild(box);
       const setArt = (attrs: Record<string, unknown>) => {
         box.querySelector(":scope > .fig-art")?.remove();
-        const art = renderArt({ svg: attrs.svg as string, html: attrs.html as string | null, crop: attrs.crop as Crop | null });
+        const art = renderArt({
+          svg: attrs.svg as string,
+          html: attrs.html as string | null,
+          src: attrs.src as string | null,
+          ratio: attrs.ratio as number | null,
+          crop: attrs.crop as Crop | null,
+        });
         if (art) box.prepend(art);
       };
       /** Re-crops the shown drawing in place: an SVG's viewBox, or the HTML frame's framing. */
@@ -270,6 +286,7 @@ export const Figure = Node.create({
         const art = box.querySelector(":scope > .fig-art");
         if (!art) return;
         if (art.classList.contains("fig-html")) setHtmlCrop(art, crop ?? NO_CROP);
+        else if (art.classList.contains("fig-img")) setImageCrop(art, crop ?? NO_CROP);
         else cropSvg(art, crop);
       };
       setArt(node.attrs);
@@ -330,7 +347,7 @@ export const Figure = Node.create({
         if (typeof pos === "number") view.dom.dispatchEvent(new CustomEvent(FIGURE_EDIT_EVENT, { detail: pos }));
       });
       edit.classList.add("fig-edit");
-      sep();
+      const editSep = sep();
       const aligns = (["left", "center", "right"] as const).map((a) =>
         button(ICONS[a], { left: "Alinear a la izquierda", center: "Centrar", right: "Alinear a la derecha" }[a], () => {
           if (node.attrs.wrap && a === "center") return;
@@ -363,8 +380,15 @@ export const Figure = Node.create({
         fig.classList.toggle("cropping", on);
         cropButton.classList.toggle("on", on);
       }
-      button(ICONS.download, "Descargar SVG", () => {
+      const download = button(ICONS.download, "Descargar SVG", () => {
         const html = node.attrs.html as string | null;
+        const src = node.attrs.src as string | null;
+        if (src) {
+          const a = document.createElement("a");
+          a.href = src;
+          a.download = `imagen.${imageExtension(src)}`;
+          return a.click();
+        }
         const file = html
           ? new Blob([`<!doctype html>\n<meta charset="utf-8">\n<body style="margin:0;width:${DESIGN_WIDTH}px">\n${html}\n</body>\n`], { type: "text/html" })
           : new Blob([node.attrs.svg], { type: "image/svg+xml" });
@@ -375,7 +399,7 @@ export const Figure = Node.create({
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       });
-      button(ICONS.trash, "Eliminar dibujo", () => {
+      const remove = button(ICONS.trash, "Eliminar dibujo", () => {
         const pos = getPos();
         if (typeof pos === "number") view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
         view.focus();
@@ -390,6 +414,17 @@ export const Figure = Node.create({
 
       const sync = () => {
         layoutNow();
+        // A photo isn't something Claude redraws.
+        const image = !!node.attrs.src;
+        edit.style.display = image ? "none" : "";
+        editSep.style.display = image ? "none" : "";
+        for (const [b, title] of [
+          [download, image ? "Descargar imagen" : "Descargar SVG"],
+          [remove, image ? "Eliminar imagen" : "Eliminar dibujo"],
+        ] as const) {
+          b.title = title;
+          b.setAttribute("aria-label", title);
+        }
         aligns.forEach((b, i) => b.classList.toggle("on", !node.attrs.free && ["left", "center", "right"][i] === node.attrs.align));
         aligns[1].disabled = node.attrs.wrap;
         const mode = node.attrs.free ? "free" : node.attrs.wrap ? "wrap" : "inline";
@@ -704,7 +739,7 @@ export const Figure = Node.create({
         dom: fig,
         update(next, decorations) {
           if (next.type !== node.type) return false;
-          if (next.attrs.svg !== node.attrs.svg || next.attrs.html !== node.attrs.html) setArt(next.attrs);
+          if (next.attrs.svg !== node.attrs.svg || next.attrs.html !== node.attrs.html || next.attrs.src !== node.attrs.src) setArt(next.attrs);
           else if (formatCrop(next.attrs.crop ?? NO_CROP) !== formatCrop(node.attrs.crop ?? NO_CROP)) showCrop(next.attrs.crop);
           node = next;
           sync();

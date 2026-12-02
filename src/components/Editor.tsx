@@ -5,6 +5,7 @@ import { serializeDoc } from "../lib/blocks";
 import { WRITE_EVENT } from "../lib/dragSelect";
 import { extensions } from "../lib/extensions";
 import { FIGURE_EDIT_EVENT } from "../lib/figure";
+import { IMAGE_ERROR_EVENT } from "../lib/imageFigure";
 import type { Margins } from "../lib/margins";
 import { REFINE_EVENT, type SuggestionState, suggestionsKey } from "../lib/suggestions";
 import { Rulers } from "./Rulers";
@@ -60,9 +61,10 @@ interface Props {
   onWrite: (block: number) => void;
   /** A drawing's "Editar": revise it with Claude; the argument is its position. */
   onEditFigure: (pos: number) => void;
+  onError: (message: string) => void;
 }
 
-export function Editor({ showToolbar, overlay, header, content, margins, onMargins, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onRefine, onWrite, onEditFigure }: Props) {
+export function Editor({ showToolbar, overlay, header, content, margins, onMargins, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onRefine, onWrite, onEditFigure, onError }: Props) {
   const editor = useEditor({
     extensions,
     content,
@@ -86,8 +88,8 @@ export function Editor({ showToolbar, overlay, header, content, margins, onMargi
   });
 
   // DOM listeners are bound once per editor; read the parent's latest handlers, not the first render's.
-  const handlers = useRef({ onRefine, onWrite, onEditFigure });
-  handlers.current = { onRefine, onWrite, onEditFigure };
+  const handlers = useRef({ onRefine, onWrite, onEditFigure, onError });
+  handlers.current = { onRefine, onWrite, onEditFigure, onError };
 
   useEffect(() => {
     onReady(editor);
@@ -104,7 +106,10 @@ export function Editor({ showToolbar, overlay, header, content, margins, onMargi
     editor.view.dom.addEventListener(WRITE_EVENT, write);
     const editFigure = (e: Event) => handlers.current.onEditFigure((e as CustomEvent<number>).detail);
     editor.view.dom.addEventListener(FIGURE_EDIT_EVENT, editFigure);
+    const imageError = (e: Event) => handlers.current.onError((e as CustomEvent<string>).detail);
+    editor.view.dom.addEventListener(IMAGE_ERROR_EVENT, imageError);
     return () => {
+      editor.view.dom.removeEventListener(IMAGE_ERROR_EVENT, imageError);
       editor.view.dom.removeEventListener(REFINE_EVENT, refine);
       editor.view.dom.removeEventListener(WRITE_EVENT, write);
       editor.view.dom.removeEventListener(FIGURE_EDIT_EVENT, editFigure);

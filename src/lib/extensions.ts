@@ -9,6 +9,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { BlockGap } from "./blockGap";
 import { DragSelect } from "./dragSelect";
 import { Figure } from "./figure";
+import { PasteImage } from "./imageFigure";
 import { Pagination } from "./pagination";
 import { AiSuggestions } from "./suggestions";
 
@@ -55,6 +56,7 @@ export const extensions = [
   TableHeader.extend({ addAttributes() { return { ...this.parent?.(), background: styleAttr("background", "background-color") }; } }),
   TableCell.extend({ addAttributes() { return { ...this.parent?.(), background: styleAttr("background", "background-color") }; } }),
   Figure,
+  PasteImage,
   Placeholder.configure({ placeholder: "Doble clic para generar con IA…" }),
   // Keeps the selection painted while focus is in the AI bar, so the user sees what Claude will edit.
   Selection.configure({ className: "ai-target" }),

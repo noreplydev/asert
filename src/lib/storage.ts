@@ -43,13 +43,17 @@ export function createDoc(): Doc {
   return { id: crypto.randomUUID(), title: "", content: "<p></p>", updatedAt: Date.now() };
 }
 
-/** Replaces only this document's entry, so documents saved by earlier multi-doc versions survive. */
-export function saveDoc(doc: Doc): void {
+/**
+ * Replaces only this document's entry, so documents saved by earlier multi-doc versions survive.
+ * False when the browser refused it (quota, privacy mode): the session keeps working in memory only.
+ */
+export function saveDoc(doc: Doc): boolean {
   try {
     const others = readAll().filter((d) => d.id !== doc.id);
     localStorage.setItem(KEY, JSON.stringify([doc, ...others]));
+    return true;
   } catch {
-    // Quota or privacy mode: the session keeps working in memory.
+    return false;
   }
 }
 

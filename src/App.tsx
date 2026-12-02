@@ -17,6 +17,7 @@ import { streamEdit, streamFigure } from "./lib/ai";
 import type { EditRequest, Reference } from "./lib/protocol";
 import { isFigureLine } from "./lib/figure";
 import { withHtml, withImage } from "./lib/figureLine";
+import { croppedSrc } from "./lib/imageFigure";
 import { extractHtml, snapshotHtml } from "./lib/htmlFigure";
 import { loadMargins, saveMargins } from "./lib/margins";
 import { pageBreaks, printDocument } from "./lib/print";
@@ -144,7 +145,9 @@ export default function App() {
 
   const pending = suggestions.hunks.filter((h) => !h.streaming);
 
-  useEffect(() => saveDoc(doc), [doc]);
+  useEffect(() => {
+    if (!saveDoc(doc)) setError("El navegador no tiene espacio para guardar este documento: los últimos cambios se perderán al cerrar. Quita alguna imagen para liberar espacio.");
+  }, [doc]);
   useEffect(() => saveTabs(tabs), [tabs]);
 
   const [margins, setMargins] = useState(loadMargins);
@@ -365,6 +368,7 @@ export default function App() {
     if (!editor || editor.isDestroyed) return;
     const node = editor.state.doc.nodeAt(pos);
     if (node?.type.name !== "figure") return;
+    if (node.attrs.src) return void setError("La IA no edita imágenes pegadas: selecciona texto para editarlo.");
     if (busyWith(editor.state, pos, pos + node.nodeSize)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc).");
     if (inReview(editor.state, pos, pos + node.nodeSize)) {
       setError("Este dibujo ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otra.");
@@ -543,6 +547,8 @@ export default function App() {
       const lines = await Promise.all(
         blocks.map(async (line, i) => {
           const node = editor.state.doc.child(i);
+          // Printed already cropped: the print page has no stage to slide the image in.
+          if (node.type.name === "figure" && node.attrs.src) return withImage(line, await croppedSrc(node.attrs.src, node.attrs.crop));
           if (node.type.name !== "figure" || !node.attrs.html) return line;
           let pos = 0;
           for (let j = 0; j < i; j++) pos += editor.state.doc.child(j).nodeSize;
@@ -859,6 +865,7 @@ export default function App() {
             onAskAi={askAi}
             onGenerate={openFigure}
             onEditFigure={openFigureEdit}
+            onError={setError}
             onRefine={refine}
             onWrite={openWrite}
             overlay={

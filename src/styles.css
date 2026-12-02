@@ -1761,6 +1761,25 @@ button:disabled {
   overflow: hidden;
 }
 
+/* Pasted images: the stage has the cropped region's proportions; the image slides inside it (see imageFigure.ts). */
+.doc-content .fig-img {
+  max-height: none;
+  overflow: hidden;
+}
+
+.fig-img-stage {
+  position: relative;
+  overflow: hidden;
+}
+
+.fig-img-stage > img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
 .fig-html-stage {
   position: relative;
   max-width: 100%;

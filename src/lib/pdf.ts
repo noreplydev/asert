@@ -14,6 +14,7 @@ import monoRegular from "../assets/fonts/GeistMono-Regular.ttf?url";
 import { extensions } from "./extensions";
 import { SHADOWS } from "./figure";
 import { htmlReady, snapshotHtml } from "./htmlFigure";
+import { croppedImage, mountedImage } from "./imageFigure";
 import { type Margins, marginVars } from "./margins";
 import { STRIDE, pageMargins } from "./pagination";
 
@@ -494,9 +495,11 @@ async function rasterize(art: Element, width: number, height: number): Promise<{
   return { png: new Uint8Array(await blob.arrayBuffer()), bleed };
 }
 
-/** The drawing inside a figure's box: an SVG rendered as an image, or the sandbox's own snapshot of its HTML. */
+/** The drawing inside a figure's box: an SVG rendered as an image, a pasted image, or the sandbox's own snapshot of its HTML. */
 async function drawing(art: Element, width: number, height: number, scale: number): Promise<CanvasImageSource> {
   if (art instanceof SVGSVGElement) return drawingImage(art, width, height);
+  const image = mountedImage(art);
+  if (image) return croppedImage(image.src, image.crop);
   const shot = await snapshotHtml(art, width * scale);
   const img = new Image();
   img.src = shot.url;
