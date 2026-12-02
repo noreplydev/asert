@@ -486,11 +486,164 @@ button:disabled {
   background: conic-gradient(from 90deg, #ff4133, #f59100, #19c25c, #0d5bff, #7a45f0, #ff4133);
 }
 
-.fp-swatch.custom input {
+/* ---- colour picker (ColorPicker.tsx) ---- */
+
+.cp-pop {
+  position: fixed;
+  z-index: 60;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.14);
+  animation: bubble-in 140ms ease-out;
+}
+
+.cp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 218px;
+}
+
+.cp-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 22px);
+  gap: 6px;
+}
+
+.cp-chip {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+.cp-chip:hover {
+  transform: scale(1.1);
+}
+
+.cp-chip.on {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3.5px var(--blue);
+}
+
+.cp-chip.none {
+  background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--del-rail) calc(50% - 0.75px), var(--del-rail) calc(50% + 0.75px), transparent calc(50% + 0.75px)), var(--bg);
+}
+
+.cp-field {
+  position: relative;
+  height: 128px;
+  border-radius: 8px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* Two layers over the hue: white fading right, black rising from the bottom. */
+.cp-field::before {
+  content: "";
   position: absolute;
   inset: 0;
-  opacity: 0;
-  cursor: pointer;
+  border-radius: inherit;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, rgba(255, 255, 255, 0));
+}
+
+.cp-hue {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  cursor: ew-resize;
+  touch-action: none;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+.cp-thumb {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.3);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.cp-hue .cp-thumb {
+  top: 50%;
+}
+
+.cp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cp-preview {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 7px;
+  background-image: conic-gradient(#eee 25%, #fff 0 50%, #eee 0 75%, #fff 0);
+  background-size: 8px 8px;
+}
+
+.cp-hex {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-transform: lowercase;
+  color: var(--ink);
+  background: var(--bg);
+  outline: none;
+}
+
+.cp-hex:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-soft);
+}
+
+.cp-tool {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #4a4a4a;
+}
+
+.cp-tool:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.cp-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.cp-label {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .fp-segmented {
@@ -889,13 +1042,6 @@ button:disabled {
   cursor: pointer;
 }
 
-.tb-btn.color input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
 .tb-btn.color .swatch {
   position: absolute;
   left: 8px;
@@ -907,6 +1053,24 @@ button:disabled {
 .tb-btn.color svg {
   margin-top: -4px;
 }
+
+/* Highlighter: the button applies the last colour, the narrow half next to it picks another. */
+.tb-split {
+  display: inline-flex;
+}
+
+.tb-split > .tb-btn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.tb-btn.tb-pick {
+  width: 16px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  cursor: pointer;
+}
+
 
 .tb-more {
   position: relative;
@@ -1874,7 +2038,6 @@ figure[data-align="right"] .fig-handle.right {
 
 .doc-content strong {
   font-weight: 600;
-  color: var(--ink);
 }
 
 /* Headings and lists follow the paragraphs: a plain line apart, extra space only from empty lines. */

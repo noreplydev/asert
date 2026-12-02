@@ -1,10 +1,12 @@
 import { type Editor, useEditorState } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
+import { ColorMenu } from "./ColorPicker";
 import { FontSizeControl } from "./FontSizeControl";
 import {
   Baseline,
   CodeXml,
   Bold,
+  ChevronDown,
   Highlighter,
   Italic,
   Link,
@@ -37,6 +39,12 @@ const FONTS = [
 ];
 
 const HIGHLIGHT = "#fff475";
+
+const TEXT_COLORS = [
+  null, "#0a0a0a", "#4a4a4a", "#6e6e6e", "#a6a6a6", "#c8261a", "#e8710a", "#b8860b",
+  "#188038", "#0b8a8a", "#0d5bff", "#3b3bb3", "#7a45f0", "#c2185b", "#8f4f00", "#0b6b31",
+];
+const HIGHLIGHT_COLORS = [null, HIGHLIGHT, "#ffe6bf", "#ffd6d6", "#f5d0fe", "#eaf0ff", "#c9f0d6", "#e9e9e9"];
 
 /** Defaults in pt; must match the .doc-content sizes in styles.css. */
 const BLOCK_PT = { p: 11, h1: 20, h2: 16, h3: 14 } as const;
@@ -150,6 +158,8 @@ function More({ items, disabled }: { items: (MoreItem | "sep")[]; disabled?: boo
 }
 
 export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?: boolean }) {
+  /** Last colour picked: the highlighter button reuses it, as a pen keeps its ink. */
+  const [ink, setInk] = useState(HIGHLIGHT);
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) =>
@@ -163,12 +173,13 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
               : "p",
         font: (e.getAttributes("textStyle").fontFamily as string | undefined) ?? "",
         size: toPt(e.getAttributes("textStyle").fontSize as string | undefined),
-        color: (e.getAttributes("textStyle").color as string | undefined) ?? "#202124",
+        color: e.getAttributes("textStyle").color as string | undefined,
         bold: e.isActive("bold"),
         italic: e.isActive("italic"),
         underline: e.isActive("underline"),
         strike: e.isActive("strike"),
         highlight: e.isActive("highlight"),
+        highlightColor: e.getAttributes("highlight").color as string | undefined,
         link: e.isActive("link"),
         align: (["left", "center", "right", "justify"] as const).find((a) => e.isActive({ textAlign: a })) ?? "left",
         bullet: e.isActive("bulletList"),
@@ -231,23 +242,70 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
           disabled={off}
           onClick={() => run().toggleStrike().run()}
         />
-        <label className={`tb-btn color ${off ? "dis" : ""}`} title="Color del texto">
-          <Baseline size={16} strokeWidth={1.75} />
-          <span className="swatch" style={{ background: s?.color ?? "#202124" }} />
-          <input
-            type="color"
+        <ColorMenu
+          value={s?.color ?? null}
+          presets={TEXT_COLORS}
+          noneLabel="Automático"
+          onChange={(c) => (c ? run().setColor(c).run() : run().unsetColor().run())}
+        >
+          {({ ref, open, toggle }) => (
+            <button
+              ref={ref}
+              type="button"
+              className={`tb-btn color ${open ? "open" : ""}`}
+              title="Color del texto"
+              aria-label="Color del texto"
+              aria-expanded={open}
+              disabled={off}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={toggle}
+            >
+              <Baseline size={16} strokeWidth={1.75} />
+              <span className="swatch" style={{ background: s?.color ?? "var(--ink)" }} />
+            </button>
+          )}
+        </ColorMenu>
+        <span className="tb-split">
+          <button
+            type="button"
+            className={`tb-btn color ${s?.highlight ? "on" : ""}`}
+            title="Resaltar"
+            aria-label="Resaltar"
+            aria-pressed={s?.highlight}
             disabled={off}
-            value={/^#[0-9a-f]{6}$/i.test(s?.color ?? "") ? s!.color : "#202124"}
-            onChange={(e) => run().setColor(e.target.value).run()}
-          />
-        </label>
-        <Btn
-          icon={Highlighter}
-          label="Resaltar"
-          active={s?.highlight}
-          disabled={off}
-          onClick={() => run().toggleHighlight({ color: HIGHLIGHT }).run()}
-        />
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => (s?.highlight ? run().unsetHighlight().run() : run().setHighlight({ color: ink }).run())}
+          >
+            <Highlighter size={16} strokeWidth={1.75} />
+            <span className="swatch" style={{ background: s?.highlightColor ?? ink }} />
+          </button>
+          <ColorMenu
+            value={s?.highlight ? (s.highlightColor ?? ink) : null}
+            presets={HIGHLIGHT_COLORS}
+            noneLabel="Sin resaltado"
+            onChange={(c) => {
+              if (!c) return run().unsetHighlight().run();
+              setInk(c);
+              run().setHighlight({ color: c }).run();
+            }}
+          >
+            {({ ref, open, toggle }) => (
+              <button
+                ref={ref}
+                type="button"
+                className={`tb-btn tb-pick ${open ? "open" : ""}`}
+                title="Color de resaltado"
+                aria-label="Color de resaltado"
+                aria-expanded={open}
+                disabled={off}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={toggle}
+              >
+                <ChevronDown size={12} strokeWidth={2} />
+              </button>
+            )}
+          </ColorMenu>
+        </span>
         <Btn icon={Link} label="Enlace (⌘K)" active={s?.link} disabled={off} onClick={setLink} />
         <Sep />
         <Btn

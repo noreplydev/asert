@@ -1,6 +1,7 @@
 import { RotateCcw } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useState } from "react";
 import { type FigureShadow, STYLE_DEFAULTS } from "../lib/figure";
+import { ColorMenu } from "./ColorPicker";
 
 export type FigureAttrs = Record<string, unknown>;
 
@@ -130,9 +131,20 @@ export function Swatches({ colors, value, onChange }: { colors: (string | null)[
           onClick={() => onChange(c)}
         />
       ))}
-      <label className={`fp-swatch custom ${custom ? "on" : ""}`} title="Otro color" style={custom ? { background: value } : undefined}>
-        <input type="color" value={value ?? "#ffffff"} onChange={(e) => onChange(e.target.value)} />
-      </label>
+      <ColorMenu value={value} onChange={(c) => onChange(c)}>
+        {({ ref, open, toggle }) => (
+          <button
+            ref={ref}
+            type="button"
+            className={`fp-swatch custom ${custom || open ? "on" : ""}`}
+            title="Otro color"
+            aria-label="Otro color"
+            aria-expanded={open}
+            style={custom ? { background: value } : undefined}
+            onClick={toggle}
+          />
+        )}
+      </ColorMenu>
     </div>
   );
 }
