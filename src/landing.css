@@ -93,6 +93,39 @@ html:has(.ld) {
   background: var(--line);
 }
 
+/* Over the hero the header takes its blue, so the two read as one surface. */
+.ld-bar {
+  transition: background 0.2s, box-shadow 0.2s;
+}
+
+.ld-bar.on-hero {
+  background: #0056ff;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.ld-bar.on-hero .ld-nav a {
+  border-color: rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.ld-bar.on-hero .ld-nav a:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.ld-bar.on-hero .ld-mark {
+  background: #fff;
+}
+
+.ld-bar.on-hero .ld-bar-cta {
+  background: #fff;
+  color: #0056ff !important;
+}
+
+.ld-bar.on-hero .ld-bar-cta:hover {
+  background: rgba(255, 255, 255, 0.88);
+}
+
 /* Anchored sections clear the sticky header. */
 .ld [id] {
   scroll-margin-top: 64px;
@@ -138,14 +171,57 @@ html:has(.ld) {
   /* Fixed, not the screen's height: the window is cut through the demo table's last row, under the
      edited cell's chip, on any screen. */
   height: 1045px;
-  overflow: hidden;
-  padding: 112px 0 0;
+  /* Clip, not hidden: hidden makes the hero a scroll container and the copy would stick to it, not the page. */
+  overflow: clip;
+  --hero-pad: 112px;
+  padding: var(--hero-pad) 0 0;
   border-bottom: 1px solid var(--line);
+  background: #0056ff;
   text-align: center;
 }
 
-.ld-hero > h1 {
+/* Pinned at its resting place under the header so the demo scrolls up over it. */
+.ld-hero-copy {
+  position: sticky;
+  top: calc(48px + var(--hero-pad));
+  z-index: 0;
+}
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .ld-hero-copy {
+      animation: ld-hero-recede linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 640px;
+    }
+  }
+}
+
+@keyframes ld-hero-recede {
+  to {
+    opacity: 0.35;
+    transform: scale(0.96);
+  }
+}
+
+.ld-hero .ld-hero-copy > h1 {
   padding: 0 24px;
+  color: #fff;
+}
+
+.ld-hero .ld-sub {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* The marks' own colours are tuned for white paper; on the blue they need their own. */
+.ld-hero .ld-hero-copy .ld-ins {
+  background: color-mix(in srgb, var(--add-rail) 50%, var(--add-strong));
+  color: var(--ink);
+}
+
+.ld-hero .ld-hero-copy .ld-del {
+  color: rgba(255, 255, 255, 0.6);
+  text-decoration-color: rgba(255, 255, 255, 0.75);
 }
 
 .ld-sub {
@@ -165,8 +241,19 @@ html:has(.ld) {
   min-height: 0;
   /* Edge to edge, as the editor fills its own window: no frame around it. */
   margin: 72px 0 -24px;
+  position: relative;
+  z-index: 1;
   text-align: left;
   overflow: hidden;
+}
+
+/* Only the tab strip is see-through: the hero title shows behind it until the toolbar slides over. */
+.ld-app .tabbar {
+  background: transparent;
+  box-shadow: none;
+}
+
+.ld-app > .ruled {
   background: var(--canvas);
 }
 
@@ -199,9 +286,19 @@ html:has(.ld) {
   color: var(--ink);
 }
 
-/* The strip has no top edge here; only the tab carries one, closing its box. */
+/* On the hero's blue the tab's white is edge enough. */
 .ld-app .tab {
-  border-top: 1px solid var(--line);
+  border: none;
+  box-shadow: none;
+}
+
+.ld-app .tab-new {
+  color: #fff;
+}
+
+.ld-app .tab-new:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
 }
 
 /* Unlike the app, the change chips hang past these narrower margins into the gutter: they go over the
@@ -1276,7 +1373,7 @@ html:has(.ld) {
   }
   .ld-hero {
     height: 1110px;
-    padding: 24px 0 0;
+    --hero-pad: 24px;
   }
   /* The toolbar would wrap into rows; the menu strip and tab are enough to read as the app. */
   .ld-app .toolbar {

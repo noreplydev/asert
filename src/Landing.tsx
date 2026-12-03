@@ -568,9 +568,33 @@ function StartTab() {
   );
 }
 
+const BAR_HEIGHT = 48;
+
+/** True while the hero's blue is what sits under the header: until the demo's first opaque strip reaches it. */
+function useOverHero(): boolean {
+  const [over, setOver] = useState(true);
+  useEffect(() => {
+    // The toolbar is hidden on narrow screens; then the canvas is the first opaque strip.
+    const edges = [...document.querySelectorAll<HTMLElement>(".ld-hero .ld-app .toolbar, .ld-hero .ld-app > .ruled")];
+    const update = () => {
+      const edge = edges.find((e) => e.offsetParent !== null);
+      setOver(!!edge && edge.getBoundingClientRect().top > BAR_HEIGHT);
+    };
+    update();
+    addEventListener("scroll", update, { passive: true });
+    addEventListener("resize", update);
+    return () => {
+      removeEventListener("scroll", update);
+      removeEventListener("resize", update);
+    };
+  }, []);
+  return over;
+}
+
 export function Landing() {
   englishSuggestions();
   const [heroTable, setHeroTable] = useState<Editor | null>(null);
+  const overHero = useOverHero();
 
   // The editor's chrome is Spanish (index.html); the landing speaks English.
   useEffect(() => {
@@ -584,7 +608,7 @@ export function Landing() {
 
   return (
     <div className="ld" id="top">
-      <header className="ld-bar">
+      <header className={overHero ? "ld-bar on-hero" : "ld-bar"}>
         <nav className="ld-nav" aria-label="Sections">
           <a href="#use-cases">Use cases</a>
           <a href="#generate">Generate</a>
@@ -599,12 +623,14 @@ export function Landing() {
 
       <main>
         <section className="ld-hero">
-          <h1>
-            Build documents
-            <br />
-            in <mark className="ld-ins">minutes</mark>, not <s className="ld-del">hours</s>.
-          </h1>
-          <p className="ld-sub">Point at any part. The AI rewrites it. You decide what stays.</p>
+          <div className="ld-hero-copy">
+            <h1>
+              Build documents
+              <br />
+              in <mark className="ld-ins">minutes</mark>, not <s className="ld-del">hours</s>.
+            </h1>
+            <p className="ld-sub">The AI writes at full speed. Nothing reaches your page until you accept it.</p>
+          </div>
           <AppWindow title="Patellar reflex" words={wordCount(HERO_DOC)} table={heroTable}>
             <LiveDemo content={HERO_DOC} script={HERO_SCRIPT} className="lv-bare" start="load" fold onSelectTable={setHeroTable} />
           </AppWindow>
