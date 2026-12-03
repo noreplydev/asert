@@ -33,8 +33,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, path.dirname(fileURLToPath(import.meta.url)), "");
   return {
     plugins: [react(), aiEdit(env.ANTHROPIC_API_KEY, env.ACCESS_CODE)],
-    // Fixed so links and the access cookie stay on one origin; strict fails loudly instead of hopping ports.
-    server: { port: 12345, strictPort: true },
-    preview: { port: 12345, strictPort: true },
+    // Fixed because proxy/ (:12345) targets it; strict fails loudly instead of hopping ports.
+    server: { port: 12346, strictPort: true },
+    preview: { port: 12346, strictPort: true },
   };
 });
