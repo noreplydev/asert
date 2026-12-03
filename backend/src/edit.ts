@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import Anthropic from "@anthropic-ai/sdk";
-import type { EditRequest, Reference, StreamEvent } from "../src/lib/protocol.ts";
+import type { EditRequest, Reference, StreamEvent } from "./protocol.ts";
 
 const MODEL = "claude-opus-5-5";
 
@@ -92,10 +92,10 @@ function userContent(prompt: string, refs: Reference[]): string | Anthropic.Beta
 }
 
 function describeError(err: unknown): string {
-  if (err instanceof Anthropic.AuthenticationError) return "API key inválida. Revisa ANTHROPIC_API_KEY en .env.local.";
-  if (err instanceof Anthropic.PermissionDeniedError) return "La API key no tiene permiso para este modelo.";
-  if (err instanceof Anthropic.RateLimitError) return "Rate limit alcanzado. Prueba en unos segundos.";
-  if (err instanceof Anthropic.APIError) return `Error de la API (${err.status ?? "red"}): ${err.message}`;
+  if (err instanceof Anthropic.AuthenticationError) return "Invalid API key. Check ANTHROPIC_API_KEY in backend/.env.";
+  if (err instanceof Anthropic.PermissionDeniedError) return "The API key has no access to this model.";
+  if (err instanceof Anthropic.RateLimitError) return "Rate limit reached. Try again in a few seconds.";
+  if (err instanceof Anthropic.APIError) return `API error (${err.status ?? "network"}): ${err.message}`;
   if (err instanceof Error) return err.message;
   return String(err);
 }
@@ -139,11 +139,11 @@ export function createClaudeHandler<T>(apiKey: string | undefined, route: Route<
     const fail = (err: unknown) =>
       send({
         type: "error",
-        message: apiKey ? describeError(err) : `Falta ANTHROPIC_API_KEY en .env.local. (${describeError(err)})`,
+        message: apiKey ? describeError(err) : `ANTHROPIC_API_KEY is missing from backend/.env. (${describeError(err)})`,
       });
 
     try {
-      // Lazy so the dev server boots without a key; without one the SDK falls back to env / `ant auth` profile.
+      // Lazy so the server boots without a key; without one the SDK falls back to env / `ant auth` profile.
       client ??= new Anthropic(apiKey ? { apiKey } : {});
     } catch (err) {
       fail(err);
@@ -170,9 +170,9 @@ export function createClaudeHandler<T>(apiKey: string | undefined, route: Route<
     try {
       const final = await stream.finalMessage();
       if (final.stop_reason === "refusal") {
-        send({ type: "error", message: "La IA rechazó la petición." });
+        send({ type: "error", message: "The AI declined the request." });
       } else if (final.stop_reason === "max_tokens") {
-        send({ type: "error", message: "La respuesta se cortó por longitud." });
+        send({ type: "error", message: "The response was cut off for length." });
       } else {
         send({ type: "done", model: final.model });
       }

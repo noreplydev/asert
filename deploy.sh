@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds asert and (re)starts web and proxy. Run on the server, from anywhere:
+# Builds asert and (re)starts backend, web and proxy. Run on the server, from anywhere:
 #   bash deploy.sh            pull, install, build, restart
 #   bash deploy.sh --no-pull  same, on the code already here
 set -euo pipefail
@@ -14,25 +14,26 @@ PULL=1
 say() { printf '\033[1;34m▌\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 
-command -v node >/dev/null || die "Node no está instalado."
+command -v node >/dev/null || die "Node is not installed."
 node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>20||(a===20&&b>=19)?0:1)' \
-  || die "Hace falta Node 20.19 o superior (tienes $(node -v))."
+  || die "Node 20.19 or newer is required (found $(node -v))."
 
-env_value() { grep -hE "^$1=" web/.env web/.env.production 2>/dev/null | tail -n1 | cut -d= -f2-; }
-[[ -n "$(env_value ANTHROPIC_API_KEY)" ]] || die "Falta ANTHROPIC_API_KEY en web/.env"
-[[ -n "$(env_value ACCESS_CODE)" ]] || die "Falta ACCESS_CODE en web/.env: el editor quedaría abierto a cualquiera."
+env_value() { grep -hE "^$1=" backend/.env 2>/dev/null | tail -n1 | cut -d= -f2-; }
+[[ -n "$(env_value ANTHROPIC_API_KEY)" ]] || die "ANTHROPIC_API_KEY is missing from backend/.env"
+[[ -n "$(env_value ACCESS_CODE)" ]] || die "ACCESS_CODE is missing from backend/.env: the editor would be open to anyone."
 
 if (( PULL )) && git rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
-  [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "Hay cambios sin commitear; haz commit o usa --no-pull."
-  say "Bajando cambios"
+  [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "There are uncommitted changes; commit them or use --no-pull."
+  say "Pulling changes"
   git pull --ff-only
 fi
 
-say "Instalando dependencias"
+say "Installing dependencies"
+(cd backend && npm ci --no-audit --no-fund)
 (cd web && npm ci --no-audit --no-fund)
 (cd proxy && npm ci --no-audit --no-fund)
 
-say "Compilando web"
+say "Building web"
 (cd web && npm run build)
 
 mkdir -p "$STATE"
@@ -40,7 +41,9 @@ mkdir -p "$STATE"
 # Before the split, web alone held :12345 as "asert"; it must go or the proxy can't bind.
 if command -v pm2 >/dev/null; then
   pm2 delete asert >/dev/null 2>&1 || true
-  say "Reiniciando con pm2"
+  say "Restarting with pm2"
+  pm2 describe asert-backend >/dev/null 2>&1 && pm2 restart asert-backend --update-env \
+    || pm2 start node --name asert-backend --cwd backend -- --env-file-if-exists=.env src/index.ts
   pm2 describe asert-web >/dev/null 2>&1 && pm2 restart asert-web --update-env \
     || pm2 start web/node_modules/vite/bin/vite.js --name asert-web --cwd web -- preview --host
   pm2 describe asert-proxy >/dev/null 2>&1 && pm2 restart asert-proxy --update-env \
@@ -50,27 +53,29 @@ else
   stop() {
     local pid_file="$STATE/$1.pid"
     [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null || return 0
-    say "Parando $1"
+    say "Stopping $1"
     kill "$(cat "$pid_file")"
     for _ in {1..20}; do kill -0 "$(cat "$pid_file")" 2>/dev/null || break; sleep 0.25; done
   }
   stop asert
+  stop backend
   stop web
   stop proxy
-  say "Arrancando"
+  say "Starting"
   # node directly, not through npm, so each pid is the server's own and stopping it stops the server.
+  (cd backend && nohup node --env-file-if-exists=.env src/index.ts >"../$STATE/backend.log" 2>&1 & echo $! >"../$STATE/backend.pid")
   (cd web && nohup node node_modules/vite/bin/vite.js preview --host >"../$STATE/web.log" 2>&1 & echo $! >"../$STATE/web.pid")
   (cd proxy && nohup node index.js >"../$STATE/proxy.log" 2>&1 & echo $! >"../$STATE/proxy.pid")
 fi
 
-say "Comprobando que responde a través del proxy"
+say "Checking it answers through the proxy"
 for _ in {1..40}; do
   if curl -fsS "http://localhost:$PORT/api/access" >/dev/null 2>&1; then
-    say "Listo: http://localhost:$PORT  (editor en /app)"
+    say "Ready: http://localhost:$PORT  (editor at /app)"
     exit 0
   fi
   sleep 0.5
 done
 
-tail -n 20 "$STATE"/web.log "$STATE"/proxy.log 2>/dev/null >&2 || true
-die "No responde en el puerto $PORT."
+tail -n 20 "$STATE"/backend.log "$STATE"/web.log "$STATE"/proxy.log 2>/dev/null >&2 || true
+die "Nothing answers on port $PORT."

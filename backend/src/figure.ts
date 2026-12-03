@@ -1,4 +1,4 @@
-import type { FigureRequest } from "../src/lib/protocol.ts";
+import type { FigureRequest } from "./protocol.ts";
 import { createClaudeHandler, markSelection } from "./edit.ts";
 
 const SYSTEM = `You make figures for a document editor: diagrams, schemes, charts, timelines, comparisons, infographics, illustrations. The user selects part of their document and describes a figure; you answer with one self-contained HTML fragment that is inserted right after the selection. When given a <current_drawing>, the user is revising an existing figure instead: you return that figure with the instruction applied, and the result replaces it.

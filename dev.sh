@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 npx concurrently \
-  --names "WEB,PROXY" \
-  --prefix-colors "green,cyan" \
+  --names "BACKEND,WEB,PROXY" \
+  --prefix-colors "blue,green,cyan" \
+  "cd ./backend && npm install && npm run dev" \
   "cd ./web && npm install && npm run dev" \
   "cd ./proxy && npm install && npm start"

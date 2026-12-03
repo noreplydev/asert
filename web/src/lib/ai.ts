@@ -39,5 +39,5 @@ async function stream(path: string, req: unknown, onText: (full: string) => void
       }
     }
   }
-  throw new Error("La conexión se cerró antes de terminar.");
+  throw new Error("The connection closed before the response finished.");
 }

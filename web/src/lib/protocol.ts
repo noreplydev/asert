@@ -1,3 +1,5 @@
+// Mirror of backend/src/protocol.ts: change both or the editor and the API drift apart.
+
 /** A PDF the user attached to the prompt as source material. */
 export interface Reference {
   name: string;

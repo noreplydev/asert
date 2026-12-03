@@ -23,7 +23,7 @@ export function createAccess(code: string | undefined) {
   const guard = (req: IncomingMessage, res: ServerResponse, next: Next) => {
     if (granted(req)) return next();
     res.statusCode = 401;
-    res.end("Tu acceso ha caducado: recarga la página e introduce el código.");
+    res.end("Your access has expired: reload the page and enter the code.");
   };
 
   /** GET says whether this browser is in; POST { code } lets it in. */
@@ -37,20 +37,20 @@ export function createAccess(code: string | undefined) {
     const f = fails.get(ip);
     if (f && now - f.since > LOCKOUT_MS) fails.delete(ip);
     if ((fails.get(ip)?.count ?? 0) >= MAX_FAILS) {
-      return json(res, 429, { open: false, error: "Demasiados intentos. Prueba de nuevo en unos minutos." });
+      return json(res, 429, { open: false, error: "Too many attempts. Try again in a few minutes." });
     }
 
     let body: unknown;
     try {
       body = await readJson(req);
     } catch {
-      return json(res, 400, { open: false, error: "Petición no válida." });
+      return json(res, 400, { open: false, error: "Invalid request." });
     }
     const given = typeof (body as { code?: unknown })?.code === "string" ? (body as { code: string }).code.trim() : "";
     if (!same(given, code)) {
       const prev = fails.get(ip);
       fails.set(ip, { count: (prev?.count ?? 0) + 1, since: prev?.since ?? now });
-      return json(res, 401, { open: false, error: "Código incorrecto." });
+      return json(res, 401, { open: false, error: "Wrong code." });
     }
 
     fails.delete(ip);

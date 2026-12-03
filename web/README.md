@@ -1,36 +1,32 @@
-# Notes
+# web
 
-Editor de documentos donde Claude propone cambios y tú los revisas como un `git diff`: aceptas o rechazas cada bloque y aplicas.
+The asert front end: the landing (`/`) and the editor (`/app`). The AI proposes changes and you review them like a `git diff`: accept or reject each block, then apply.
 
-## Arrancar
+## Running
 
-Necesitas Node 20.19+ (hay `.nvmrc` con 24).
+Node 20.19+ (the root `.nvmrc` pins 24). From the repo root:
 
 ```bash
-cd web
 nvm use
-npm install
-cp .env.example .env.local   # pon tu ANTHROPIC_API_KEY
-npm run dev
+cp backend/.env.example backend/.env   # add your ANTHROPIC_API_KEY
+./dev.sh                               # open http://localhost:12345
 ```
 
-## Uso
+## Usage
 
-- Editor de texto enriquecido (TipTap): títulos, fuentes, negrita/cursiva/subrayado, color, resaltado, enlaces, alineación, listas, tareas, citas, código. Atajos markdown (`# `, `- `, `1. `). Un único documento, guardado en `localStorage`.
-- Selecciona texto y pulsa **Editar** en el popover, o ⌘J en cualquier momento: se abre un campo justo debajo, dentro de la hoja. Con selección, Claude reescribe solo esos bloques; sin ella, el documento entero.
-- La propuesta aparece dentro del propio documento bloque a bloque, a medida que Claude cierra cada uno: palabras quitadas tachadas en rojo sobre el original, versión nueva en verde justo debajo. No hay modo revisión: puedes seguir escribiendo.
-- Cada sugerencia: **Aceptar** / **Rechazar** ahí mismo, o **Aceptar todo** / **Rechazar todo** y navegación ↑↓ desde la barra del título. Aceptar es una edición normal: ⌘Z la deshace.
-- Si editas un bloque que tiene una sugerencia, la sugerencia se descarta: tu edición manda.
-- **Archivo → Exportar a PDF** descarga un .pdf real (texto vectorial, Geist incrustada) idéntico al editor: el documento se maqueta fuera de pantalla con el mismo editor y la misma paginación, y cada palabra se dibuja donde el navegador la puso (`src/lib/pdf.ts`). **Imprimir** imprime solo el documento con los mismos saltos de hoja.
-- Las sugerencias sin revisar se guardan con el documento: puedes cerrar, cambiar de documento o volver otro día y siguen ahí. Se recolocan buscando su texto original; si ese texto ya no existe, se descartan.
+- Rich-text editor (TipTap): headings, fonts, bold/italic/underline, colour, highlight, links, alignment, lists, tasks, quotes, code. Markdown shortcuts (`# `, `- `, `1. `). A single document, saved in `localStorage`.
+- Select text and press **Edit** in the popover, or ⌘J at any time: a field opens right below, inside the sheet. With a selection the AI rewrites only those blocks; without one, the whole document.
+- The proposal appears inside the document block by block, as the AI closes each one: removed words struck through in red over the original, the new version in green right below. There is no review mode: you can keep writing.
+- Each suggestion: **Accept** / **Reject** in place, or **Accept all** / **Reject all** and ↑↓ navigation from the title bar. Accepting is a normal edit: ⌘Z undoes it.
+- Editing a block that has a suggestion discards the suggestion: your edit wins.
+- **File → Export to PDF** downloads a real .pdf (vector text, Geist embedded) identical to the editor: the document is laid out off-screen with the same editor and pagination, and each word is drawn where the browser put it (`src/lib/pdf.ts`). **Print** prints only the document, with the same page breaks.
+- Unreviewed suggestions are saved with the document: close it, switch documents or come back another day and they are still there. They are re-anchored by searching for their original text; if that text is gone, they are dropped.
 
-## Arquitectura
+## Architecture
 
-- `server/edit.ts` — endpoint `POST /api/edit` montado como middleware de Vite (dev y preview). Llama a `claude-opus-5-5` con el SDK oficial en streaming y reenvía el texto como NDJSON. La key solo vive en el servidor.
-- `src/lib/blocks.ts` — forma canónica del documento: HTML con un bloque de primer nivel por línea. Lo que devuelve Claude se reparsea con el schema del editor, que lo sanea y normaliza.
-- `src/lib/diff.ts` — diff por bloques agrupado en hunks y resaltado por palabras que deja intactas las etiquetas.
-- `src/lib/suggestions.ts` — plugin de ProseMirror: guarda una foto del documento al pedir el cambio, coloca cada hunk en el documento vivo mapeando las posiciones por las ediciones posteriores y lo pinta con decoraciones.
+- `backend/src/edit.ts` — the backend's `POST /api/edit` (the proxy strips `/api`). Calls `claude-opus-5-5` through the official SDK in streaming mode and forwards the text as NDJSON. The key lives only on the server.
+- `src/lib/blocks.ts` — the document's canonical form: HTML with one top-level block per line. What the AI returns is re-parsed with the editor's schema, which sanitises and normalises it.
+- `src/lib/diff.ts` — block diff grouped into hunks, with word-level highlighting that leaves tags intact.
+- `src/lib/suggestions.ts` — ProseMirror plugin: snapshots the document when the change is requested, places each hunk in the live document by mapping positions through later edits, and paints it with decorations.
 
-La petición usa `fallbacks: "default"`: si el modelo rechaza por política, la API reintenta en otro modelo dentro de la misma llamada.
-
-No hay backend propio para producción: `npm run build` genera estáticos sin `/api/edit`. Para desplegarlo, mueve `server/edit.ts` a tu servidor o función.
+The request uses `fallbacks: "default"`: if the model refuses on policy grounds, the API retries on another model within the same call.
