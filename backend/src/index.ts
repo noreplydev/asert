@@ -2,8 +2,10 @@ import express from "express";
 import { createEmailOtp } from "./auth/challenge.ts";
 import { createAuth } from "./auth/routes.ts";
 import { createStorage } from "./db/index.ts";
+import { createDocumentsRouter } from "./documents.ts";
 import { createEditHandler } from "./edit.ts";
 import { createFigureHandler } from "./figure.ts";
+import { createFoldersRouter } from "./folders.ts";
 import { consoleMailer, createResendMailer } from "./mailing/index.ts";
 import { createQuota } from "./quota.ts";
 
@@ -30,7 +32,13 @@ if (!resendKey) console.warn("RESEND_API_KEY is not set: login codes go to this 
 const mailer = resendKey ? createResendMailer(resendKey, required("EMAIL_FROM")) : consoleMailer;
 
 const challenge = createEmailOtp({ mailer, secret: authSecret });
-const auth = createAuth({ users: storage.users, secret: authSecret, challenge });
+const auth = createAuth({
+  users: storage.users,
+  secret: authSecret,
+  challenge,
+  // An empty tree reads as broken; this one is the user's to rename or delete.
+  onSignup: (user) => storage.folders.create(user.id, "Docs", null),
+});
 const quota = createQuota(storage.usage);
 
 const app = express();
@@ -42,6 +50,8 @@ app.get("/health", (_req, res) => res.sendStatus(204));
 app.post("/edit", auth.requireUser, createEditHandler(apiKey, quota));
 app.post("/figure", auth.requireUser, createFigureHandler(apiKey, quota));
 app.get("/usage", auth.requireUser, quota.show);
+app.use("/documents", auth.requireUser, createDocumentsRouter(storage.documents, storage.folders));
+app.use("/folders", auth.requireUser, createFoldersRouter(storage.folders));
 app.use("/auth", auth.router);
 
 app.listen(port, () => console.log(`backend on http://localhost:${port}`));

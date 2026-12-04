@@ -13,8 +13,14 @@ function readEmail(req: Request): string | null {
   return EMAIL.test(email) ? email : null;
 }
 
-export function createAuth(options: { users: UserRepository; secret: string; challenge: LoginChallenge }) {
-  const { users, challenge } = options;
+export function createAuth(options: {
+  users: UserRepository;
+  secret: string;
+  challenge: LoginChallenge;
+  /** Runs once, on a user's first login; a failure is logged and the login still goes through. */
+  onSignup?: (user: User) => Promise<unknown>;
+}) {
+  const { users, challenge, onSignup } = options;
   const sessions = createSessions(options.secret);
 
   const currentUser = async (req: Request): Promise<User | null> => {
@@ -68,7 +74,8 @@ export function createAuth(options: { users: UserRepository; secret: string; cha
       res.status(401).json({ error: "Wrong or expired code." });
       return;
     }
-    const user = await users.findOrCreate(email);
+    const { user, created } = await users.findOrCreate(email);
+    if (created) await onSignup?.(user).catch((err) => console.error("signup setup failed:", err));
     setCookie(req, res, SESSION_COOKIE, sessions.issue(user.id), SESSION_MAX_AGE);
     res.json({ user: publicUser(user) });
   });

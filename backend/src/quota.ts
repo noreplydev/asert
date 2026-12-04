@@ -31,6 +31,7 @@ export function createQuota(usage: UsageRepository) {
     res.json({
       plan: user.plan,
       edits: { used: await usage.edits(user.id, currentMonth()), limit: PLANS[user.plan].editsPerMonth },
+      documents: { limit: PLANS[user.plan].documents },
     });
   };
 

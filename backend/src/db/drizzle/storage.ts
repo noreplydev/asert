@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { Storage } from "../storage.ts";
+import { createDocumentRepository } from "./documents.ts";
+import { createFolderRepository } from "./folders.ts";
 import { createUsageRepository } from "./usage.ts";
 import { createUserRepository } from "./users.ts";
 
@@ -18,6 +20,8 @@ export function createDrizzleStorage(url: string): DrizzleStorage {
     db,
     users: createUserRepository(db),
     usage: createUsageRepository(db),
+    documents: createDocumentRepository(db),
+    folders: createFolderRepository(db),
     // postgres-js connects lazily; a round trip is what proves the URL works.
     connect: async () => {
       await db.execute(sql`select 1`);
