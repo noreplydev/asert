@@ -901,6 +901,8 @@ button:disabled {
 
 /* Main column */
 .main {
+  /* Gutters depend on this column's width, not the viewport's: the open sidebar eats 260px of it. */
+  container: doc / inline-size;
   position: relative;
   flex: 1;
   min-width: 0;
@@ -3265,7 +3267,7 @@ figure.reviewing .fig-box.show-old > .fig-art {
 }
 
 /* Not enough room beside the sheet: status and review controls go above it, right-aligned. */
-@media (max-width: 1240px) {
+@container doc (max-width: 1240px) {
   /* A translated ancestor would become the fixed panel's containing block. */
   .side-anchor {
     translate: none;
