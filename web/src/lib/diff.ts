@@ -48,26 +48,33 @@ const plain = (html: string) => html.replace(/<[^>]*>/g, "").trim();
 export const isTable = (html: string) => html.startsWith("<table");
 
 /** Text turned into a table (or back) is a new structure, not an edit: striking only the words it dropped would misread. */
-export function sameKind(a: string, b: string): boolean {
+function sameKind(a: string, b: string): boolean {
   return isTable(a) === isTable(b);
 }
 
-/** Share of characters two blocks have in common; above half they're the same paragraph edited. */
-function similar(a: string, b: string): boolean {
-  if (!sameKind(a, b)) return false;
-  const x = plain(a);
-  const y = plain(b);
-  if (!x || !y) return x === y;
+/** Share of characters two texts have in common. */
+function overlap(x: string, y: string): number {
+  if (!x || !y) return x === y ? 1 : 0;
   let kept = 0;
   for (const part of diffArrays(x.split(/(\s+)/), y.split(/(\s+)/))) {
     if (!part.added && !part.removed) kept += part.value.join("").length;
   }
-  return kept / Math.max(x.length, y.length) >= 0.5;
+  return kept / Math.max(x.length, y.length);
+}
+
+/** Above half in common, two blocks are the same paragraph edited. */
+function similar(a: string, b: string): boolean {
+  return sameKind(a, b) && overlap(plain(a), plain(b)) >= 0.5;
+}
+
+/** Whether a hunk's words can be marked against each other: text turned into a table (or back) is a new structure. */
+export function comparable(before: string[], after: string[]): boolean {
+  return before.length > 0 && after.length > 0 && before.some(isTable) === after.some(isTable);
 }
 
 /**
  * Splits a changed run into reviewable hunks: blocks that are edits of each other pair up 1:1
- * (so small edits get word-level marks), the rest group as insertions/deletions.
+ * (so small edits get word-level marks), the rest group as one replacement.
  */
 function align(before: string[], after: string[]): { before: string[]; after: string[] }[] {
   const n = before.length;
@@ -84,12 +91,7 @@ function align(before: string[], after: string[]): { before: string[]; after: st
   let group = { before: [] as string[], after: [] as string[] };
   const flush = () => {
     if (!group.before.length && !group.after.length) return;
-    // Equal-sized leftovers are rewrites in place (e.g. a translation): judge each paragraph alone.
-    if (group.before.length === group.after.length && group.before.every((b, k) => sameKind(b, group.after[k]))) {
-      group.before.forEach((b, k) => out.push({ before: [b], after: [group.after[k]] }));
-    } else {
-      out.push(group);
-    }
+    out.push(group);
     group = { before: [], after: [] };
   };
 

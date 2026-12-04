@@ -52,7 +52,7 @@ function wordCount(html: string): number {
   return text ? text.split(/\s+/).length : 0;
 }
 
-const EMPTY: SuggestionState = { hunks: [], requests: [] };
+const EMPTY: SuggestionState = { hunks: [], requests: [], decks: [] };
 
 /** Distance from the prompt's top edge to the middle of its text line. */
 const WRITE_LINE_OFFSET = 22;
@@ -176,6 +176,10 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   const editorRef = useRef<TiptapEditor | null>(null);
 
   const pending = suggestions.hunks.filter((h) => !h.streaming);
+  // One per AI request still under review, at the change its deck is on, in reading order.
+  const revisions = suggestions.decks
+    .flatMap((d) => suggestions.hunks.filter((h) => h.id === d.current))
+    .sort((a, b) => a.from - b.from);
 
   const [save, setSave] = useState<SaveState>("saved");
   const latest = useRef(doc);
@@ -379,14 +383,14 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     }
   }
 
-  const at = Math.min(cursor, Math.max(pending.length - 1, 0));
+  const at = Math.min(cursor, Math.max(revisions.length - 1, 0));
 
   function navigate(delta: number) {
     const view = editorRef.current?.view;
-    if (!view || !pending.length) return;
-    const next = (at + delta + pending.length) % pending.length;
+    if (!view || !revisions.length) return;
+    const next = (at + delta + revisions.length) % revisions.length;
     setCursor(next);
-    revealSuggestion(view, pending[next]);
+    revealSuggestion(view, revisions[next]);
   }
 
   const withView = (fn: (view: TiptapEditor["view"]) => void) => () => {
@@ -745,8 +749,8 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
         { label: "Generar dibujo", disabled: !range, onSelect: openFigure },
         { label: "Corregir ortografía", onSelect: () => requestEdit("Corrige ortografía y gramática") },
         "sep",
-        { label: "Sugerencia anterior", disabled: !pending.length, onSelect: () => navigate(-1) },
-        { label: "Siguiente sugerencia", disabled: !pending.length, onSelect: () => navigate(1) },
+        { label: "Revisión anterior", disabled: !revisions.length, onSelect: () => navigate(-1) },
+        { label: "Siguiente revisión", disabled: !revisions.length, onSelect: () => navigate(1) },
         { label: "Aceptar todas", disabled: !pending.length, onSelect: withView((v) => acceptSuggestions(v)) },
         { label: "Rechazar todas", disabled: !pending.length, onSelect: withView((v) => rejectSuggestions(v)) },
         "sep",
@@ -759,8 +763,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   function statusAnchor(editor: TiptapEditor): Element | null {
     const state = suggestionsKey.getState(editor.state);
     const view = editor.view;
-    const ready = state?.hunks.filter((h) => !h.streaming) ?? [];
-    const hunk = ready[Math.min(cursor, ready.length - 1)] ?? state?.hunks[0];
+    const hunk = revisions[Math.min(cursor, revisions.length - 1)] ?? state?.hunks[0];
     if (hunk) {
       const old = hunk.from < hunk.to ? view.nodeDOM(hunk.from) : null;
       return old instanceof Element ? old : view.dom.querySelector(`[data-hunk="${CSS.escape(hunk.id)}"]`);
@@ -806,10 +809,10 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
                 </div>
                 <div className="doc-side">
                   {/* First, so it stays at the top of the gutter whatever panel opens below it. */}
-                  {pending.length > 0 && (
+                  {revisions.length > 0 && (
                     <SuggestionNav
                       at={at}
-                      total={pending.length}
+                      total={revisions.length}
                       onPrev={() => navigate(-1)}
                       onNext={() => navigate(1)}
                       onAcceptAll={withView((v) => acceptSuggestions(v))}

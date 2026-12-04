@@ -5,8 +5,9 @@ import { Mapping, type StepMap } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { diffWordsWithSpace } from "diff";
 import DOMPurify from "dompurify";
-import { buildSegments, highlightHunk, isTable, sameKind } from "./diff";
+import { buildSegments, comparable, highlightHunk, isTable } from "./diff";
 import { figureElement, isFigureLine } from "./figureLine";
+import { throbber } from "./throbber";
 
 /**
  * Claude's proposals live as decorations over the real document instead of a separate review mode:
@@ -49,10 +50,20 @@ interface Request {
   live: { from: number; to: number; text: string; fixed?: boolean } | null;
 }
 
+/** The suggestions one request made, reviewed one at a time behind a chip that follows the current one. */
+export interface Deck {
+  requestId: number;
+  /** How many the request made, so progress still reads 2/3 once the first is settled. */
+  size: number;
+  current: string;
+  open: boolean;
+}
+
 export interface SuggestionState {
   hunks: Hunk[];
   /** Every request in flight; they run side by side on blocks that don't overlap. */
   requests: Request[];
+  decks: Deck[];
 }
 
 type Meta =
@@ -61,7 +72,9 @@ type Meta =
   | { type: "live"; id: number; live: Request["live"] }
   | { type: "end"; id: number; keep: boolean }
   | { type: "restore"; hunks: Hunk[] }
-  | { type: "remove"; ids: string[] };
+  | { type: "remove"; ids: string[] }
+  | { type: "focus"; id: string }
+  | { type: "close"; requestId?: number };
 
 export const suggestionsKey = new PluginKey<SuggestionState>("aiSuggestions");
 
@@ -120,6 +133,23 @@ function trackRequest(req: Request, tr: Transaction): Request {
 const overlaps = (a: { from: number; to: number }, b: { from: number; to: number }) =>
   a.from < b.to && b.from < a.to;
 
+/** Decks follow their hunks: a settled or dropped current hands over to the next one, an empty deck goes. */
+function reconcile(decks: Deck[], before: Hunk[], after: Hunk[]): Deck[] {
+  return decks.flatMap((d) => {
+    const left = after.filter((h) => h.requestId === d.requestId);
+    if (!left.length) return [];
+    if (left.some((h) => h.id === d.current)) return [d];
+    const was = before.filter((h) => h.requestId === d.requestId);
+    const next = was.slice(was.findIndex((h) => h.id === d.current) + 1).find((h) => left.some((x) => x.id === h.id));
+    return [{ ...d, current: (next ?? left[left.length - 1]).id }];
+  });
+}
+
+const deckFor = (hunks: Hunk[], requestId: number, open: boolean): Deck[] => {
+  const mine = hunks.filter((h) => h.requestId === requestId && !h.streaming);
+  return mine.length ? [{ requestId, size: mine.length, current: mine[0].id, open }] : [];
+};
+
 export const AiSuggestions = Extension.create({
   name: "aiSuggestions",
 
@@ -128,41 +158,59 @@ export const AiSuggestions = Extension.create({
       new Plugin<SuggestionState>({
         key: suggestionsKey,
         state: {
-          init: () => ({ hunks: [], requests: [] }),
+          init: () => ({ hunks: [], requests: [], decks: [] }),
           apply(tr, value) {
-            let { hunks, requests } = value;
+            let { hunks, requests, decks } = value;
             if (tr.docChanged) {
               hunks = mapHunks(hunks, tr);
               requests = requests.map((r) => trackRequest(r, tr));
+              decks = reconcile(decks, value.hunks, hunks);
             }
             const meta = tr.getMeta(suggestionsKey) as Meta | undefined;
-            if (!meta) return hunks === value.hunks && requests === value.requests ? value : { hunks, requests };
+            if (!meta) return hunks === value.hunks && requests === value.requests && decks === value.decks ? value : { hunks, requests, decks };
 
             switch (meta.type) {
               case "begin":
-                return { hunks, requests: [...requests, meta.request] };
+                return { hunks, requests: [...requests, meta.request], decks };
               case "proposal": {
                 const request = requests.find((r) => r.id === meta.id);
-                if (!request) return { hunks, requests };
+                if (!request) return { hunks, requests, decks };
                 // Blocks already under review are locked: a request never overwrites another's suggestion.
                 const kept = hunks.filter((h) => h.requestId !== request.id);
                 const fresh = meta.hunks.filter((f) => !kept.some((h) => overlaps(f, h)));
+                const next = [...kept, ...fresh].sort((a, b) => a.from - b.from);
+                // A finished proposal is dealt as a deck, opened on top of whatever was open.
+                const done = fresh.length > 0 && fresh.every((h) => !h.streaming);
                 return {
-                  hunks: [...kept, ...fresh].sort((a, b) => a.from - b.from),
+                  hunks: next,
                   requests: requests.map((r) => (r === request ? { ...r, frontier: meta.frontier, live: meta.live } : r)),
+                  decks: done
+                    ? [...decks.filter((d) => d.requestId !== request.id).map((d) => ({ ...d, open: false })), ...deckFor(next, request.id, true)]
+                    : decks,
                 };
               }
               case "live":
-                return { hunks, requests: requests.map((r) => (r.id === meta.id ? { ...r, live: meta.live } : r)) };
+                return { hunks, requests: requests.map((r) => (r.id === meta.id ? { ...r, live: meta.live } : r)), decks };
               case "end":
                 return {
                   hunks: meta.keep ? hunks : hunks.filter((h) => h.requestId !== meta.id),
                   requests: requests.filter((r) => r.id !== meta.id),
+                  decks: meta.keep ? decks : decks.filter((d) => d.requestId !== meta.id),
                 };
-              case "remove":
-                return { hunks: hunks.filter((h) => !meta.ids.includes(h.id)), requests };
+              case "remove": {
+                const left = hunks.filter((h) => !meta.ids.includes(h.id));
+                return { hunks: left, requests, decks: reconcile(decks, hunks, left) };
+              }
               case "restore":
-                return { hunks: meta.hunks, requests };
+                // A document opens readable: earlier suggestions wait behind their chips.
+                return { hunks: meta.hunks, requests, decks: [...new Set(meta.hunks.map((h) => h.requestId))].flatMap((id) => deckFor(meta.hunks, id, false)) };
+              case "focus": {
+                const h = hunks.find((x) => x.id === meta.id);
+                if (!h) return { hunks, requests, decks };
+                return { hunks, requests, decks: decks.map((d) => (d.requestId === h.requestId ? { ...d, current: h.id, open: true } : { ...d, open: false })) };
+              }
+              case "close":
+                return { hunks, requests, decks: decks.map((d) => (meta.requestId === undefined || d.requestId === meta.requestId ? { ...d, open: false } : d)) };
             }
           },
         },
@@ -227,50 +275,42 @@ export const suggestionText = {
   writing: "Escribiendo",
 };
 
-/** Suggestions folded down to their chip; widgets are rebuilt on every change, so the choice lives here. */
-const folded = new Set<string>();
-
 /**
  * Proposals float over the text below instead of taking space in it: the document only moves when
  * one is accepted. The element in the flow is a zero-height anchor; `card` is what shows.
  */
-function floating(className: string): { anchor: HTMLElement; card: HTMLElement } {
+function floating(className: string, requestId: number): { anchor: HTMLElement; card: HTMLElement } {
   const anchor = document.createElement("div");
   anchor.className = className;
   anchor.contentEditable = "false";
   const card = document.createElement("div");
   card.className = "sg-pop";
   anchor.appendChild(card);
+  grow(card, requestId);
   return { anchor, card };
 }
 
-/** Stretches of text a suggestion changes, counted the way a reader would: neighbouring words are one change. */
-function changeCount(before: string[], after: string[]): number {
-  const text = (html: string[]) => html.filter((b) => !isFigureLine(b)).join(" ").replace(/<[^>]*>/g, " ");
-  let count = 0;
-  let open = false;
-  for (const part of diffWordsWithSpace(text(before), text(after))) {
-    if (part.added || part.removed) {
-      if (!open) count++;
-      open = true;
-    } else if (/[\p{L}\p{N}]/u.test(part.value)) {
-      open = false;
-    }
-  }
-  // A swapped drawing has no words to compare, but it is still a change.
-  return Math.max(count, 1);
+/** Last height of each request's card: every update builds a new one, which grows from there. */
+const cardHeights = new Map<number, number>();
+
+function grow(card: HTMLElement, requestId: number) {
+  // Runs once the widget is in the DOM, before paint, so the new height never flashes.
+  queueMicrotask(() => {
+    if (!card.isConnected) return;
+    const to = card.offsetHeight;
+    const from = cardHeights.get(requestId);
+    cardHeights.set(requestId, to);
+    if (from === undefined || from === to || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    card.animate([{ height: `${from}px`, overflow: "hidden" }, { height: `${to}px`, overflow: "hidden" }], {
+      duration: 260,
+      easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
+    });
+  });
 }
 
-/** Folds every suggestion in the editor, as a document opened with pending changes shows them. */
+/** Closes every deck down to its chip, as a document opened with pending changes shows them. */
 export function foldAll(view: EditorView) {
-  for (const h of suggestionsKey.getState(view.state)?.hunks ?? []) folded.add(h.id);
-  view.dom.querySelectorAll<HTMLElement>(".sg-new[data-hunk]").forEach((anchor) => anchor.classList.add("folded"));
-}
-
-function setFolded(anchor: HTMLElement, id: string, fold: boolean) {
-  if (fold) folded.add(id);
-  else folded.delete(id);
-  anchor.classList.toggle("folded", fold);
+  view.dispatch(view.state.tr.setMeta(suggestionsKey, { type: "close" } satisfies Meta));
 }
 
 /**
@@ -278,6 +318,12 @@ function setFolded(anchor: HTMLElement, id: string, fold: boolean) {
  * so animation is keyed by request + block content: a block animates the first time it shows up.
  */
 const entered = new Map<string, number>();
+
+/** Requests whose card has shown: a card rebuilt for them (streamed → final, next in the deck) doesn't pop in again. */
+const carded = new Set<number>();
+
+/** Requests whose folded deck was just opened: their next card scales up out of the chip. */
+const opening = new Set<number>();
 
 /** Whole reveal stays under this, however long the block. */
 const REVEAL_MS = 900;
@@ -291,7 +337,8 @@ const WORD_MS = 340;
 function revealProgress(requestId: number, blocks: string[]): (number | null)[] {
   const now = performance.now();
   return blocks.map((b) => {
-    const key = `${requestId}:${b}`;
+    // By text: a line streamed and the same line in the final reply may differ in markup alone.
+    const key = `${requestId}:${b.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim()}`;
     const first = entered.get(key);
     if (first === undefined) {
       entered.set(key, now);
@@ -361,13 +408,91 @@ function fillBlocks(body: HTMLElement, html: string[], progress: (number | null)
   });
 }
 
+/** Where the deck's current card stands: `index` counts settled ones too, so it reads 2/3 after the first. */
+interface Stack {
+  index: number;
+  size: number;
+  remaining: number;
+}
+
+function progress(hunks: Hunk[], d: Deck): Stack {
+  const left = hunks.filter((h) => h.requestId === d.requestId);
+  return { index: d.size - left.length + Math.max(0, left.findIndex((h) => h.id === d.current)), size: d.size, remaining: left.length };
+}
+
+const layers = (remaining: number) => (remaining > 2 ? "stacked deep" : remaining > 1 ? "stacked" : "");
+
+/** Settles the card on top; the deck deals its next one, and the page follows it. */
+function settle(view: EditorView, h: Hunk, apply: (view: EditorView, ids: string[]) => void) {
+  apply(view, [h.id]);
+  const state = suggestionsKey.getState(view.state);
+  const d = state?.decks.find((x) => x.requestId === h.requestId);
+  const next = d && state?.hunks.find((x) => x.id === d.current);
+  if (next) scrollToHunk(view, next);
+}
+
+/** Last offset of each deck's chip within the editor, so a redrawn chip can glide from where it was. */
+const chipTops = new Map<number, number>();
+
+/** Folds a deck once its card has shrunk back toward the chip: the reverse of `card-open`. */
+function closeDeck(view: EditorView, requestId: number) {
+  const close = () => view.dispatch(view.state.tr.setMeta(suggestionsKey, { type: "close", requestId } satisfies Meta));
+  const card = view.dom.querySelector<HTMLElement>(`.sg-new[data-hunk^="${requestId}:"]`);
+  if (!card || matchMedia("(prefers-reduced-motion: reduce)").matches) return close();
+  if (card.dataset.closing) return;
+  card.dataset.closing = "true";
+  card.style.transformOrigin = "right top";
+  card
+    .animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.92)" }], {
+      duration: 85,
+      easing: "cubic-bezier(0.4, 0, 1, 1)",
+      fill: "forwards",
+    })
+    .finished.then(close, close);
+}
+
+/** The deck's one chip: it rides along the change under review and says how many are left. */
+function deckChip(view: EditorView, d: Deck, stack: Stack): HTMLElement {
+  const anchor = document.createElement("div");
+  anchor.className = `sg-stack ${layers(stack.remaining)} ${d.open ? "open" : ""}`;
+  anchor.contentEditable = "false";
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = "sg-chip";
+  chip.title = suggestionText.chipTitle;
+  chip.innerHTML = `<span class="sg-chip-count">${stack.remaining}</span><span>${suggestionText.changes(stack.remaining)}</span>${ICONS.unfold}`;
+  chip.addEventListener("mousedown", (e) => e.preventDefault());
+  chip.addEventListener("click", () => {
+    if (d.open) return closeDeck(view, d.requestId);
+    const h = suggestionsKey.getState(view.state)?.hunks.find((x) => x.id === d.current);
+    if (h) revealSuggestion(view, h);
+  });
+  anchor.appendChild(chip);
+  if (chipTops.has(d.requestId)) chip.style.animation = "none";
+  // A microtask runs once the widget is in the DOM but before paint, so the old spot never flashes.
+  queueMicrotask(() => {
+    if (!chip.isConnected) return;
+    const top = chip.getBoundingClientRect().top - view.dom.getBoundingClientRect().top;
+    const from = chipTops.get(d.requestId);
+    chipTops.set(d.requestId, top);
+    if (from === undefined || from === top || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    chip.animate([{ transform: `translateY(${from - top}px)` }, { transform: "none" }], {
+      duration: 380,
+      easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
+    });
+  });
+  return anchor;
+}
+
 /**
  * `shown` is what the card displays when that differs from the hunk itself: one cell of a table,
  * whose card grows leftwards (`end`) when the cell sits in the table's right half.
  */
-function widget(view: EditorView, h: Hunk, shown?: { before: string[]; after: string[]; end: boolean }): HTMLElement {
+function widget(view: EditorView, h: Hunk, stack: Stack, shown?: { before: string[]; after: string[]; end: boolean }): HTMLElement {
   const place = shown ? `sg-cell ${shown.end ? "sg-cell-end" : ""}` : "";
-  const { anchor, card: el } = floating(`sg-new ${h.streaming ? "streaming" : ""} ${h.after.length === 0 ? "empty" : ""} ${place}`);
+  const entry = opening.delete(h.requestId) ? "opening" : carded.has(h.requestId) ? "settled" : "";
+  carded.add(h.requestId);
+  const { anchor, card: el } = floating(`sg-new ${h.streaming ? "streaming" : ""} ${h.after.length === 0 ? "empty" : ""} ${place} ${entry}`, h.requestId);
   if (shown) h = { ...h, before: shown.before, after: shown.after };
   anchor.dataset.hunk = h.id;
 
@@ -375,9 +500,8 @@ function widget(view: EditorView, h: Hunk, shown?: { before: string[]; after: st
     const body = document.createElement("div");
     body.className = "sg-body";
     // Word highlights would land inside a drawing's SVG text; figures show as they are.
-    // A table made from text (or back) is all new, even where it reuses words.
-    const base = h.before.some(isTable) === h.after.some(isTable) ? h.before : [];
-    const marked = highlightHunk(base, h.after).new.map((html, i) => (isFigureLine(h.after[i] ?? "") ? h.after[i] : html));
+    // A replacement is all new, even where it reuses words.
+    const marked = highlightHunk(comparable(h.before, h.after) ? h.before : [], h.after).new.map((html, i) => (isFigureLine(h.after[i] ?? "") ? h.after[i] : html));
     fillBlocks(body, marked, revealProgress(h.requestId, h.after));
     el.appendChild(body);
   }
@@ -396,8 +520,8 @@ function widget(view: EditorView, h: Hunk, shown?: { before: string[]; after: st
       actions.appendChild(b);
     };
     const t = suggestionText;
-    btn(ICONS.fold, t.hide, "sg-fold", t.hideTitle, () => setFolded(anchor, h.id, true));
-    btn(ICONS.x, t.reject, "sg-reject", t.rejectTitle, () => rejectSuggestions(view, [h.id]));
+    btn(ICONS.fold, t.hide, "sg-fold", t.hideTitle, () => closeDeck(view, h.requestId));
+    btn(ICONS.x, t.reject, "sg-reject", t.rejectTitle, () => settle(view, h, rejectSuggestions));
     // Refining rewrites text; a drawing is regenerated from its selection instead.
     if (t.refine && h.after.length && !h.after.every(isFigureLine)) {
       // The app owns the prompt UI; the widget only announces which suggestion to refine.
@@ -408,22 +532,19 @@ function widget(view: EditorView, h: Hunk, shown?: { before: string[]; after: st
     const sep = document.createElement("span");
     sep.className = "sg-sep";
     actions.appendChild(sep);
-    btn(ICONS.check, t.accept, "sg-accept", t.acceptTitle, () => acceptSuggestions(view, [h.id]));
+    btn(ICONS.check, t.accept, "sg-accept", t.acceptTitle, () => settle(view, h, acceptSuggestions));
     const row = document.createElement("div");
     row.className = "sg-foot";
+    if (stack.size > 1) {
+      const at = document.createElement("span");
+      at.className = "sg-deck";
+      at.innerHTML = `${stack.index + 1}<span>/${stack.size}</span>`;
+      const sep = document.createElement("span");
+      sep.className = "sg-sep";
+      actions.prepend(at, sep);
+    }
     row.appendChild(actions);
     el.appendChild(row);
-
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "sg-chip";
-    chip.title = t.chipTitle;
-    const n = changeCount(h.before, h.after);
-    chip.innerHTML = `<span class="sg-chip-count">${n}</span><span>${t.changes(n)}</span>${ICONS.unfold}`;
-    chip.addEventListener("mousedown", (e) => e.preventDefault());
-    chip.addEventListener("click", () => setFolded(anchor, h.id, false));
-    anchor.appendChild(chip);
-    if (folded.has(h.id)) anchor.classList.add("folded");
   }
   return anchor;
 }
@@ -530,7 +651,23 @@ function buildDecorations(state: EditorState): DecorationSet {
   const decos: Decoration[] = [];
   const doc = state.doc;
 
+  // A request still writing has no deck yet: one card shows, its frontier's or else its newest change's,
+  // since every card hangs over the text below it and the next one would land on top.
+  const newest = new Map<number, string>();
   for (const h of plugin.hunks) {
+    const req = plugin.requests.find((r) => r.id === h.requestId);
+    if (!req || plugin.decks.some((d) => d.requestId === h.requestId)) continue;
+    newest.set(h.requestId, req.frontier?.after.length ? "" : h.id);
+  }
+
+  for (const h of plugin.hunks) {
+    const d = plugin.decks.find((x) => x.requestId === h.requestId);
+    const stack = d ? progress(plugin.hunks, d) : { index: 0, size: 1, remaining: 1 };
+    // Only the deck's top change, or the one being written, gets a card; the rest stay marked, faded.
+    const current = d ? d.current === h.id : (newest.get(h.requestId) ?? h.id) === h.id;
+    const carded = d ? current && d.open : current;
+    const waiting = current ? "" : " sg-waiting";
+    const deckKey = `${stack.index}/${stack.size}`;
     const nodes: { node: PMNode; pos: number }[] = [];
     doc.nodesBetween(h.from, h.to, (node, pos) => {
       if (pos >= h.from && pos + node.nodeSize <= h.to) nodes.push({ node, pos });
@@ -545,11 +682,11 @@ function buildDecorations(state: EditorState): DecorationSet {
       for (const [from, to] of removedRanges(old.text, next)) {
         decos.push(Decoration.inline(old.at(from), old.at(to), { class: "sg-del" }));
       }
-      decos.push(Decoration.node(at.pos, at.pos + at.node.nodeSize, { class: "sg-old-cell" }));
-      decos.push(
-        Decoration.widget(at.pos + at.node.nodeSize - 1, (view) => widget(view, h, { before: [cell.before], after: [cell.after], end: cell.col >= cell.cols / 2 }), {
+      decos.push(Decoration.node(at.pos, at.pos + at.node.nodeSize, { class: `sg-old-cell${waiting}` }));
+      if (carded) decos.push(
+        Decoration.widget(at.pos + at.node.nodeSize - 1, (view) => widget(view, h, stack, { before: [cell.before], after: [cell.after], end: cell.col >= cell.cols / 2 }), {
           side: 1,
-          key: `${h.id}:cell:${h.streaming}:${cell.after.length}:${cell.after.slice(-40)}`,
+          key: `${h.id}:cell:${h.streaming}:${deckKey}:${cell.after.length}:${cell.after.slice(-40)}`,
           ignoreSelection: true,
           stopEvent: () => true,
         }),
@@ -563,24 +700,45 @@ function buildDecorations(state: EditorState): DecorationSet {
       continue;
     }
 
-    // A block edited in place gets word marks; blocks removed outright are struck whole.
-    const paired = nodes.length === 1 && h.before.length === 1 && h.after.length === 1 && sameKind(h.before[0], h.after[0]);
-    if (paired) {
-      const old = textRuns(nodes[0].node, nodes[0].pos);
-      const next = textRuns(parseBlocks(state, h.after).firstChild ?? nodes[0].node, 0).text;
-      for (const [from, to] of removedRanges(old.text, next)) {
-        decos.push(Decoration.inline(old.at(from), old.at(to), { class: "sg-del" }));
+    // Word marks, diffed across the blocks as one text so a phrase moved between them still counts as kept;
+    // only blocks with nothing to diff against (removed, or text turned table) are struck whole.
+    const marked = comparable(h.before, h.after);
+    if (marked) {
+      const olds = nodes.map(({ node, pos }) => textRuns(node, pos));
+      const next = textRuns(parseBlocks(state, h.after), 0).text;
+      const starts = olds.map((_, i) => olds.slice(0, i).reduce((n, o) => n + o.text.length + 1, 0));
+      for (const [from, to] of removedRanges(olds.map((o) => o.text).join("\n"), next)) {
+        olds.forEach((o, i) => {
+          const a = Math.max(from - starts[i], 0);
+          const b = Math.min(to - starts[i], o.text.length);
+          if (a < b) decos.push(Decoration.inline(o.at(a), o.at(b), { class: "sg-del" }));
+        });
       }
     }
 
     for (const { node, pos } of nodes) {
-      decos.push(Decoration.node(pos, pos + node.nodeSize, { class: paired ? "sg-old" : "sg-old sg-gone" }));
+      decos.push(Decoration.node(pos, pos + node.nodeSize, { class: (marked ? "sg-old" : "sg-old sg-gone") + waiting }));
     }
 
+    if (!carded) continue;
     decos.push(
-      Decoration.widget(h.to, (view) => widget(view, h), {
+      Decoration.widget(h.to, (view) => widget(view, h, stack), {
         side: 1,
-        key: `${h.id}:${h.streaming}:${h.after.join("").length}:${h.after.join("").slice(-40)}`,
+        key: `${h.id}:${h.streaming}:${deckKey}:${h.after.join("").length}:${h.after.join("").slice(-40)}`,
+        ignoreSelection: true,
+        stopEvent: () => true,
+      }),
+    );
+  }
+
+  for (const d of plugin.decks) {
+    const stack = progress(plugin.hunks, d);
+    const top = plugin.hunks.find((h) => h.id === d.current);
+    if (!top) continue;
+    decos.push(
+      Decoration.widget(top.from, (view) => deckChip(view, d, stack), {
+        side: -1,
+        key: `deck:${d.requestId}:${d.current}:${stack.remaining}:${d.open}`,
         ignoreSelection: true,
         stopEvent: () => true,
       }),
@@ -588,18 +746,20 @@ function buildDecorations(state: EditorState): DecorationSet {
   }
 
   for (const req of plugin.requests) {
+    let host: number | null = null;
     if (req.rewrite && req.target && req.target.to > req.target.from) {
       doc.nodesBetween(req.target.from, req.target.to, (node, pos) => {
         if (pos >= req.target!.from && pos + node.nodeSize <= req.target!.to && node.type.name !== "figure") {
           // The block Claude is going through shows its progress instead of fading with the rest.
           const hosting = req.live && req.live.from >= pos && req.live.to <= pos + node.nodeSize;
+          if (hosting) host = pos;
           decos.push(Decoration.node(pos, pos + node.nodeSize, { class: hosting ? "sg-live-host" : "sg-target" }));
         }
         return false;
       });
     }
     if (req.live) decos.push(...liveMarks(doc, req.live));
-    // The caption rides in the card's footer: floated separately at the same spot, it would sit on the card's text.
+    // With a card up, a caption floated at the same spot would sit on its text; the margin throbber says it all.
     const inCard = !!req.frontier?.after.length && req.kind !== "figure";
     if (req.frontier?.after.length) {
       const f = req.frontier;
@@ -609,12 +769,12 @@ function buildDecorations(state: EditorState): DecorationSet {
         Decoration.widget(
           f.pos,
           () => {
-            const { anchor, card } = floating("sg-new streaming");
+            carded.add(req.id);
+            const { anchor, card } = floating("sg-new streaming", req.id);
             const body = document.createElement("div");
             body.className = "sg-body";
             fillBlocks(body, f.after, revealProgress(req.id, f.after));
             card.appendChild(body);
-            if (inCard) card.appendChild(writingCaption(req.label));
             return anchor;
           },
           { side: -1000, key: `${req.id}:frontier:${f.after.length}:${f.after.join("").length}`, ignoreSelection: true },
@@ -631,7 +791,26 @@ function buildDecorations(state: EditorState): DecorationSet {
       const intoEmpty =
         req.target && doc.nodeAt(req.target.from)?.isTextblock && doc.textBetween(req.target.from, req.target.to).trim() === "";
       const at = req.frontier?.pos ?? (intoEmpty ? req.target?.from : req.target?.to);
-      if (at !== undefined && !inCard) {
+      // Text in progress gets a throbber in the margin of the line being written; a caption under it
+      // would sit on the very text it reports on.
+      const line = host ?? (intoEmpty || (req.rewrite && req.target) ? req.target!.from : at);
+      const block = line !== undefined && req.kind !== "figure" ? doc.nodeAt(line) : null;
+      if (block?.isTextblock) {
+        decos.push(Decoration.node(line!, line! + block.nodeSize, { class: "sg-throb-host" }));
+        decos.push(
+          Decoration.widget(
+            line! + 1,
+            () => {
+              const el = document.createElement("span");
+              el.className = "sg-throb";
+              el.contentEditable = "false";
+              el.appendChild(throbber(req.label));
+              return el;
+            },
+            { side: -1, key: `throb:${req.id}`, ignoreSelection: true },
+          ),
+        );
+      } else if (at !== undefined && !inCard) {
         decos.push(
           Decoration.widget(
             at,
@@ -758,12 +937,15 @@ export function updateProposal(view: EditorView, id: number, proposal: string[],
 
     // While streaming, a trailing hunk is blocks Claude hasn't reached yet, not a deletion.
     if (!final && i === segments.length - 1) {
-      frontier = { pos: placed.from, after: seg.after };
       // The open line rewrites the first original block its closed lines haven't paired with.
       const k = oldIndex - seg.before.length + seg.after.length;
       if (seg.after.length < seg.before.length) {
         liveRange = { from: req.mapping.map(starts[k], 1), to: req.mapping.map(starts[k + 1], -1) };
       }
+      // Under the originals covered so far, as the finished hunk's card will be: anchored above them, it
+      // would jump down once the proposal settles.
+      const covered = req.mapping.map(starts[Math.min(k, oldIndex)], -1);
+      frontier = { pos: Math.max(covered, liveRange?.to ?? placed.from), after: seg.after };
       return;
     }
     if (from0 !== to0 && (fromR.deleted || toR.deleted || req.dirty.some((d) => overlaps(d, placed)))) return;
@@ -831,13 +1013,24 @@ export function rejectSuggestions(view: EditorView, ids?: string[]) {
   view.dispatch(view.state.tr.setMeta(suggestionsKey, { type: "remove", ids: chosen.map((h) => h.id) } satisfies Meta));
 }
 
-/** Brings a suggestion's original to the middle of the view, leaving it folded or open as it was. */
+/** Puts a suggestion on top of its deck, opened (others close), and brings its original to the middle of the view. */
 export function revealSuggestion(view: EditorView, h: Hunk) {
-  // A one-cell suggestion lives in its cell: centre that, not the whole table.
-  const cell = view.dom.querySelector(`.sg-new[data-hunk="${CSS.escape(h.id)}"]`)?.closest("td, th");
-  const dom = cell ?? view.nodeDOM(h.from) ?? view.domAtPos(h.from).node;
+  if (!suggestionsKey.getState(view.state)?.decks.some((d) => d.requestId === h.requestId && d.open)) opening.add(h.requestId);
+  view.dispatch(view.state.tr.setMeta(suggestionsKey, { type: "focus", id: h.id } satisfies Meta));
+  scrollToHunk(view, h);
+}
+
+function scrollToHunk(view: EditorView, h: Hunk) {
+  // The card is what gets read and answered; a tall one is shown from its top rather than cut there.
+  const card = view.dom.querySelector(`.sg-new[data-hunk="${CSS.escape(h.id)}"] .sg-pop`);
+  if (card instanceof HTMLElement) {
+    card.scrollIntoView({ block: card.offsetHeight < innerHeight * 0.6 ? "center" : "start", behavior: "smooth" });
+    return;
+  }
+  // Cardless (a redrawn figure reviews inside its own frame).
+  const dom = view.nodeDOM(h.from) ?? view.domAtPos(h.from).node;
   const el = dom instanceof HTMLElement ? dom : dom.parentElement;
-  el?.scrollIntoView({ block: "center", behavior: "smooth" });
+  el?.scrollIntoView({ block: "start", behavior: "smooth" });
 }
 
 /** The hunk's place in the live document as top-level block indices: where it starts, how many it replaces. */
@@ -916,8 +1109,6 @@ export function restoreSuggestions(view: EditorView, stored: StoredSuggestion[],
       after: sg.after,
       streaming: false,
     });
-    // A document opens readable: earlier suggestions wait as chips, not cards over its text.
-    folded.add(sg.id);
   }
   view.dispatch(view.state.tr.setMeta(suggestionsKey, { type: "restore", hunks: hunks.sort((a, b) => a.from - b.from) } satisfies Meta));
 }

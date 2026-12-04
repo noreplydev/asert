@@ -682,25 +682,50 @@ button:disabled {
     0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
-/* Same inverted pill as the per-suggestion actions; labels drop to icons when the gutter is narrow. */
-.sg-nav {
+/* Pill.tsx: an ink pill that grows between its head and full width. */
+.pill {
   position: relative;
-  z-index: 40;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
+  flex: none;
+  overflow: hidden;
   background: var(--ink);
   border-radius: 999px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
-  white-space: nowrap;
   animation: bubble-in 160ms ease-out;
+  transition: width 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-.sg-nav-count {
-  padding: 0 6px 0 10px;
-  color: #fff;
-  font-variant-numeric: tabular-nums;
+/* Sized by its content alone: Pill reads this width to set the shell's. */
+.pill-inner {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  padding: 3px;
+  white-space: nowrap;
+}
+
+/* Revealed by the growing shell; the fade keeps them from reading as cut off mid-grow. */
+.pill:not(.folded) .pill-inner > :not(.pill-head) {
+  animation: pill-reveal 220ms ease-out both;
+}
+
+@keyframes pill-reveal {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill,
+  .pill-inner > * {
+    transition: none;
+    animation: none !important;
+  }
+}
+
+/* Same inverted pill as the per-suggestion actions; labels drop to icons when the gutter is narrow. */
+.sg-nav {
+  z-index: 40;
 }
 
 .sg-nav-of {
@@ -714,7 +739,6 @@ button:disabled {
   background: #3a3a3a;
 }
 
-.sg-nav-count,
 .sg-nav button {
   font-family: var(--mono);
   font-size: 9.5px;
@@ -751,6 +775,25 @@ button:disabled {
 
 .sg-nav .sg-nav-arrow:hover {
   background: #262626;
+  color: #fff;
+}
+
+/* Folded, the bar is just its count. */
+.sg-nav .pill-head {
+  padding: 0 8px 0 10px;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+
+.sg-nav.folded .pill-head {
+  gap: 7px;
+  padding: 0 12px 0 10px;
+  color: #cfcfcf;
+  cursor: pointer;
+}
+
+.sg-nav-total {
   color: #fff;
 }
 
@@ -2610,20 +2653,54 @@ figure.reviewing .fig-box.show-old > .fig-art {
   left: -16px;
   right: -16px;
   padding: 14px 16px 12px;
-  background: var(--bg);
-  border: 1px solid var(--line);
+  /* Dark, so the proposal can't be mistaken for the page it floats over. */
+  background: #111;
+  border: 1px solid #262626;
   border-radius: 12px;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28);
+  color: #ededed;
   transform-origin: top center;
-  /* Long proposals scroll inside the body so the action bar never leaves the card. */
+  /* Long proposals scroll inside the body: the card never buries much of the page under it. */
   display: flex;
   flex-direction: column;
-  max-height: 600px;
+  max-height: 400px;
 }
 
-.doc-content .sg-new:not(.streaming) .sg-pop {
+.doc-content .sg-new:not(.streaming, .settled) .sg-pop {
   animation: bubble-in 160ms ease-out;
 }
+
+/* Opened from the deck's chip, top right: the card grows out of it. */
+.doc-content .sg-new.opening .sg-pop {
+  transform-origin: right top;
+  animation: card-open 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes card-open {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-content .sg-new.opening .sg-pop {
+    animation: none;
+  }
+}
+
+/* The page's palette, inverted for the dark card: headings, lists and insert marks read from these. */
+.doc-content .sg-pop .sg-body {
+  --ink: #f4f4f4;
+  --text: #ededed;
+  --muted: #a3a3a3;
+  --faint: #737373;
+  --line: #2e2e2e;
+  --bg: #111;
+  --add-strong: rgba(25, 194, 92, 0.3);
+  color: var(--text);
+}
+
 
 .doc-content .sg-float {
   position: absolute;
@@ -2632,16 +2709,11 @@ figure.reviewing .fig-box.show-old > .fig-art {
   right: 0;
 }
 
-/* Folded: the change stays pending, marked by the original's red panel and this chip. */
-.doc-content .sg-new.folded .sg-pop {
-  display: none;
-}
-
-/* In the sheet's right margin, level with the original's last line: it never covers text. */
+/* In the sheet's right margin, level with the change under review: it never covers text. */
 .doc-content .sg-chip {
   display: none;
   position: absolute;
-  top: -28px;
+  top: -2px;
   left: calc(100% + 14px);
   align-items: center;
   gap: 6px;
@@ -2659,10 +2731,6 @@ figure.reviewing .fig-box.show-old > .fig-art {
   transform-origin: left center;
   animation: bubble-in 140ms ease-out;
   transition: background 0.12s;
-}
-
-.doc-content .sg-new.folded .sg-chip {
-  display: inline-flex;
 }
 
 .doc-content .sg-chip:hover {
@@ -2706,17 +2774,106 @@ figure.reviewing .fig-box.show-old > .fig-art {
   -webkit-box-decoration-break: clone;
 }
 
+
+/* The actions hang just under the card, on the page, so the card holds only the proposal. */
 .doc-content .sg-foot {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
   display: flex;
   justify-content: flex-end;
-  margin-top: 8px;
+}
+
+/* A removal has nothing to propose: no card, only its actions under the struck text. */
+.doc-content .sg-new.empty .sg-pop {
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
 }
 
 .doc-content .sg-new.empty .sg-foot {
-  margin-top: 0;
+  position: static;
 }
 
-.doc-content .sg-new.streaming .sg-pop {
+/* The deck's chip anchors at the change under review and glides to the next one (suggestions.ts `chipTops`). */
+.doc-content .sg-stack {
+  position: relative;
+  z-index: 6;
+  height: 0;
+  user-select: none;
+}
+
+.doc-content .sg-stack .sg-chip {
+  display: inline-flex;
+}
+
+.doc-content .sg-stack.open .sg-chip svg {
+  transform: rotate(180deg);
+}
+
+/* Changes still to review peek out under the chip. */
+.doc-content .sg-stack.stacked .sg-chip {
+  box-shadow:
+    0 9px 0 -6px #4a4a4a,
+    0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
+.doc-content .sg-stack.stacked.deep .sg-chip {
+  box-shadow:
+    0 9px 0 -6px #4a4a4a,
+    0 18px 0 -12px #8a8a8a,
+    0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
+/* Where a change or its card scrolls to: clear of the sticky navigator. */
+.doc-content :is(.sg-old, .sg-old-cell, .sg-pop) {
+  scroll-margin-top: 18vh;
+}
+
+/* Queued changes stay legible but quiet, so the one under review is the only red on the page. */
+.doc-content .sg-old.sg-waiting,
+.doc-content .sg-old-cell.sg-waiting {
+  background: none;
+  box-shadow: none;
+}
+
+.doc-content .sg-waiting .sg-del,
+.doc-content .sg-old.sg-gone.sg-waiting {
+  color: inherit;
+  text-decoration-color: rgba(200, 38, 26, 0.3);
+  opacity: 0.55;
+}
+
+.doc-content .sg-waiting .sg-del {
+  opacity: 1;
+  color: var(--faint);
+}
+
+@container doc (max-width: 1240px) {
+  .doc-content .sg-stack .sg-chip {
+    left: auto;
+    right: 0;
+    top: -36px;
+  }
+}
+
+.doc-content .sg-deck {
+  padding: 0 6px 0 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  color: #cfcfcf;
+}
+
+.doc-content .sg-deck span {
+  color: #6b6b6b;
+}
+
+/* Only the text dims: a translucent card would show the original through it. */
+.doc-content .sg-new.streaming .sg-body {
   opacity: 0.85;
 }
 
@@ -2756,13 +2913,6 @@ figure.reviewing .fig-box.show-old > .fig-art {
   font-size: 9.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-}
-
-/* Footer of a streaming card: stays put below the body while it scrolls. */
-.doc-content .sg-pop > .sg-writing-label {
-  flex-shrink: 0;
-  margin-top: 10px;
-  color: var(--blue);
 }
 
 /* Old-terminal block cursor, drawn as a glyph so it sits on the text baseline. */
@@ -2820,6 +2970,8 @@ figure.reviewing .fig-box.show-old > .fig-art {
 
 /* Suggestion actions: inverted pill like the selection popover; Accept is the primary. */
 .doc-content .sg-actions {
+  transform-origin: right center;
+  animation: actions-in 240ms cubic-bezier(0.2, 0.7, 0.2, 1) 60ms both;
   display: inline-flex;
   white-space: nowrap;
   align-items: center;
@@ -2870,6 +3022,19 @@ figure.reviewing .fig-box.show-old > .fig-art {
 
 .doc-content .sg-actions .sg-accept:hover {
   background: var(--blue-hover);
+}
+
+@keyframes actions-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-content .sg-actions {
+    animation: none;
+  }
 }
 
 .doc-content .sg-sep {
@@ -3289,31 +3454,35 @@ figure.reviewing .fig-box.show-old > .fig-art {
     flex-direction: column;
     align-items: center;
   }
-  /* One row above the sheet: status left, review right. */
-  .doc-head {
-    display: flex;
-    order: 0;
+  /* One row above the sheet: status left, review centred. The review half is its own zero-height
+     sticky item, not part of a row box, so it outlives the row while the document scrolls. */
+  .doc-left,
+  .doc-side {
     width: 210mm;
     max-width: 100%;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
+    flex: none;
+    padding: 0;
   }
   .doc-left {
     position: static;
-    flex: none;
-    padding: 0;
+    order: 0;
+    justify-content: flex-start;
+    align-items: center;
+    min-height: 32px;
+    margin-bottom: 14px;
   }
   .doc-side {
     container-type: normal;
-    flex: none;
-    position: static;
+    order: -1;
+    height: 0;
     flex-direction: row;
-    justify-content: flex-end;
-    align-items: center;
+    justify-content: center;
+    align-items: flex-start;
     gap: 12px;
-    padding: 0;
+    pointer-events: none;
+  }
+  .doc-side > * {
+    pointer-events: auto;
   }
   .sg-nav-label {
     display: none;
@@ -3337,6 +3506,7 @@ figure.reviewing .fig-box.show-old > .fig-art {
   .rl-v,
   .rl-guides,
   .sg-new,
+  .sg-stack,
   .sg-writing,
   .sg-drawing,
   .page-gap {
@@ -3370,7 +3540,8 @@ figure.reviewing .fig-box.show-old > .fig-art {
 }
 
 @media (max-width: 900px) {
-  .doc-head {
+  .doc-left,
+  .doc-side {
     padding: 0 16px;
   }
   .rl-h,
@@ -3429,6 +3600,66 @@ figure.reviewing .fig-box.show-old > .fig-art {
   margin-top: 2px;
 }
 
+/* Busy signal (lib/throbber.ts): the wordmark's block in a 2×2, lit clockwise with a fading trail. */
+.throbber {
+  display: inline-grid;
+  grid-template-columns: repeat(2, 4px);
+  gap: 2px;
+  color: var(--blue);
+}
+
+.throbber i {
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+  opacity: 0.15;
+  animation: throb 0.96s linear infinite;
+}
+
+.throbber i:nth-child(2) {
+  animation-delay: 0.24s;
+}
+
+.throbber i:nth-child(4) {
+  animation-delay: 0.48s;
+}
+
+.throbber i:nth-child(3) {
+  animation-delay: 0.72s;
+}
+
+@keyframes throb {
+  0% {
+    opacity: 1;
+  }
+  60%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .throbber i {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* In the margin of the line being written: absolute with no top, it keeps that line's height. */
+.doc-content .sg-throb-host {
+  position: relative;
+}
+
+.doc-content .sg-throb {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  height: 1lh;
+  transform: translateX(calc(-100% - 12px));
+  user-select: none;
+  pointer-events: none;
+}
+
 /* Live progress over the original while Claude streams: words it kept go soft, words it dropped are struck
    (.sg-del), what it hasn't reached yet keeps full ink. */
 .doc-content .sg-kept {
@@ -3458,10 +3689,4 @@ figure.reviewing .fig-box.show-old > .fig-art {
 .doc-content .sg-new.sg-cell-end .sg-pop {
   left: auto;
   right: -11px;
-}
-
-.doc-content .sg-new.sg-cell .sg-chip {
-  left: auto;
-  right: -4px;
-  top: 4px;
 }

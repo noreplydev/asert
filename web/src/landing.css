@@ -891,15 +891,15 @@ html:has(.ld) {
 }
 
 /* The new text's card and chip anchor after the empty line they fill; lifted by that line (less the
-   card's padding) they sit on the gap itself. Folded, the chip stays inside the text column. */
+   card's padding) they sit on the gap itself. The deck's chip stays inside the text column. */
 .gen-transition .sg-new .sg-pop {
   top: calc(-1lh - 15px);
 }
 
-.ld-gen-page .sg-new .sg-chip {
+.ld-gen-page .sg-stack .sg-chip {
   left: auto;
   right: 0;
-  top: -25px;
+  top: -2px;
 }
 
 .gen-table .doc-content th {
@@ -1544,10 +1544,10 @@ html:has(.ld) {
     overflow: hidden;
   }
   /* No margin to hang the chip in, nor room for every label on the bar. */
-  .lv .sg-new .sg-chip {
+  .lv .sg-stack .sg-chip {
     left: auto;
     right: 0;
-    top: 6px;
+    top: -34px;
   }
   .lv .sg-new.sg-cell .sg-pop {
     min-width: 0;
