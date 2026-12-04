@@ -20,7 +20,8 @@ node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(
 
 env_value() { grep -hE "^$1=" backend/.env 2>/dev/null | tail -n1 | cut -d= -f2-; }
 [[ -n "$(env_value ANTHROPIC_API_KEY)" ]] || die "ANTHROPIC_API_KEY is missing from backend/.env"
-[[ -n "$(env_value ACCESS_CODE)" ]] || die "ACCESS_CODE is missing from backend/.env: the editor would be open to anyone."
+[[ -n "$(env_value DATABASE_URL)" ]] || die "DATABASE_URL is missing from backend/.env"
+[[ -n "$(env_value AUTH_SECRET)" ]] || die "AUTH_SECRET is missing from backend/.env"
 
 if (( PULL )) && git rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "There are uncommitted changes; commit them or use --no-pull."
@@ -70,7 +71,7 @@ fi
 
 say "Checking it answers through the proxy"
 for _ in {1..40}; do
-  if curl -fsS "http://localhost:$PORT/api/access" >/dev/null 2>&1; then
+  if curl -fsS "http://localhost:$PORT/api/health" >/dev/null 2>&1; then
     say "Ready: http://localhost:$PORT  (editor at /app)"
     exit 0
   fi

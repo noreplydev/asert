@@ -13,7 +13,10 @@ async function stream(path: string, req: unknown, onText: (full: string) => void
     body: JSON.stringify(req),
     signal,
   });
-  if (res.status === 401) throw new Error(await res.text());
+  if (res.status === 401) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? "Your session has expired: reload the page and log in.");
+  }
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
