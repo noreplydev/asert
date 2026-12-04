@@ -22,6 +22,8 @@ env_value() { grep -hE "^$1=" backend/.env 2>/dev/null | tail -n1 | cut -d= -f2-
 [[ -n "$(env_value ANTHROPIC_API_KEY)" ]] || die "ANTHROPIC_API_KEY is missing from backend/.env"
 [[ -n "$(env_value DATABASE_URL)" ]] || die "DATABASE_URL is missing from backend/.env"
 [[ -n "$(env_value AUTH_SECRET)" ]] || die "AUTH_SECRET is missing from backend/.env"
+[[ -n "$(env_value RESEND_API_KEY)" ]] || die "RESEND_API_KEY is missing from backend/.env: login codes would only reach the log."
+[[ -n "$(env_value EMAIL_FROM)" ]] || die "EMAIL_FROM is missing from backend/.env"
 
 if (( PULL )) && git rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "There are uncommitted changes; commit them or use --no-pull."

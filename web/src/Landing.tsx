@@ -307,6 +307,59 @@ const FOOTER_LINKS = [
   { title: "Legal", links: ["Privacy", "Terms", "Cookies"] },
 ];
 
+// Placeholder plans and prices until the real ones are set.
+const PLANS = [
+  {
+    name: "Free",
+    price: "$0",
+    per: "forever",
+    blurb: "For trying it on your own documents.",
+    features: ["3 documents", "50 AI edits a month", "Export to PDF and Markdown"],
+    cta: "Start writing",
+  },
+  {
+    name: "Pro",
+    price: "$12",
+    per: "per month",
+    blurb: "For writing with the AI every day.",
+    features: ["Unlimited documents", "Unlimited AI edits", "Connect your own agents", "Full change history"],
+    cta: "Start with Pro",
+    featured: true,
+  },
+  {
+    name: "Team",
+    price: "$24",
+    per: "per member, per month",
+    blurb: "For documents a team reviews together.",
+    features: ["Everything in Pro", "Shared documents", "Review suggestions together", "Priority support"],
+    cta: "Start with Team",
+  },
+];
+
+function Pricing() {
+  return (
+    <div className="ld-plans">
+      {PLANS.map((plan) => (
+        <article key={plan.name} className={plan.featured ? "ld-plan featured" : "ld-plan"}>
+          <h3>{plan.name}</h3>
+          <p className="ld-plan-price">
+            <strong>{plan.price}</strong> <span>{plan.per}</span>
+          </p>
+          <p className="ld-plan-blurb">{plan.blurb}</p>
+          <ul>
+            {plan.features.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+          <a className="ld-plan-cta" href={APP}>
+            {plan.cta}
+          </a>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 const NAME = "asert";
 
 /**
@@ -612,6 +665,7 @@ export function Landing() {
         <nav className="ld-nav" aria-label="Sections">
           <a href="#use-cases">Use cases</a>
           <a href="#generate">Generate</a>
+          <a href="#pricing">Pricing</a>
         </nav>
         <a className="ld-brand" href="/" aria-label="Home">
           <span className="ld-mark" aria-hidden="true" />
@@ -707,6 +761,16 @@ export function Landing() {
           <AgentProposal />
         </section>
 
+        <section className="ld-split stacked" id="pricing" aria-labelledby="ld-pricing">
+          <div className="ld-split-copy">
+            <p className="ld-eyebrow" id="ld-pricing">
+              Pricing
+            </p>
+            <h2 className="ld-h2">Pay for the documents, not the seats.</h2>
+            <p className="ld-body">Start free. Upgrade when the AI becomes part of how you write.</p>
+          </div>
+          <Pricing />
+        </section>
 
         <section className="ld-final" aria-labelledby="ld-final">
           <h2 id="ld-final">Start your next document.</h2>

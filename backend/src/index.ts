@@ -1,9 +1,10 @@
 import express from "express";
-import { acceptAnyEmail } from "./auth/challenge.ts";
+import { createEmailOtp } from "./auth/challenge.ts";
 import { createAuth } from "./auth/routes.ts";
 import { createStorage } from "./db/index.ts";
 import { createEditHandler } from "./edit.ts";
 import { createFigureHandler } from "./figure.ts";
+import { consoleMailer, createResendMailer } from "./mailing/index.ts";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -22,7 +23,13 @@ await storage.connect().catch((err: unknown) => {
   console.error(`Can't reach the database at DATABASE_URL: ${err instanceof Error ? (err.cause ?? err).toString() : err}`);
   process.exit(1);
 });
-const auth = createAuth({ users: storage.users, secret: authSecret, challenge: acceptAnyEmail });
+
+const resendKey = process.env.RESEND_API_KEY;
+if (!resendKey) console.warn("RESEND_API_KEY is not set: login codes go to this log instead of an inbox.");
+const mailer = resendKey ? createResendMailer(resendKey, required("EMAIL_FROM")) : consoleMailer;
+
+const challenge = createEmailOtp({ mailer, secret: authSecret });
+const auth = createAuth({ users: storage.users, secret: authSecret, challenge });
 
 const app = express();
 app.disable("x-powered-by");

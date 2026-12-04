@@ -1439,3 +1439,112 @@ html:has(.ld) {
     white-space: nowrap;
   }
 }
+
+/* ---- pricing ----- */
+.ld-plans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 1040px;
+}
+
+.ld-plan {
+  display: flex;
+  flex-direction: column;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+  text-align: left;
+}
+
+/* The editor's AI-prompt surface, the same dark box the sign-in uses. */
+.ld-plan.featured {
+  border-color: #2a2a2a;
+  background: #141414;
+  color: #f2f2f2;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.ld .ld-plan h3 {
+  margin: 0 0 18px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ld-plan-price {
+  margin: 0 0 8px;
+}
+
+.ld-plan-price strong {
+  font-family: "Manrope", var(--sans);
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.ld-plan-price span,
+.ld-plan-blurb {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.ld-plan.featured .ld-plan-price span,
+.ld-plan.featured .ld-plan-blurb {
+  color: #8a8a8a;
+}
+
+.ld-plan-blurb {
+  margin: 0 0 24px;
+}
+
+.ld-plan ul {
+  flex: 1;
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.ld-plan li {
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.ld-plan.featured li {
+  border-top-color: #2a2a2a;
+}
+
+.ld .ld-plan-cta {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--ink);
+  font-size: 14px;
+  color: #fff;
+  text-decoration: none;
+  transition: background 0.15s;
+}
+
+.ld-plan-cta:hover {
+  background: #262626;
+}
+
+.ld-plan.featured .ld-plan-cta {
+  background: var(--blue);
+}
+
+.ld-plan.featured .ld-plan-cta:hover {
+  background: #0047d6;
+}
+
+@media (max-width: 860px) {
+  .ld-plans {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 420px;
+  }
+}
