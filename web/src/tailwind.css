@@ -1,0 +1,30 @@
+/* No preflight: its reset would restyle every hand-written component. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-hover: var(--hover);
+  --color-blue: var(--blue);
+  --color-blue-hover: var(--blue-hover);
+  --color-blue-soft: var(--blue-soft);
+  --color-add: var(--add);
+  --color-add-rail: var(--add-rail);
+  --color-add-bg: var(--add-bg);
+  --color-add-strong: var(--add-strong);
+  --color-del: var(--del);
+  --color-del-rail: var(--del-rail);
+  --color-del-bg: var(--del-bg);
+  --color-del-strong: var(--del-strong);
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+}

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { AccessGate } from "./components/AccessGate";
 import { Landing } from "./Landing";
 import { Workspace } from "./Workspace";
+import "./tailwind.css";
 import "./styles.css";
 
 /** The editor lives under /app; /pricing and /for/<audience> have their own pages; every other path is the landing. */
