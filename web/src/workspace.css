@@ -1,0 +1,152 @@
+.workspace {
+  position: relative;
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+}
+
+.workspace-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.menu-slot {
+  display: contents;
+}
+
+.tab-slot {
+  display: contents;
+}
+
+/* styles.css's `.tab + .tab`, which the slots around each portaled tab no longer let match. */
+.tab-slot + .tab-slot > .tab {
+  border-left: none;
+}
+
+.panes {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Tabs behind keep their layout, not just their state: the paginator measures sheets even while a request writes into a hidden one. */
+.pane {
+  position: absolute;
+  inset: 0;
+}
+
+.pane:not(.active) {
+  visibility: hidden;
+}
+
+/* The landing's closing section: the empty tab sits on the plain page, nothing behind it. */
+.workspace-home {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: var(--bg);
+}
+
+.workspace-empty {
+  text-align: center;
+  color: var(--ink);
+}
+
+.workspace-empty h1 {
+  margin: 0;
+  font-family: "Manrope", var(--sans);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.workspace-empty p {
+  margin: 10px 0 28px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+/* The landing's closing empty tab (.ld-start), so naming a document reads the same in both places. */
+.workspace-start {
+  width: min(560px, 80vw);
+}
+
+.workspace-start .tabbar {
+  position: relative;
+  justify-content: center;
+  height: 44px;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace-start .tabbar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 30%, var(--line-strong) 70%, transparent);
+}
+
+.workspace-start .tab {
+  z-index: 1;
+  flex: 0 0 min(280px, 70%);
+  padding: 0 16px;
+  border-top: 1px solid var(--line-strong);
+  border-left-color: var(--line-strong);
+  border-right-color: var(--line-strong);
+  cursor: text;
+  text-align: left;
+}
+
+.workspace-start .title {
+  font-size: 15px;
+  caret-color: var(--ink);
+}
+
+.workspace-start .tab-new {
+  position: absolute;
+  left: calc(50% + min(140px, 35%) + 6px);
+  top: 50%;
+  margin: 0;
+  translate: 0 -50%;
+}
+
+.workspace-notice {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 8px 8px 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  font-size: 13px;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.workspace-notice button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 11px;
+}

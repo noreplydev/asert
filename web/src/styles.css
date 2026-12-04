@@ -825,53 +825,6 @@ button:disabled {
   background: var(--bg);
 }
 
-.tab-open {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: none;
-  background: transparent;
-  font-family: var(--sans);
-  font-size: 13.5px;
-  font-weight: 400;
-  letter-spacing: -0.005em;
-  color: inherit;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tab-untitled {
-  color: var(--faint);
-}
-
-.tab-close {
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--faint);
-  opacity: 0;
-  transition: opacity 0.12s, background 0.12s, color 0.12s;
-}
-
-.tab.active .tab-close,
-.tab:hover .tab-close,
-.tab-close:focus-visible {
-  opacity: 1;
-}
-
-.tab-close:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--ink);
-}
-
 .tab-new {
   align-self: center;
   display: grid;
@@ -927,9 +880,8 @@ button:disabled {
   outline: none;
 }
 
-/* Hover hints the title is editable; gone once editing starts. */
-.title:hover:not(:focus),
-.tab-open:hover:not(:disabled) {
+/* Hover hints the title is editable; not on tabs, where a click switches and a double-click renames. */
+.title:hover:not(:focus) {
   text-decoration: underline;
   text-decoration-color: var(--faint);
   text-decoration-thickness: 1px;

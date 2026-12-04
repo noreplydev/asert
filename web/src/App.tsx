@@ -1,15 +1,15 @@
 import type { ChainedCommands } from "@tiptap/core";
-import { Plus, X } from "lucide-react";
 import { type EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AsciiField } from "./components/AsciiField";
 import { Anchored } from "./components/Anchored";
 import { type FigureAttrs, FigurePanel } from "./components/FigurePanel";
 import { SideAnchor } from "./components/SideAnchor";
 import { TablePanel } from "./components/TablePanel";
 import { SuggestionNav } from "./components/SuggestionNav";
-import { TitleField } from "./components/TitleField";
+import { DocTab } from "./components/DocTab";
 import { type BlockRange, Editor, countBlocks } from "./components/Editor";
 import { InlinePrompt, type Quick } from "./components/InlinePrompt";
 import { type Menu, MenuBar } from "./components/MenuBar";
@@ -22,7 +22,7 @@ import { extractHtml, snapshotHtml } from "./lib/htmlFigure";
 import { loadMargins, saveMargins } from "./lib/margins";
 import { pageBreaks, printDocument } from "./lib/print";
 import { type CellRef, canonicalize, markCell, plainText, replaceCell, serializeBlock, serializeDoc, stripFences } from "./lib/blocks";
-import { type Doc, createDoc, getDoc, listDocs, loadDoc, loadTabs, saveDoc, saveTabs } from "./lib/storage";
+import { type Doc, type DocSummary, saveDoc } from "./lib/documents";
 import {
   type SuggestionState,
   acceptSuggestions,
@@ -120,9 +120,39 @@ function fileName(title: string): string {
 
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export default function App() {
-  const [doc, setDoc] = useState<Doc>(loadDoc);
-  const [tabs, setTabs] = useState<string[]>(() => loadTabs(doc.id));
+type SaveState = "saved" | "saving" | "unsaved" | "failed";
+
+const SAVE_LABEL: Record<SaveState, string> = {
+  saved: "Guardado",
+  saving: "Guardando…",
+  unsaved: "Sin guardar",
+  failed: "No se pudo guardar",
+};
+
+/** Quiet time after the last keystroke before the document is sent. */
+const SAVE_DELAY = 800;
+
+interface Props {
+  /** Mounted once per document: the workspace keys the editor by its id. */
+  initial: Doc;
+  /** The user's other documents, for File → Open recent. */
+  docs: DocSummary[];
+  onTitle: (title: string) => void;
+  onSaved: (updatedAt: number) => void;
+  onNew: () => void;
+  onOpen: (id: string) => void;
+  onClose: () => void;
+  onBusy: (busy: boolean) => void;
+  /** The tab in front: it alone drives the workspace's menu bar and answers Esc. */
+  active: boolean;
+  /** The workspace's menu bar, which stays put while documents open and close beneath it. */
+  menuSlot: HTMLElement | null;
+  /** This document's place in the workspace's tab strip. */
+  tabSlot: HTMLElement | null;
+}
+
+export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, menuSlot, tabSlot }: Props) {
+  const [doc, setDoc] = useState<Doc>(initial);
   const [range, setRange] = useState<BlockRange | null>(null);
   /** Requests in flight; several can run at once on different blocks. */
   const [running, setRunning] = useState(0);
@@ -132,6 +162,8 @@ export default function App() {
   const [cursor, setCursor] = useState(0);
   const [showToolbar, setShowToolbar] = useState(true);
   const [showAscii, setShowAscii] = useState(true);
+  // A brand-new document opens with its name to fill in; a tab restored behind others must not steal focus.
+  const [startRenaming] = useState(() => active && initial.title === "");
   const controllers = useRef(new Set<AbortController>());
   const stopAll = () => controllers.current.forEach((c) => c.abort());
   /**
@@ -145,10 +177,54 @@ export default function App() {
 
   const pending = suggestions.hunks.filter((h) => !h.streaming);
 
+  const [save, setSave] = useState<SaveState>("saved");
+  const latest = useRef(doc);
+  const dirty = useRef(false);
+  /** Saves run one after another, so an older one can never land after a newer one. */
+  const queue = useRef(Promise.resolve());
+
+  const flush = () => {
+    if (!dirty.current) return queue.current;
+    dirty.current = false;
+    const { id, title, content, suggestions } = latest.current;
+    setSave("saving");
+    queue.current = queue.current.then(() =>
+      saveDoc(id, { title, content, suggestions: suggestions ?? [] }).then(
+        (updatedAt) => {
+          onSaved(updatedAt);
+          if (!dirty.current) setSave("saved");
+        },
+        (err: unknown) => {
+          dirty.current = true;
+          setSave("failed");
+          setError(`No se pudo guardar el documento: ${err instanceof Error ? err.message : String(err)}`);
+        },
+      ),
+    );
+    return queue.current;
+  };
+
   useEffect(() => {
-    if (!saveDoc(doc)) setError("El navegador no tiene espacio para guardar este documento: los últimos cambios se perderán al cerrar. Quita alguna imagen para liberar espacio.");
+    if (doc === latest.current) return;
+    latest.current = doc;
+    dirty.current = true;
+    setSave("unsaved");
+    const timer = setTimeout(flush, SAVE_DELAY);
+    return () => clearTimeout(timer);
   }, [doc]);
-  useEffect(() => saveTabs(tabs), [tabs]);
+
+  // Leaving the document (another one, or the home) sends what the timer hadn't yet.
+  useEffect(() => () => void flush(), []);
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty.current || save === "saving") e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [save]);
+
+  useEffect(() => onBusy(busy), [busy]);
 
   const [margins, setMargins] = useState(loadMargins);
   /** The drawing under a node selection, for the inspector; null when anything else is selected. */
@@ -158,13 +234,13 @@ export default function App() {
 
   // With no status chip, Esc is how a running request is stopped (also IA → Detener).
   useEffect(() => {
-    if (!busy) return;
+    if (!busy || !active) return;
     const stop = (e: KeyboardEvent) => {
       if (e.key === "Escape") stopAll();
     };
     window.addEventListener("keydown", stop);
     return () => window.removeEventListener("keydown", stop);
-  }, [busy]);
+  }, [busy, active]);
 
   /**
    * Registers a request (for Esc / Detener and the running count), or refuses it when Claude is
@@ -201,7 +277,10 @@ export default function App() {
     };
   }
 
-  const updateDoc = (patch: Partial<Doc>) => setDoc((d) => ({ ...d, ...patch, updatedAt: Date.now() }));
+  const updateDoc = (patch: Partial<Doc>) => {
+    if (patch.title !== undefined) onTitle(patch.title);
+    setDoc((d) => ({ ...d, ...patch, updatedAt: Date.now() }));
+  };
 
   const live = editorRef.current;
   const blockCount = range && live && !live.isDestroyed && range.end < live.state.doc.childCount ? countBlocks(live.state.doc, range) : 0;
@@ -512,32 +591,6 @@ export default function App() {
     if (editor && !editor.isDestroyed) fn(editor.chain().focus()).run();
   };
 
-  /** Shows a document, opening it as the last tab if it isn't open yet. */
-  function switchTo(next: Doc) {
-    setTabs((t) => (t.includes(next.id) ? t : [...t, next.id]));
-    setDoc(next);
-    setRange(null);
-    setInline(null);
-  }
-
-  function openTab(id: string) {
-    if (id === doc.id) return;
-    const next = getDoc(id);
-    if (next) switchTo(next);
-  }
-
-  /** Closing the active tab moves to its right neighbour, or the left one at the end. */
-  function closeTab(id: string) {
-    if (tabs.length < 2) return;
-    const i = tabs.indexOf(id);
-    const rest = tabs.filter((t) => t !== id);
-    setTabs(rest);
-    if (id === doc.id) {
-      const next = getDoc(rest[Math.min(i, rest.length - 1)]);
-      if (next) switchTo(next);
-    }
-  }
-
   async function print() {
     const editor = editorRef.current;
     if (!editor || editor.isDestroyed) return;
@@ -581,28 +634,26 @@ export default function App() {
     if (url) run((c) => c.extendMarkRange("link").setLink({ href: url }))();
   }
 
-  const titles = new Map(listDocs().map((d) => [d.id, d.title]));
-  const recent = listDocs()
+  const recent = docs
     .filter((d) => d.id !== doc.id)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 8);
 
   const menus: Menu[] = [
     {
       label: "Archivo",
       items: [
-        { label: "Nuevo documento", disabled: busy, onSelect: () => switchTo(createDoc()) },
+        { label: "Nuevo documento", disabled: busy, onSelect: onNew },
         {
           label: "Abrir reciente",
           disabled: busy,
           empty: "No hay otros documentos",
           items: recent.map((d) => ({
             label: d.title || "Sin título",
-            onSelect: () => {
-              const full = getDoc(d.id);
-              if (full) switchTo(full);
-            },
+            onSelect: () => onOpen(d.id),
           })),
         },
+        { label: "Cerrar documento", disabled: busy, onSelect: onClose },
         "sep",
         {
           label: "Descargar",
@@ -724,61 +775,19 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="brandbar">
-        <MenuBar menus={menus} />
-      </header>
+      {active && menuSlot && createPortal(<MenuBar menus={menus} />, menuSlot)}
 
-      <div className="tabbar">
-        {tabs.map((id) => {
-          const active = id === doc.id;
-          const title = active ? doc.title : (titles.get(id) ?? "");
-          return (
-            <div
-              key={id}
-              className={`tab ${active ? "active" : ""} ${busy && !active ? "locked" : ""}`}
-              onMouseDown={(e) => {
-                // Middle click closes, as in browsers.
-                if (e.button === 1) {
-                  e.preventDefault();
-                  if (!busy) closeTab(id);
-                }
-              }}
-            >
-              {active ? (
-                <TitleField
-                  value={doc.title}
-                  onChange={(title) => updateDoc({ title })}
-                  onDone={() => editorRef.current?.commands.focus("start")}
-                />
-              ) : (
-                <button className="tab-open" title={title || undefined} disabled={busy} onClick={() => openTab(id)}>
-                  {title || <span className="tab-untitled">Documento sin título</span>}
-                </button>
-              )}
-              {tabs.length > 1 && (
-                <button
-                  className="tab-close"
-                  title="Cerrar pestaña"
-                  aria-label={`Cerrar ${title || "Documento sin título"}`}
-                  disabled={busy}
-                  onClick={() => closeTab(id)}
-                >
-                  <X size={13} strokeWidth={1.75} />
-                </button>
-              )}
-            </div>
-          );
-        })}
-        <button
-          className="tab-new"
-          title="Nuevo documento"
-          aria-label="Nuevo documento"
-          disabled={busy}
-          onClick={() => switchTo(createDoc())}
-        >
-          <Plus size={15} strokeWidth={1.75} />
-        </button>
-      </div>
+      <DocTab
+        slot={tabSlot}
+        title={doc.title}
+        active={active}
+        pending={pending.length}
+        startRenaming={startRenaming}
+        closeDisabled={busy}
+        onRename={(title) => updateDoc({ title })}
+        onRenamed={() => editorRef.current?.commands.focus()}
+        onClose={onClose}
+      />
 
       <div className="body">
         <main className="main">
@@ -792,7 +801,7 @@ export default function App() {
                   <div className="doc-meta">
                     <span>{wordCount(doc.content)} palabras</span>
                     <span className="dot" />
-                    <span>Guardado</span>
+                    <span className={`save-${save}`}>{SAVE_LABEL[save]}</span>
                   </div>
                 </div>
                 <div className="doc-side">

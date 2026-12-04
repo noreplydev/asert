@@ -1,8 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
 import { AccessGate } from "./components/AccessGate";
 import { Landing } from "./Landing";
+import { Workspace } from "./Workspace";
 import "./styles.css";
 
 /** The editor lives under /app; /pricing and /for/<audience> have their own pages; every other path is the landing. */
@@ -16,7 +16,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {inApp ? (
       <AccessGate>
-        <App />
+        <Workspace />
       </AccessGate>
     ) : (
       <Landing page={page} forSlug={forSlug} />
