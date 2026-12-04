@@ -1,6 +1,9 @@
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IncomingMessage } from "node:http";
 import Anthropic from "@anthropic-ai/sdk";
+import type { Request, Response } from "express";
+import type { User } from "./db/storage.ts";
 import type { EditRequest, Reference, StreamEvent } from "./protocol.ts";
+import type { Quota } from "./quota.ts";
 
 const MODEL = "claude-opus-5-5";
 
@@ -107,11 +110,14 @@ interface Route<T> {
   maxTokens: number;
 }
 
-/** POST JSON in, Claude's reply streamed back as NDJSON `StreamEvent`s. */
-export function createClaudeHandler<T>(apiKey: string | undefined, route: Route<T>) {
+/**
+ * POST JSON in, Claude's reply streamed back as NDJSON `StreamEvent`s. Expects requireUser in front; only a reply
+ * that ends in `done` costs the user an edit.
+ */
+export function createClaudeHandler<T>(apiKey: string | undefined, quota: Quota, route: Route<T>) {
   let client: Anthropic | undefined;
 
-  return async (req: IncomingMessage, res: ServerResponse) => {
+  return async (req: Request, res: Response) => {
     if (req.method !== "POST") {
       res.statusCode = 405;
       res.end();
@@ -133,6 +139,12 @@ export function createClaudeHandler<T>(apiKey: string | undefined, route: Route<
       return;
     }
 
+    const held = await quota.reserve(res.locals.user as User);
+    if (!held.ok) {
+      res.status(402).json({ error: held.error });
+      return;
+    }
+
     res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache");
     const send = (e: StreamEvent) => res.write(JSON.stringify(e) + "\n");
@@ -142,32 +154,27 @@ export function createClaudeHandler<T>(apiKey: string | undefined, route: Route<
         message: apiKey ? describeError(err) : `ANTHROPIC_API_KEY is missing from backend/.env. (${describeError(err)})`,
       });
 
+    let delivered = false;
     try {
       // Lazy so the server boots without a key; without one the SDK falls back to env / `ant auth` profile.
       client ??= new Anthropic(apiKey ? { apiKey } : {});
-    } catch (err) {
-      fail(err);
-      res.end();
-      return;
-    }
 
-    const stream = client.beta.messages.stream({
-      model: MODEL,
-      max_tokens: route.maxTokens,
-      output_config: { effort: "medium" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system: route.system,
-      messages: [{ role: "user", content: userContent(route.prompt(body), references) }],
-    });
+      const stream = client.beta.messages.stream({
+        model: MODEL,
+        max_tokens: route.maxTokens,
+        output_config: { effort: "medium" },
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        system: route.system,
+        messages: [{ role: "user", content: userContent(route.prompt(body), references) }],
+      });
 
-    res.on("close", () => {
-      if (!res.writableEnded) stream.abort();
-    });
+      res.on("close", () => {
+        if (!res.writableEnded) stream.abort();
+      });
 
-    stream.on("text", (delta) => send({ type: "text", text: delta }));
+      stream.on("text", (delta) => send({ type: "text", text: delta }));
 
-    try {
       const final = await stream.finalMessage();
       if (final.stop_reason === "refusal") {
         send({ type: "error", message: "The AI declined the request." });
@@ -175,14 +182,16 @@ export function createClaudeHandler<T>(apiKey: string | undefined, route: Route<
         send({ type: "error", message: "The response was cut off for length." });
       } else {
         send({ type: "done", model: final.model });
+        delivered = true;
       }
     } catch (err) {
-      if (err instanceof Anthropic.APIUserAbortError) return;
-      fail(err);
+      if (!(err instanceof Anthropic.APIUserAbortError)) fail(err);
+    } finally {
+      if (!delivered) await held.release().catch((err) => console.error("edit not released:", err));
     }
     res.end();
   };
 }
 
-export const createEditHandler = (apiKey: string | undefined) =>
-  createClaudeHandler(apiKey, { validate: isEditRequest, system: SYSTEM, prompt: buildPrompt, maxTokens: 64000 });
+export const createEditHandler = (apiKey: string | undefined, quota: Quota) =>
+  createClaudeHandler(apiKey, quota, { validate: isEditRequest, system: SYSTEM, prompt: buildPrompt, maxTokens: 64000 });

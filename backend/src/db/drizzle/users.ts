@@ -6,7 +6,12 @@ import { users } from "./schema.ts";
 // Postgres rejects a malformed uuid with an error; to callers it is just an id that matches nothing.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const toUser = (row: typeof users.$inferSelect): User => ({ id: row.id, email: row.email, createdAt: row.createdAt });
+const toUser = (row: typeof users.$inferSelect): User => ({
+  id: row.id,
+  email: row.email,
+  plan: row.plan,
+  createdAt: row.createdAt,
+});
 
 export function createUserRepository(db: PgDatabase<PgQueryResultHKT, Record<string, unknown>>): UserRepository {
   return {

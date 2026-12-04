@@ -6,7 +6,7 @@ import { createSessions, SESSION_COOKIE, SESSION_MAX_AGE } from "./session.ts";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const publicUser = (user: User) => ({ id: user.id, email: user.email });
+const publicUser = (user: User) => ({ id: user.id, email: user.email, plan: user.plan });
 
 function readEmail(req: Request): string | null {
   const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";

@@ -5,6 +5,7 @@ import { createStorage } from "./db/index.ts";
 import { createEditHandler } from "./edit.ts";
 import { createFigureHandler } from "./figure.ts";
 import { consoleMailer, createResendMailer } from "./mailing/index.ts";
+import { createQuota } from "./quota.ts";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -30,6 +31,7 @@ const mailer = resendKey ? createResendMailer(resendKey, required("EMAIL_FROM"))
 
 const challenge = createEmailOtp({ mailer, secret: authSecret });
 const auth = createAuth({ users: storage.users, secret: authSecret, challenge });
+const quota = createQuota(storage.usage);
 
 const app = express();
 app.disable("x-powered-by");
@@ -37,8 +39,9 @@ app.disable("x-powered-by");
 // No express.json(): the handlers read the body themselves, and its 100kb default would reject the PDFs.
 // Paths as the proxy forwards them: it strips the /api the browser calls.
 app.get("/health", (_req, res) => res.sendStatus(204));
-app.post("/edit", auth.requireUser, createEditHandler(apiKey));
-app.post("/figure", auth.requireUser, createFigureHandler(apiKey));
+app.post("/edit", auth.requireUser, createEditHandler(apiKey, quota));
+app.post("/figure", auth.requireUser, createFigureHandler(apiKey, quota));
+app.get("/usage", auth.requireUser, quota.show);
 app.use("/auth", auth.router);
 
 app.listen(port, () => console.log(`backend on http://localhost:${port}`));

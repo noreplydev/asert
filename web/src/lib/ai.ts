@@ -13,9 +13,10 @@ async function stream(path: string, req: unknown, onText: (full: string) => void
     body: JSON.stringify(req),
     signal,
   });
-  if (res.status === 401) {
+  // Logged out or out of edits: the backend's message is written for the person, not the developer.
+  if (res.status === 401 || res.status === 402) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? "Your session has expired: reload the page and log in.");
+    throw new Error(body.error ?? `HTTP ${res.status}`);
   }
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
 
