@@ -1,6 +1,7 @@
 import {
   Baseline,
   Bold,
+  Check,
   ChevronDown,
   Ellipsis,
   Highlighter,
@@ -23,6 +24,10 @@ import type { Editor } from "@tiptap/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { siClaude, siCursor, siGithubcopilot, siGooglegemini, siMistralai, siPerplexity } from "simple-icons";
 import { AsciiField } from "./components/AsciiField";
+import { Faq } from "./components/Faq";
+import { ForPage, PERSONAS } from "./UseCasesPage";
+import { NICHES } from "./niches";
+import { STORIES } from "./stories";
 import { LiveDemo, type Script } from "./components/LiveDemo";
 import { Rulers } from "./components/Rulers";
 import { SideAnchor } from "./components/SideAnchor";
@@ -262,6 +267,47 @@ const CASES: { label: string; headline: string; text: string; tone: string; wide
   },
 ];
 
+// The landing's tiles, plus pages only the "asert for" pages show.
+const VISUALS = {
+  ...Object.fromEntries(CASES.map((c) => [c.label, c])),
+  Business: {
+    tone: "ink",
+    page: (
+      <>
+        <h4>Q4 plan — one page</h4>
+        <p>
+          <del>We hope to maybe</del> <ins>We will</ins> launch in two markets and cut onboarding to one day.
+        </p>
+        <table>
+          <tbody>
+            <tr>
+              <th>Goal</th>
+              <th>Owner</th>
+              <th>Due</th>
+            </tr>
+            <tr>
+              <td>Launch ES</td>
+              <td>Ops</td>
+              <td>Oct</td>
+            </tr>
+            <tr>
+              <td>Launch MX</td>
+              <td>Sales</td>
+              <td>Nov</td>
+            </tr>
+          </tbody>
+        </table>
+      </>
+    ),
+  },
+};
+
+const PAGE_TITLES = {
+  home: "Build documents in minutes, not hours",
+  pricing: "Pricing · asert",
+  for: "",
+};
+
 /** OpenAI's mark, from LobeHub's icon set (@lobehub/icons-static-svg, MIT); Simple Icons dropped it. */
 const OPENAI_MARK = "M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z";
 
@@ -299,66 +345,119 @@ function AgentLogos() {
   );
 }
 
-/** A full footer's worth of places, ahead of the pages behind them: plain text until each page exists. */
+/** A full footer's worth of places, ahead of the pages behind them: plain text until each page exists in FOOTER_PAGES. */
 const FOOTER_LINKS = [
-  { title: "Product", links: ["Changelog", "Roadmap", "Pricing"] },
+  { title: "Product", links: ["Pricing", "Changelog", "Roadmap"] },
+  { title: "asert for", links: PERSONAS.map((p) => p.audience[0].toUpperCase() + p.audience.slice(1)) },
   { title: "Resources", links: ["Docs", "Guides", "Help center"] },
   { title: "Company", links: ["About", "Blog", "Careers", "Contact"] },
   { title: "Legal", links: ["Privacy", "Terms", "Cookies"] },
 ];
 
-// Placeholder plans and prices until the real ones are set.
+const CONTACT = "mailto:syn@creators.industries?subject=asert%20for%20teams";
+
+// Placeholder plans and prices until the real ones are set. AI edits are capped: each one costs tokens.
 const PLANS = [
   {
     name: "Free",
     price: "$0",
     per: "forever",
     blurb: "For trying it on your own documents.",
-    features: ["3 documents", "50 AI edits a month", "Export to PDF and Markdown"],
+    lead: "Includes:",
+    features: ["3 documents", "50 edits a month", "Every change as a suggestion", "Export to PDF and Markdown"],
     cta: "Start writing",
   },
   {
     name: "Pro",
     price: "$12",
     per: "per month",
-    blurb: "For writing with the AI every day.",
-    features: ["Unlimited documents", "Unlimited AI edits", "Connect your own agents", "Full change history"],
+    blurb: "For writing every day.",
+    lead: "Everything in Free, and:",
+    features: ["Unlimited documents", "1,000 edits a month", "Connect your own agents", "Full change history"],
     cta: "Start with Pro",
     featured: true,
   },
   {
     name: "Team",
-    price: "$24",
-    per: "per member, per month",
+    price: "Custom",
+    per: "for your team's size",
     blurb: "For documents a team reviews together.",
-    features: ["Everything in Pro", "Shared documents", "Review suggestions together", "Priority support"],
-    cta: "Start with Team",
+    lead: "Everything in Pro, and:",
+    features: ["Edits sized to your team", "Shared documents", "Review suggestions together", "Priority support"],
+    cta: "Contact us",
+    href: CONTACT,
   },
+];
+
+// Bought on top of any plan when a month's edits run out.
+const PACKS = [
+  { edits: "500", price: "$5" },
+  { edits: "2,000", price: "$15" },
+  { edits: "5,000", price: "$30" },
+];
+
+const FAQ: [string, string][] = [
+  ["What counts as an edit?", "Each change proposed to your document, accepted or not. Reading, undoing and your own typing are free."],
+  ["What happens when I run out?", "Top up with an edit pack and keep going; packs never expire. Or wait for next month's edits."],
+  ["Can I switch plans later?", "Any time. Upgrades apply at once; downgrades at the end of the period you paid for."],
+  ["Do my agents use edits?", "Only the changes they propose through asert. Their own usage is billed by their provider."],
 ];
 
 function Pricing() {
   return (
-    <div className="ld-plans">
-      {PLANS.map((plan) => (
-        <article key={plan.name} className={plan.featured ? "ld-plan featured" : "ld-plan"}>
-          <h3>{plan.name}</h3>
-          <p className="ld-plan-price">
-            <strong>{plan.price}</strong> <span>{plan.per}</span>
-          </p>
-          <p className="ld-plan-blurb">{plan.blurb}</p>
-          <ul>
-            {plan.features.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-          <a className="ld-plan-cta" href={APP}>
-            {plan.cta}
-          </a>
-        </article>
-      ))}
+    <div className="ld-pricing-body">
+      <div className="ld-plans">
+        {PLANS.map((plan) => {
+          return (
+            <article key={plan.name} className={plan.featured ? "ld-plan featured" : "ld-plan"}>
+              <h3>
+                {plan.name}
+                {plan.featured && <span className="ld-plan-tag">Recommended</span>}
+              </h3>
+              <p className="ld-plan-price">
+                <strong>{plan.price}</strong> <span>{plan.per}</span>
+              </p>
+              <p className="ld-plan-blurb">{plan.blurb}</p>
+              <a className="ld-plan-cta" href={plan.href ?? APP}>
+                {plan.cta}
+              </a>
+              <p className="ld-plan-lead">{plan.lead}</p>
+              <ul>
+                {plan.features.map((f) => (
+                  <li key={f}>
+                    <Check size={14} strokeWidth={2} aria-hidden="true" />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+            </article>
+          );
+        })}
+      </div>
+      <section className="ld-packs" aria-labelledby="ld-packs">
+        <div>
+          <h2 id="ld-packs">Ran out of edits?</h2>
+          <p>Top up with a pack instead of waiting for next month. Packs work on any plan and never expire.</p>
+        </div>
+        <ul>
+          {PACKS.map((pack) => (
+            <li key={pack.edits}>
+              <strong>{pack.edits}</strong>
+              <span>edits</span>
+              <em>{pack.price}</em>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <Faq items={FAQ} />
     </div>
   );
 }
+
+const FOOTER_PAGES: Record<string, string> = {
+  Pricing: "/pricing",
+  ...Object.fromEntries(PERSONAS.map((p) => [p.audience[0].toUpperCase() + p.audience.slice(1), `/for/${p.slug}`])),
+};
 
 const NAME = "asert";
 
@@ -399,7 +498,6 @@ function Footer() {
           <p className="ld-footer-tagline">Documents you write with AI, and every change still yours.</p>
           {/* The editor's suggestion bar, Start writing in Accept's blue. */}
           <nav className="ld-footer-bar" aria-label="Get started">
-            <a href="#use-cases">Use cases</a>
             <a href={APP} className="accept">
               Start writing
             </a>
@@ -409,9 +507,15 @@ function Footer() {
           {FOOTER_LINKS.map((col) => (
             <div key={col.title}>
               <h3>{col.title}</h3>
-              {col.links.map((label) => (
-                <span key={label}>{label}</span>
-              ))}
+              {col.links.map((label) =>
+                FOOTER_PAGES[label] ? (
+                  <a key={label} href={FOOTER_PAGES[label]}>
+                    {label}
+                  </a>
+                ) : (
+                  <span key={label}>{label}</span>
+                ),
+              )}
             </div>
           ))}
         </nav>
@@ -594,6 +698,15 @@ function AppWindow({ title, words, table, children }: { title: string; words: nu
 }
 
 /** An editor tab waiting for a title. Enter, like the + beside it, opens the editor. */
+function FinalCta() {
+  return (
+    <section className="ld-final" aria-labelledby="ld-final">
+      <h2 id="ld-final">Start your next document.</h2>
+      <StartTab />
+    </section>
+  );
+}
+
 function StartTab() {
   const [title, setTitle] = useState("");
   return (
@@ -624,8 +737,9 @@ function StartTab() {
 const BAR_HEIGHT = 48;
 
 /** True while the hero's blue is what sits under the header: until the demo's first opaque strip reaches it. */
-function useOverHero(): boolean {
-  const [over, setOver] = useState(true);
+/** Starts from whether the page has a hero at all, so pages without one never paint the blue bar first. */
+function useOverHero(hasHero: boolean): boolean {
+  const [over, setOver] = useState(hasHero);
   useEffect(() => {
     // The toolbar is hidden on narrow screens; then the canvas is the first opaque strip.
     const edges = [...document.querySelectorAll<HTMLElement>(".ld-hero .ld-app .toolbar, .ld-hero .ld-app > .ruled")];
@@ -644,28 +758,70 @@ function useOverHero(): boolean {
   return over;
 }
 
-export function Landing() {
+export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pricing" | "for"; forSlug?: string }) {
   englishSuggestions();
   const [heroTable, setHeroTable] = useState<Editor | null>(null);
-  const overHero = useOverHero();
+  const niche = page === "for" ? NICHES[forSlug] : undefined;
+  const overHero = useOverHero(page === "home" || (!!niche && !STORIES[forSlug] && forSlug !== "students"));
 
   // The editor's chrome is Spanish (index.html); the landing speaks English.
   useEffect(() => {
     const previous = document.documentElement.lang;
     document.documentElement.lang = "en";
-    document.title = "Build documents in minutes, not hours";
+    if (PAGE_TITLES[page]) document.title = PAGE_TITLES[page];
     return () => {
       document.documentElement.lang = previous;
     };
-  }, []);
+  }, [page]);
 
   return (
     <div className="ld" id="top">
       <header className={overHero ? "ld-bar on-hero" : "ld-bar"}>
         <nav className="ld-nav" aria-label="Sections">
-          <a href="#use-cases">Use cases</a>
-          <a href="#generate">Generate</a>
-          <a href="#pricing">Pricing</a>
+          <div className="ld-nav-menu">
+            <a href="/for/business" aria-current={page === "for" ? "page" : undefined} aria-haspopup="true">
+              Resources
+              <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+            </a>
+            <div className="ld-nav-pop">
+              <div className="ld-nav-pop-cols">
+                <div>
+                  <p className="ld-nav-pop-label">asert for</p>
+                  {PERSONAS.map((p) => (
+                    <a key={p.slug} className="ld-nav-pop-big" href={`/for/${p.slug}`}>
+                      {p.audience[0].toUpperCase() + p.audience.slice(1)}
+                    </a>
+                  ))}
+                </div>
+                <div>
+                  <p className="ld-nav-pop-label">Discover</p>
+                  <a href="/pricing">Pricing</a>
+                  <span>Changelog</span>
+                  <span>Blog</span>
+                </div>
+                <div>
+                  <p className="ld-nav-pop-label">Learn</p>
+                  <span>Docs</span>
+                  <span>Guides</span>
+                  <span>Help center</span>
+                </div>
+              </div>
+              {/* The editor's folded-change chip, as in the sign-in: one thing new to look at. */}
+              <div className="ld-nav-pop-foot">
+                <span className="ld-nav-pop-new">
+                  <span>1</span> New: asert for students
+                </span>
+                <a href="/for/students">See it →</a>
+                <a className="ld-nav-pop-cta" href={APP}>
+                  Start writing →
+                </a>
+              </div>
+            </div>
+          </div>
+          <a href="/#generate">Generate</a>
+          <a href="/pricing" aria-current={page === "pricing" ? "page" : undefined}>
+            Pricing
+          </a>
         </nav>
         <a className="ld-brand" href="/" aria-label="Home">
           <span className="ld-mark" aria-hidden="true" />
@@ -676,6 +832,41 @@ export function Landing() {
       </header>
 
       <main>
+        {page === "pricing" ? (
+        <section className="ld-page" aria-labelledby="ld-pricing">
+          <header className="ld-page-hero">
+            <h1 id="ld-pricing">Pay for the speed you get.</h1>
+            <p className="ld-sub">Start free. Nothing reaches your page until you accept it.</p>
+            <ul className="ld-pricing-proof">
+              {["No card to start", "Cancel any time", "Your documents stay yours"].map((t) => (
+                <li key={t}>
+                  <Check size={14} strokeWidth={2} aria-hidden="true" />
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </header>
+          <Pricing />
+        </section>
+        ) : page === "for" ? (
+          <>
+            {
+              <ForPage
+                slug={forSlug}
+                visuals={VISUALS}
+                hero={
+                  niche && (
+                    <AppWindow title={niche.editor.title} words={wordCount(niche.editor.doc)} table={heroTable}>
+                      <LiveDemo content={niche.editor.doc} script={niche.editor.script} className="lv-bare" start="load" fold onSelectTable={setHeroTable} />
+                    </AppWindow>
+                  )
+                }
+                final={<FinalCta />}
+              />
+            }
+          </>
+        ) : (
+          <>
         <section className="ld-hero">
           <div className="ld-hero-copy">
             <h1>
@@ -761,21 +952,12 @@ export function Landing() {
           <AgentProposal />
         </section>
 
-        <section className="ld-split stacked" id="pricing" aria-labelledby="ld-pricing">
-          <div className="ld-split-copy">
-            <p className="ld-eyebrow" id="ld-pricing">
-              Pricing
-            </p>
-            <h2 className="ld-h2">Pay for the documents, not the seats.</h2>
-            <p className="ld-body">Start free. Upgrade when the AI becomes part of how you write.</p>
-          </div>
-          <Pricing />
-        </section>
-
         <section className="ld-final" aria-labelledby="ld-final">
           <h2 id="ld-final">Start your next document.</h2>
           <StartTab />
         </section>
+          </>
+        )}
       </main>
 
       <Footer />

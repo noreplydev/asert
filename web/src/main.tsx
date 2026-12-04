@@ -5,8 +5,12 @@ import { AccessGate } from "./components/AccessGate";
 import { Landing } from "./Landing";
 import "./styles.css";
 
-/** The editor lives under /app; every other path is the landing. */
+/** The editor lives under /app; /pricing and /for/<audience> have their own pages; every other path is the landing. */
 const inApp = /^\/app(\/|$)/.test(location.pathname);
+const PAGES = { "/pricing": "pricing" } as const;
+const path = location.pathname.replace(/\/$/, "");
+const forSlug = path.match(/^\/for\/([\w-]+)$/)?.[1] ?? "";
+const page = forSlug ? "for" : (PAGES[path as keyof typeof PAGES] ?? "home");
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -15,7 +19,7 @@ createRoot(document.getElementById("root")!).render(
         <App />
       </AccessGate>
     ) : (
-      <Landing />
+      <Landing page={page} forSlug={forSlug} />
     )}
   </StrictMode>,
 );
