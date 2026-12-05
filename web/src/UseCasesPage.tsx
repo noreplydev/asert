@@ -175,27 +175,6 @@ export const PERSONAS: Persona[] = [
   */
 ];
 
-const MORE = [
-  "Blog posts",
-  "Cover letters",
-  "Grant applications",
-  "Meeting notes",
-  "Product docs",
-  "Newsletters",
-  "Theses",
-  "Case studies",
-  "Press releases",
-  "Policies",
-];
-
-const FAQ: [string, string][] = [
-  ["Is asert an AI writing tool?", "It's a document editor where AI writes at full speed, but every change arrives as a suggestion you accept or reject. Nothing reaches your page without you."],
-  ["Can I use it for school work?", "Yes. Because you review every change, what you hand in is text you've read and chosen. Check your course's rules on AI assistance."],
-  ["Does it work for long documents?", "Yes. Papers, reports and theses keep their structure, tables and figures, and the full change history stays with the document."],
-  ["Can my team review suggestions together?", "On the Team plan, everyone works in the same document and accepts or rejects suggestions together."],
-  ["What can I export?", "PDF and Markdown, with tables, figures and formatting intact."],
-];
-
 type Visuals = Record<string, { tone: string; page: ReactNode }>;
 
 function faqLd(items: [string, string][]) {
