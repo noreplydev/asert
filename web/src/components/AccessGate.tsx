@@ -1,17 +1,15 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { ArrowLeft, ArrowUp, ArrowUpRight } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { AsciiField } from "./AsciiField";
+import { SiteBar } from "./SiteBar";
 
 type State = "checking" | "locked" | "open";
-
-const REQUEST_ACCESS = "mailto:syn@creators.industries?subject=asert%20access";
 
 // The ASCII field drifts as it does while the AI writes, but in its resting grey.
 const GATE =
   "relative grid min-h-screen place-items-center bg-bg p-6 text-ink [&_.ascii.active]:text-ink [&_.ascii.active]:opacity-[0.07]";
-const TITLE = "m-0 font-display text-[28px] leading-[1.1] font-semibold tracking-[-0.035em] text-balance";
-const SUBTITLE = "mt-2.5 mb-11 text-[15px] text-muted";
-// The autofill shadow is the only paint the browser lets us lay over its own light fill.
+const TITLE = "m-0 font-display text-[32px] leading-[1.1] font-semibold tracking-[-0.035em] text-balance";
+const SUBTITLE = "mt-2.5 mb-11 text-[15px] text-muted text-balance";
 const INPUT =
   "min-w-0 flex-1 self-stretch border-0 bg-transparent py-[15px] pr-0 pl-5 font-sans text-[15px] leading-[22px] tracking-[-0.01em] text-[#f2f2f2] caret-white outline-none placeholder:text-[#8a8a8a] autofill:shadow-[inset_0_0_0_100px_#141414] autofill:transition-[background-color] autofill:duration-[9999s] autofill:[-webkit-text-fill-color:#f2f2f2]";
 const CHIP =
@@ -89,24 +87,15 @@ export function AccessGate({ children }: { children: ReactNode }) {
   return (
     <main className={GATE}>
       <AsciiField active />
-      <header className="fixed inset-x-0 top-0 z-1 flex h-12 items-center justify-center bg-bg px-[max(20px,calc((100%_-_1200px)_/_2))] shadow-[inset_0_-1px_0_var(--line)]">
-        {/* bottom-px keeps the hover fill off the bar's hairline. */}
-        <a
-          className="absolute top-0 bottom-px left-0 grid w-12 place-items-center border-r border-line text-muted transition-colors duration-[120ms] hover:bg-hover hover:text-ink"
-          href="/"
-          aria-label="Back to home"
-        >
-          <ArrowLeft size={16} strokeWidth={1.75} />
-        </a>
-        <a className="grid place-items-center p-1.5" href="/" aria-label="Home">
-          <span className="h-[17px] w-[9px] bg-brand motion-safe:animate-cursor-blink" aria-hidden="true" />
-        </a>
-      </header>
-      <form className="relative mt-[10vh] flex w-[min(420px,100%)] flex-col items-center text-center" onSubmit={submit} noValidate>
+      {/* .ld supplies the bar's type and links; min-h-0 and the clear background keep it from covering the gate. */}
+      <div className="ld fixed inset-x-0 top-0 z-10 min-h-0 bg-transparent">
+        <SiteBar page="app" back />
+      </div>
+      <form className="relative mt-[6vh] flex w-[min(440px,100%)] flex-col items-center text-center" onSubmit={submit} noValidate>
         {step === "email" ? (
           <>
-            <h1 className={TITLE}>Welcome back.</h1>
-            <p className={SUBTITLE}>Pick up where you left off.</p>
+            <h1 className={TITLE}>Start writing</h1>
+            <p className={SUBTITLE}>Free to start. Sign in or create your account with your email.</p>
           </>
         ) : (
           <>
@@ -117,7 +106,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
         <div className="relative w-full">
           {/* The editor's AI prompt surface, so the gate reads as the app; the focus rim insets to the send button's edge. */}
           <div
-            className="flex w-full flex-col overflow-hidden rounded-[18px] border border-[#2a2a2a] bg-[#141414] p-0 shadow-[0_1px_2px_rgba(0,0,0,0.08),0_8px_24px_rgba(0,0,0,0.12)] transition-[border-color] duration-150 focus-within:outline-2 focus-within:-outline-offset-7 focus-within:outline-brand"
+            className="flex w-full flex-col overflow-hidden rounded-[18px] border border-[#2a2a2a] bg-[#141414] p-0 shadow-[0_1px_2px_rgba(0,0,0,0.08),0_8px_24px_rgba(0,0,0,0.12)] focus-within:outline-2 focus-within:-outline-offset-7 focus-within:outline-brand"
             aria-invalid={!!error}
           >
             <div className="flex items-center gap-2.5 pr-[11px]">
@@ -176,19 +165,19 @@ export function AccessGate({ children }: { children: ReactNode }) {
             </p>
           )}
         </div>
-        {step === "email" ? (
-          /* The editor's folded-change chip (.sg-chip): asking for access reads as one pending change. */
-          <a
-            className={`${CHIP} mt-[22px] pr-2 no-underline transition-colors duration-[120ms] hover:bg-[#262626] motion-safe:animate-chip-in`}
-            href={REQUEST_ACCESS}
-          >
-            <span className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-blue px-[5px] text-[11.5px] leading-none">
-              1
+        {step === "email" && (
+          // The editor's folded-change chip (.sg-chip), as the error above it is.
+          <p className={`${CHIP} m-0 mt-[22px] pr-2.5 motion-safe:animate-chip-in`}>
+            <span
+              className="inline-grid size-[18px] place-items-center rounded-full bg-blue text-[11.5px] leading-none font-bold"
+              aria-hidden="true"
+            >
+              !
             </span>
-            <span>Request access</span>
-            <ArrowUpRight size={13} strokeWidth={2} />
-          </a>
-        ) : (
+            No card & no password
+          </p>
+        )}
+        {step === "code" && (
           <div className="mt-[22px] flex gap-[18px]">
             <button type="button" className={LINK} onClick={sendCode} disabled={sending}>
               Send a new code

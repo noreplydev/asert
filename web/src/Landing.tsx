@@ -33,6 +33,7 @@ import { STORIES } from "./stories";
 import { LiveDemo, type Script } from "./components/LiveDemo";
 import { Rulers } from "./components/Rulers";
 import { SideAnchor } from "./components/SideAnchor";
+import { SiteBar } from "./components/SiteBar";
 import { TablePanel, tablePanelText } from "./components/TablePanel";
 import { DEFAULT_MARGINS, type Margins } from "./lib/margins";
 import { suggestionText } from "./lib/suggestions";
@@ -784,60 +785,7 @@ export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pric
 
   return (
     <div className="ld" id="top">
-      <header className={overHero ? "ld-bar on-hero" : "ld-bar"}>
-        <nav className="ld-nav" aria-label="Sections">
-          <div className="ld-nav-menu">
-            <a href="/for/business" aria-current={page === "for" ? "page" : undefined} aria-haspopup="true">
-              Resources
-              <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
-            </a>
-            <div className="ld-nav-pop">
-              <div className="ld-nav-pop-cols">
-                <div>
-                  <p className="ld-nav-pop-label">asert for</p>
-                  {PERSONAS.map((p) => (
-                    <a key={p.slug} className="ld-nav-pop-big" href={`/for/${p.slug}`}>
-                      {p.audience[0].toUpperCase() + p.audience.slice(1)}
-                    </a>
-                  ))}
-                </div>
-                <div>
-                  <p className="ld-nav-pop-label">Discover</p>
-                  <a href="/pricing">Pricing</a>
-                  <span>Changelog</span>
-                  <span>Blog</span>
-                </div>
-                <div>
-                  <p className="ld-nav-pop-label">Learn</p>
-                  <span>Docs</span>
-                  <span>Guides</span>
-                  <span>Help center</span>
-                </div>
-              </div>
-              {/* The editor's folded-change chip, as in the sign-in: one thing new to look at. */}
-              <div className="ld-nav-pop-foot">
-                <span className="ld-nav-pop-new">
-                  <span>1</span> New: asert for students
-                </span>
-                <a href="/for/students">See it →</a>
-                <a className="ld-nav-pop-cta" href={APP}>
-                  Start writing →
-                </a>
-              </div>
-            </div>
-          </div>
-          <a href="/#generate">Generate</a>
-          <a href="/pricing" aria-current={page === "pricing" ? "page" : undefined}>
-            Pricing
-          </a>
-        </nav>
-        <a className="ld-brand" href="/" aria-label="Home">
-          <span className="ld-mark" aria-hidden="true" />
-        </a>
-        <a className="ld-bar-cta" href={APP}>
-          Start writing
-        </a>
-      </header>
+      <SiteBar page={page} overHero={overHero} />
 
       <main>
         {page === "pricing" ? (
