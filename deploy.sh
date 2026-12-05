@@ -70,12 +70,14 @@ pm2 delete asert >/dev/null 2>&1 || true
 
 say "Restarting with pm2"
 # --update-env: this shell's PATH reaches the backend, so it finds AI_CLI where the check above did.
+# Absolute paths: pm2 looks for a relative script under --cwd (proxy/index.js became proxy/proxy/index.js).
+ROOT="$PWD"
 pm2 describe asert-backend >/dev/null 2>&1 && pm2 restart asert-backend --update-env \
-  || pm2 start node --name asert-backend --cwd backend -- --env-file-if-exists=.env src/index.ts
+  || pm2 start node --name asert-backend --cwd "$ROOT/backend" -- --env-file-if-exists=.env src/index.ts
 pm2 describe asert-web >/dev/null 2>&1 && pm2 restart asert-web --update-env \
-  || pm2 start web/node_modules/vite/bin/vite.js --name asert-web --cwd web -- preview --host
+  || pm2 start "$ROOT/web/node_modules/vite/bin/vite.js" --name asert-web --cwd "$ROOT/web" -- preview --host
 pm2 describe asert-proxy >/dev/null 2>&1 && pm2 restart asert-proxy --update-env \
-  || pm2 start proxy/index.js --name asert-proxy --cwd proxy
+  || pm2 start "$ROOT/proxy/index.js" --name asert-proxy --cwd "$ROOT/proxy"
 pm2 save >/dev/null
 
 say "Checking it answers through the proxy"
