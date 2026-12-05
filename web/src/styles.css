@@ -886,13 +886,29 @@ figure[data-align="right"] .fig-handle.right {
   border-collapse: separate;
   border-spacing: 0;
   --tb: var(--table-border-width, 1px) solid var(--table-border, var(--line-strong));
+  /* Lines between cells (horizontal, vertical) and the outer edge, each switched off on its own. */
+  --tb-h: var(--tb);
+  --tb-v: var(--tb);
+  --tb-o: var(--tb);
   margin: 0 0 12px;
+}
+
+.doc-content table:is([data-lines="vertical"], [data-lines="none"]) {
+  --tb-h: none;
+}
+
+.doc-content table:is([data-lines="horizontal"], [data-lines="none"]) {
+  --tb-v: none;
+}
+
+.doc-content table[data-outline="none"] {
+  --tb-o: none;
 }
 
 .doc-content th,
 .doc-content td {
-  border-right: var(--tb);
-  border-bottom: var(--tb);
+  border-right: var(--tb-v);
+  border-bottom: var(--tb-h);
   background: var(--table-bg, transparent);
   padding: 6px 10px;
   vertical-align: top;
@@ -901,13 +917,23 @@ figure[data-align="right"] .fig-handle.right {
 }
 
 .doc-content tr > :first-child {
-  border-left: var(--tb);
+  border-left: var(--tb-o);
+}
+
+.doc-content tr > :last-child {
+  border-right: var(--tb-o);
 }
 
 /* The table's top edge, and again where it resumes on a new sheet. */
 .doc-content tr:first-child > *,
 .doc-content tr.page-gap-row + tr > * {
-  border-top: var(--tb);
+  border-top: var(--tb-o);
+}
+
+/* The bottom edge, and where the sheet cuts the table. */
+.doc-content tr:last-child > *,
+.doc-content tr:has(+ tr.page-gap-row) > * {
+  border-bottom: var(--tb-o);
 }
 
 .doc-content th {
@@ -984,6 +1010,12 @@ figure[data-align="right"] .fig-handle.right {
 
 .ProseMirror-selectednode {
   outline: 2px solid var(--blue);
+}
+
+/* Same mark as a selected drawing's box (.fig-box). */
+.doc-content table.table-active {
+  outline: 1.5px solid var(--blue);
+  outline-offset: 4px;
 }
 
 /* Selection popover: inverted, like the active nav pill. Mounted fresh on every appearance. */
@@ -1948,6 +1980,11 @@ figure.reviewing .fig-box.show-old > .fig-art {
   transform: translateX(calc(-100% - 12px));
   user-select: none;
   pointer-events: none;
+}
+
+/* Clears the cell's padding and border and the table's outline, to sit in the margin as it does beside a paragraph. */
+.doc-content :is(th, td) > .sg-throb-host > .sg-throb {
+  transform: translateX(calc(-100% - 28px));
 }
 
 /* Live progress over the original while Claude streams: words it kept go soft, words it dropped are struck

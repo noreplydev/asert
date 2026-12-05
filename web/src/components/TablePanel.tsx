@@ -2,7 +2,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { CellSelection } from "@tiptap/pm/tables";
 import { type Editor, useEditorState } from "@tiptap/react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, type LucideIcon, Minus, RotateCcw, Sparkle, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, Columns3, Grid3x3, type LucideIcon, Minus, RotateCcw, Rows3, Sparkle, Square, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Anchored } from "./Anchored";
 import { FP, NumberField, Swatches, Wide } from "./FigurePanel";
@@ -23,6 +23,14 @@ function tableAround(editor: Editor): { node: PMNode; pos: number; cell: PMNode 
   }
   return null;
 }
+
+/** Lines between cells; null is all of them. */
+const LINES: { value: string | null; icon: LucideIcon; key: "linesAll" | "linesHorizontal" | "linesVertical" | "linesNone" }[] = [
+  { value: null, icon: Grid3x3, key: "linesAll" },
+  { value: "horizontal", icon: Rows3, key: "linesHorizontal" },
+  { value: "vertical", icon: Columns3, key: "linesVertical" },
+  { value: "none", icon: Square, key: "linesNone" },
+];
 
 const MAX_ROWS = 100;
 const MAX_COLS = 20;
@@ -227,7 +235,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export const tablePanelText = {
   label: "Propiedades de la tabla",
   table: "Tabla",
-  reset: "Quitar fondo y borde de la tabla",
+  reset: "Quitar fondo y bordes de la tabla",
   rows: "Filas",
   cols: "Columnas",
   header: "Encabezado",
@@ -235,6 +243,12 @@ export const tablePanelText = {
   no: "No",
   border: "Borde",
   borderColor: "Color del borde",
+  outline: "Contorno",
+  lines: "Líneas",
+  linesAll: "Todas las líneas",
+  linesHorizontal: "Solo líneas horizontales",
+  linesVertical: "Solo líneas verticales",
+  linesNone: "Sin líneas interiores",
   tableBackground: "Fondo de la tabla",
   cellBackground: (cells: number) => (cells > 1 ? `Fondo de ${cells} celdas` : "Fondo de la celda"),
 };
@@ -255,6 +269,8 @@ export function TablePanel({ editor }: { editor: Editor }) {
         background: (node.attrs.background as string | null) ?? null,
         borderColor: (node.attrs.borderColor as string | null) ?? null,
         borderWidth: node.attrs.borderWidth == null ? 1 : parseFloat(node.attrs.borderWidth as string),
+        outline: node.attrs.outline !== "none",
+        lines: (node.attrs.lines as string | null) ?? null,
         cellBackground: (cell?.attrs.background as string | null) ?? null,
         cells: sel instanceof CellSelection ? sel.ranges.length : 1,
       };
@@ -271,7 +287,7 @@ export function TablePanel({ editor }: { editor: Editor }) {
     editor.view.dispatch(editor.state.tr.setNodeMarkup(table.pos, undefined, { ...table.node.attrs, ...patch }));
   };
 
-  const styled = t.background !== null || t.borderColor !== null || t.borderWidth !== 1;
+  const styled = t.background !== null || t.borderColor !== null || t.borderWidth !== 1 || !t.outline || t.lines !== null;
 
   return (
     <section
@@ -289,7 +305,7 @@ export function TablePanel({ editor }: { editor: Editor }) {
             type="button"
             className={FP.reset}
             disabled={!styled}
-            onClick={() => setTable({ background: null, borderColor: null, borderWidth: null })}
+            onClick={() => setTable({ background: null, borderColor: null, borderWidth: null, outline: null, lines: null })}
             title={tablePanelText.reset}
             aria-label={tablePanelText.reset}
           >
@@ -314,13 +330,38 @@ export function TablePanel({ editor }: { editor: Editor }) {
       <div className={FP.section}>
         <NumberField label={tablePanelText.border} value={t.borderWidth} min={0} max={6} unit="px" onChange={(v) => setTable({ borderWidth: v === 1 ? null : `${v}px` })} />
         {t.borderWidth > 0 && (
-          <Wide label={tablePanelText.borderColor}>
-            <Swatches
-              colors={BORDER_COLORS}
-              value={t.borderColor ?? DEFAULT_BORDER}
-              onChange={(c) => setTable({ borderColor: !c || c === DEFAULT_BORDER ? null : c })}
-            />
-          </Wide>
+          <>
+            <Row label={tablePanelText.outline}>
+              <button type="button" className={FP.option(t.outline)} onClick={() => setTable({ outline: null })}>
+                {tablePanelText.yes}
+              </button>
+              <button type="button" className={FP.option(!t.outline)} onClick={() => setTable({ outline: "none" })}>
+                {tablePanelText.no}
+              </button>
+            </Row>
+            <Row label={tablePanelText.lines}>
+              {LINES.map(({ value, icon: Icon, key }) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`${FP.option(t.lines === value)} grid place-items-center`}
+                  onClick={() => setTable({ lines: value })}
+                  title={tablePanelText[key]}
+                  aria-label={tablePanelText[key]}
+                  aria-pressed={t.lines === value}
+                >
+                  <Icon size={13} strokeWidth={1.75} />
+                </button>
+              ))}
+            </Row>
+            <Wide label={tablePanelText.borderColor}>
+              <Swatches
+                colors={BORDER_COLORS}
+                value={t.borderColor ?? DEFAULT_BORDER}
+                onChange={(c) => setTable({ borderColor: !c || c === DEFAULT_BORDER ? null : c })}
+              />
+            </Wide>
+          </>
         )}
         <Wide label={tablePanelText.tableBackground}>
           <Swatches colors={TABLE_BACKGROUNDS} value={t.background} onChange={(c) => setTable({ background: c })} />

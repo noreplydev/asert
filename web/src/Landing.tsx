@@ -561,7 +561,7 @@ function englishSuggestions() {
   Object.assign(tablePanelText, {
     label: "Table properties",
     table: "Table",
-    reset: "Clear the table's fill and border",
+    reset: "Clear the table's fill and borders",
     rows: "Rows",
     cols: "Columns",
     header: "Header",
@@ -569,6 +569,12 @@ function englishSuggestions() {
     no: "No",
     border: "Border",
     borderColor: "Border colour",
+    outline: "Outline",
+    lines: "Lines",
+    linesAll: "All lines",
+    linesHorizontal: "Horizontal lines only",
+    linesVertical: "Vertical lines only",
+    linesNone: "No inner lines",
     tableBackground: "Table fill",
     cellBackground: (cells: number) => (cells > 1 ? `Fill of ${cells} cells` : "Cell fill"),
   });

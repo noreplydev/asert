@@ -793,8 +793,21 @@ function buildDecorations(state: EditorState): DecorationSet {
       const at = req.frontier?.pos ?? (intoEmpty ? req.target?.from : req.target?.to);
       // Text in progress gets a throbber in the margin of the line being written; a caption under it
       // would sit on the very text it reports on.
-      const line = host ?? (intoEmpty || (req.rewrite && req.target) ? req.target!.from : at);
-      const block = line !== undefined && req.kind !== "figure" ? doc.nodeAt(line) : null;
+      let line = host ?? (intoEmpty || (req.rewrite && req.target) ? req.target!.from : at);
+      let block = line !== undefined && req.kind !== "figure" ? doc.nodeAt(line) : null;
+      // A table has no line of its own (its progress shows in the cells): its first cell's puts the throbber in the margin by its top edge.
+      if (block?.type.name === "table") {
+        const tablePos = line!;
+        let first: number | null = null;
+        block.descendants((node, pos) => {
+          if (first === null && node.isTextblock) first = tablePos + 1 + pos;
+          return first === null;
+        });
+        if (first !== null) {
+          line = first;
+          block = doc.nodeAt(first);
+        }
+      }
       if (block?.isTextblock) {
         decos.push(Decoration.node(line!, line! + block.nodeSize, { class: "sg-throb-host" }));
         decos.push(

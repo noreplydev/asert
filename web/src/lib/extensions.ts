@@ -5,6 +5,8 @@ import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table
 import TextAlign from "@tiptap/extension-text-align";
 import { Color, FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import { Placeholder, Selection } from "@tiptap/extensions";
+import { Plugin, type EditorState } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { BlockGap } from "./blockGap";
 import { DragSelect } from "./dragSelect";
@@ -28,6 +30,29 @@ function styleAttr(name: string, prop: string) {
   };
 }
 
+/** A `data-<name>` attribute restricted to `values`; null (absent) is the default look, so anything else from the model is dropped. */
+function dataAttr(name: string, values: string[]) {
+  return {
+    default: null,
+    parseHTML: (el: HTMLElement) => {
+      const v = el.getAttribute(`data-${name}`);
+      return v && values.includes(v) ? v : null;
+    },
+    renderHTML: (attrs: Record<string, unknown>) => (attrs[name] ? { [`data-${name}`]: attrs[name] } : {}),
+  };
+}
+
+/** The table the cursor is in, marked like a selected drawing: it's what the table panel and bar act on. */
+function activeTable(state: EditorState): DecorationSet {
+  const { $from } = state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    if ($from.node(d).type.name !== "table") continue;
+    const pos = $from.before(d);
+    return DecorationSet.create(state.doc, [Decoration.node(pos, pos + $from.node(d).nodeSize, { class: "table-active" })]);
+  }
+  return DecorationSet.empty;
+}
+
 export const extensions = [
   StarterKit.configure({
     heading: { levels: [1, 2, 3] },
@@ -49,8 +74,13 @@ export const extensions = [
       background: styleAttr("background", "--table-bg"),
       borderColor: styleAttr("borderColor", "--table-border"),
       borderWidth: styleAttr("borderWidth", "--table-border-width"),
+      outline: dataAttr("outline", ["none"]),
+      lines: dataAttr("lines", ["horizontal", "vertical", "none"]),
     }),
     renderHTML: ({ HTMLAttributes }) => ["table", HTMLAttributes, ["tbody", 0]],
+    addProseMirrorPlugins() {
+      return [...(this.parent?.() ?? []), new Plugin({ props: { decorations: activeTable } })];
+    },
   }).configure({ View: null }),
   TableRow,
   TableHeader.extend({ addAttributes() { return { ...this.parent?.(), background: styleAttr("background", "background-color") }; } }),
