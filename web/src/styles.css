@@ -1437,6 +1437,11 @@ figure.reviewing .fig-box.show-old > .fig-art {
   margin-bottom: 0;
 }
 
+/* Outside the editor an empty line has no trailing <br> to hold it open; the proposal would read unspaced. */
+.doc-content .sg-body > p:empty::before {
+  content: "\200b";
+}
+
 /* Inserted runs are merged in diff.ts, so one green fill per phrase rather than per word. */
 .doc-content .sg-new .w-ins {
   background: var(--add-strong);

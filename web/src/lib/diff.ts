@@ -31,16 +31,61 @@ export function buildSegments(before: string, after: string): Segment[] {
       open = { kind: "hunk", id: 0, before: [], after: [] };
       segments.push(open);
     }
-    // Claude may not propose empty blocks; spacing is the user's call. Existing blank lines stay put.
     if (change.removed) open.before.push(...blocks);
-    else open.after.push(...blocks.filter((b) => !isBlank(b)));
+    else open.after.push(...blocks);
   }
 
-  return segments.flatMap((s): Segment[] => {
+  return joinAcrossBlanks(segments).flatMap((s): Segment[] => {
     if (s.kind === "same") return [s];
-    if (!s.before.length && !s.after.length) return [];
+    // Blank lines added between untouched blocks: spacing the user didn't ask for.
+    if (!s.before.length && s.after.every(isBlank)) return [];
     return align(s.before, s.after).map((h) => ({ kind: "hunk", id: id++, ...h }));
   });
+}
+
+/**
+ * A blank line the diff kept between two changes is an anchor by coincidence (the empty line written
+ * into matched one of Claude's): left alone it splits one piece of writing into separate changes.
+ */
+function joinAcrossBlanks(segments: Segment[]): Segment[] {
+  const out: Segment[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    const prev = out[out.length - 1];
+    const next = segments[i + 1];
+    if (s.kind === "same" && prev?.kind === "hunk" && next?.kind === "hunk" && s.blocks.every(isBlank)) {
+      prev.before.push(...s.blocks, ...next.before);
+      prev.after.push(...s.blocks, ...next.after);
+      i++;
+      continue;
+    }
+    out.push(s);
+  }
+  return out;
+}
+
+type Pair = { before: string[]; after: string[] };
+
+const spacingOnly = (h: Pair) => h.before.every(isBlank) && h.after.every(isBlank);
+
+/** A blank line between two paired edits would be reviewed as an empty change of its own: it rides with its neighbour. */
+function foldSpacing(hunks: Pair[]): Pair[] {
+  const out: Pair[] = [];
+  let pending: Pair = { before: [], after: [] };
+  for (const h of hunks) {
+    const into = out[out.length - 1];
+    if (spacingOnly(h) && into) {
+      into.before.push(...h.before);
+      into.after.push(...h.after);
+    } else if (spacingOnly(h)) {
+      pending.before.push(...h.before);
+      pending.after.push(...h.after);
+    } else {
+      out.push({ before: [...pending.before, ...h.before], after: [...pending.after, ...h.after] });
+      pending = { before: [], after: [] };
+    }
+  }
+  return out.length ? out : [pending];
 }
 
 const plain = (html: string) => html.replace(/<[^>]*>/g, "").trim();
@@ -64,6 +109,8 @@ function overlap(x: string, y: string): number {
 
 /** Above half in common, two blocks are the same paragraph edited. */
 function similar(a: string, b: string): boolean {
+  // Two empty lines share all their (no) text; pairing them as an edit would split a hunk around nothing.
+  if (isBlank(a) || isBlank(b)) return false;
   return sameKind(a, b) && overlap(plain(a), plain(b)) >= 0.5;
 }
 
@@ -108,7 +155,7 @@ function align(before: string[], after: string[]): { before: string[]; after: st
     }
   }
   flush();
-  return out;
+  return foldSpacing(out);
 }
 
 const TOKEN = /\n|<[^>]*>|&#?\w+;|\s+|[\p{L}\p{N}_'’]+|[^\s<]/gu;
