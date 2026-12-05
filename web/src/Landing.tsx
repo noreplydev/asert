@@ -1,3 +1,5 @@
+import { FS } from "./components/FontSizeControl";
+import { TB } from "./components/Toolbar";
 import {
   Baseline,
   Bold,
@@ -585,8 +587,9 @@ function englishSuggestions() {
   });
 }
 
-const Tool = ({ icon: Icon }: { icon: LucideIcon }) => (
-  <span className="tb-btn">
+// Decoration that answers hover like the editor's chrome, but clicks do nothing.
+const Tool = ({ icon: Icon, on }: { icon: LucideIcon; on?: boolean }) => (
+  <span className={`${TB.btn} w-[30px] cursor-pointer ${on ? TB.on : TB.idle}`}>
     <Icon size={16} strokeWidth={1.75} />
   </span>
 );
@@ -632,26 +635,27 @@ function AppWindow({ title, words, table, children }: { title: string; words: nu
             <Plus size={15} strokeWidth={1.75} />
           </span>
         </div>
-        <div className="toolbar" aria-hidden="true">
-          <div className="tb-tools">
+        {/* Below 960px it would wrap into rows; the menu strip and tab are enough to read as the app. */}
+        <div className={`${TB.bar} max-[960px]:hidden`} aria-hidden="true">
+          <div className={TB.tools}>
             <Tool icon={Undo2} />
             <Tool icon={Redo2} />
-            <span className="tb-sep" />
-            <span className="tb-select font">
+            <span className={TB.sep} />
+            <span className={`${TB.select} inline-flex items-center gap-1.5`}>
               Geist
               <ChevronDown size={12} strokeWidth={2} />
             </span>
-            <span className="tb-sep" />
-            <span className="fs">
-              <span className="fs-step">
+            <span className={TB.sep} />
+            <span className={FS.root}>
+              <span className={`${FS.step} inline-grid cursor-pointer place-items-center`}>
                 <Minus size={14} strokeWidth={2} />
               </span>
-              <span className="fs-input">11</span>
-              <span className="fs-step">
+              <span className={`${FS.input} inline-grid place-items-center`}>11</span>
+              <span className={`${FS.step} inline-grid cursor-pointer place-items-center`}>
                 <Plus size={14} strokeWidth={2} />
               </span>
             </span>
-            <span className="tb-sep" />
+            <span className={TB.sep} />
             <Tool icon={Bold} />
             <Tool icon={Italic} />
             <Tool icon={Underline} />
@@ -659,10 +663,8 @@ function AppWindow({ title, words, table, children }: { title: string; words: nu
             <Tool icon={Baseline} />
             <Tool icon={Highlighter} />
             <Tool icon={Link} />
-            <span className="tb-sep" />
-            <span className="tb-btn on">
-              <TextAlignStart size={16} strokeWidth={1.75} />
-            </span>
+            <span className={TB.sep} />
+            <Tool icon={TextAlignStart} on />
             <Tool icon={TextAlignCenter} />
             <Tool icon={TextAlignEnd} />
             <Tool icon={TextAlignJustify} />

@@ -27,7 +27,6 @@ import {
 import type { DocSummary, Folder } from "../lib/documents";
 import { type ContextItem, ContextMenu } from "./ContextMenu";
 import { DocGlyph, FolderGlyph, PanelGlyph, PersonGlyph } from "./TreeIcons";
-import "./Sidebar.css";
 
 export interface Account {
   email: string;
@@ -89,6 +88,21 @@ async function logOut() {
 }
 
 const stop = (e: MouseEvent) => e.stopPropagation();
+
+const ICON_BTN =
+  "grid size-7 cursor-pointer place-items-center rounded-[7px] border-none bg-transparent text-muted transition-colors duration-[120ms] enabled:hover:bg-sb-hover enabled:hover:text-text disabled:opacity-40";
+const SECTION_BTN =
+  "grid size-[22px] cursor-pointer place-items-center rounded-[6px] border-none bg-transparent text-muted enabled:hover:bg-sb-hover enabled:hover:text-text disabled:opacity-40";
+// The row's fill lives in --row so the glyph cut-outs (fill="#fff") can repaint with it.
+const ROW = "flex h-[30px] cursor-pointer items-center rounded-[7px] py-0 pr-2 pl-0 bg-(--row) transition-colors duration-[120ms]";
+const ROW_IDLE = "[--row:var(--canvas)] hover:[--row:var(--color-sb-hover)]";
+const ROW_MENU = "[--row:var(--color-sb-hover)]";
+// Monochrome, as Notion's: the names carry the tree, not the colours.
+const ICON = "mr-2 grid w-5 shrink-0 place-items-center [&_[fill='#fff']]:fill-(--row)";
+const CHEV = "grid size-4 shrink-0 place-items-center text-muted";
+const ITEM = "outline-none [&:focus-visible>div]:shadow-[inset_0_0_0_1.5px_#0056ff]";
+const LABEL = "min-w-0 truncate [&_mark]:rounded-[3px] [&_mark]:bg-[rgba(0,86,255,0.16)] [&_mark]:text-inherit";
+const HINT = "mx-2 mt-1 mb-0 text-[13px] text-muted";
 const keyOf = (t: MenuTarget) => ("id" in t ? `${t.kind[0]}:${t.id}` : null);
 const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -130,7 +144,7 @@ function NameInput(props: { placeholder: string; initial?: string; onDone: (name
   };
   return (
     <input
-      className="sb-name"
+      className="h-[26px] min-w-0 flex-1 rounded-[6px] border border-line-strong bg-bg px-2 py-0 [font:inherit] text-ink caret-ink outline-none placeholder:text-muted focus:border-brand"
       autoFocus
       value={value}
       placeholder={props.placeholder}
@@ -333,7 +347,7 @@ export function Sidebar(props: Props) {
   };
 
   function openMenuAtRow(item: Visible) {
-    const row = tree.current?.querySelector(`[data-key="${item.key}"] > .sb-row`);
+    const row = tree.current?.querySelector(`[data-key="${item.key}"] > div`);
     if (!row) return;
     const r = row.getBoundingClientRect();
     setMenu({ x: r.left + 24, y: r.bottom, target: { kind: item.kind, id: item.id } });
@@ -482,10 +496,10 @@ export function Sidebar(props: Props) {
     if (!draft || draft.parentId !== parentId) return null;
     const { kind } = draft;
     return (
-      <li key="draft" role="none" className="sb-item">
-        <div className="sb-row">
-          <span className="sb-chev" />
-          <span className={`sb-icon ${kind}`} aria-hidden="true">
+      <li key="draft" role="none" className={ITEM}>
+        <div className={`${ROW} ${ROW_IDLE}`}>
+          <span className={CHEV} />
+          <span className={`${ICON} text-muted`} aria-hidden="true">
             {kind === "doc" ? <DocGlyph /> : <FolderGlyph />}
           </span>
           <NameInput
@@ -510,22 +524,22 @@ export function Sidebar(props: Props) {
         role="treeitem"
         aria-selected={on}
         aria-disabled={blocked || undefined}
-        className={`sb-item ${on ? "on" : ""} ${menu && keyOf(menu.target) === `d:${doc.id}` ? "menu" : ""}`}
+        className={ITEM}
         {...treeItem(`d:${doc.id}`, level)}
       >
         <div
-          className="sb-row sb-doc"
+          className={`${ROW} ${on ? "[--row:var(--color-sb-selected)] text-ink" : menu && keyOf(menu.target) === `d:${doc.id}` ? ROW_MENU : ROW_IDLE} ${blocked ? "cursor-default opacity-40" : ""}`}
           title={doc.title || "Untitled"}
           onClick={() => !blocked && onOpen(doc.id)}
           onContextMenu={openMenu({ kind: "doc", id: doc.id })}
           {...dragHandle("doc", doc.id)}
           {...dropZone(doc.folderId)}
         >
-          <span className="sb-chev" />
-          <span className="sb-icon doc" aria-hidden="true">
+          <span className={CHEV} />
+          <span className={`${ICON} ${on ? "text-text" : "text-muted"}`} aria-hidden="true">
             <DocGlyph />
           </span>
-          <span className={`sb-label ${doc.title ? "" : "sb-untitled"}`}>{highlight(doc.title || "Untitled", query)}</span>
+          <span className={`${LABEL} ${doc.title ? "" : "text-muted"}`}>{highlight(doc.title || "Untitled", query)}</span>
         </div>
       </li>
     );
@@ -541,11 +555,11 @@ export function Sidebar(props: Props) {
         role="treeitem"
         aria-expanded={open}
         aria-selected={false}
-        className={`sb-item sb-dir ${inside ? "" : "empty"} ${dropOn === folder.id ? "drop" : ""} ${menu && keyOf(menu.target) === key ? "menu" : ""}`}
+        className={ITEM}
         {...treeItem(key, level)}
       >
         <div
-          className="sb-row sb-folder"
+          className={`${ROW} ${dropOn === folder.id ? "[--row:var(--blue-soft)] shadow-[inset_0_0_0_1px_#0056ff]" : menu && keyOf(menu.target) === key ? ROW_MENU : ROW_IDLE}`}
           title={folder.name}
           // The first click of a double-click already toggled; the second one is the rename's.
           onClick={(e) => e.detail < 2 && setOpenFolder(folder.id, !open)}
@@ -557,10 +571,10 @@ export function Sidebar(props: Props) {
           {...dragHandle("folder", folder.id)}
           {...dropZone(folder.id)}
         >
-          <span className="sb-chev" aria-hidden="true">
-            <ChevronRight size={13} strokeWidth={2} />
+          <span className={`${CHEV} ${inside ? "" : "invisible"}`} aria-hidden="true">
+            <ChevronRight className={`transition-[rotate] duration-150 ease-[ease] ${open ? "rotate-90" : ""}`} size={13} strokeWidth={2} />
           </span>
-          <span className="sb-icon folder" aria-hidden="true">
+          <span className={`${ICON} text-muted`} aria-hidden="true">
             <FolderGlyph />
           </span>
           {renaming === folder.id ? (
@@ -575,13 +589,14 @@ export function Sidebar(props: Props) {
             />
           ) : (
             <>
-              <span className="sb-label">{highlight(folder.name, query)}</span>
-              {!open && inside > 0 && <span className="sb-inside">{inside}</span>}
+              <span className={LABEL}>{highlight(folder.name, query)}</span>
+              {!open && inside > 0 && <span className="ml-auto shrink-0 pl-2 text-[12px] text-muted">{inside}</span>}
             </>
           )}
         </div>
         {open && (inside > 0 || draft?.parentId === folder.id) && (
-          <ul role="group" className="sb-group">
+          // Each level steps in by one icon's width.
+          <ul role="group" className="m-0 list-none py-0 pr-0 pl-4">
             {branch(folder.id, level + 1)}
           </ul>
         )}
@@ -600,18 +615,30 @@ export function Sidebar(props: Props) {
   return (
     <>
       {closed && (
-        <button className="sb-reopen" onClick={() => setClosed(false)} aria-label="Open sidebar" title={`Open sidebar (${SHORTCUT})`}>
+        // One of the menu bar's own items when a document is open: same box, same white, same hover.
+        <button
+          className="absolute top-1.5 left-2 z-40 grid h-6 w-7 cursor-pointer place-items-center rounded-[6px] border-none bg-transparent text-muted transition-colors duration-[120ms] hover:bg-hover hover:text-ink motion-safe:animate-fade-in-late motion-reduce:transition-none in-[.workspace:has(.brandbar)]:text-white/78 in-[.workspace:has(.brandbar)]:hover:bg-white/12 in-[.workspace:has(.brandbar)]:hover:text-white"
+          onClick={() => setClosed(false)}
+          aria-label="Open sidebar"
+          title={`Open sidebar (${SHORTCUT})`}
+        >
           <PanelGlyph />
         </button>
       )}
-      <nav className={`sb ${closed ? "closed" : ""}`} aria-label="Documents" inert={closed}>
-        <div className="sb-topbar">
-          <button className="sb-iconbtn" onClick={() => setClosed(true)} aria-label="Close sidebar" title={`Close sidebar (${SHORTCUT})`}>
+      {/* `sb` and `closed` stay as hooks for the brandbar's inset (workspace.css). Closing slides it out whole so nothing inside reflows. */}
+      <nav
+        className={`sb flex h-full w-[260px] shrink-0 flex-col overflow-hidden border-r border-line bg-canvas font-sans text-[14px] tracking-[-0.01em] text-text transition-[margin-left] duration-[260ms] ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none ${closed ? "closed -ml-[260px]" : ""}`}
+        aria-label="Documents"
+        inert={closed}
+      >
+        {/* As tall as the editor's menu bar beside it, so both hairlines meet. */}
+        <div className="flex h-9 shrink-0 items-center justify-between px-2">
+          <button className={ICON_BTN} onClick={() => setClosed(true)} aria-label="Close sidebar" title={`Close sidebar (${SHORTCUT})`}>
             {/* At 16px its 1px strokes scale to lucide's 1.33, so it matches the pen beside it. */}
           <PanelGlyph size={16} />
           </button>
           <button
-            className="sb-iconbtn"
+            className={ICON_BTN}
             // Home is where a new document gets its name, as on first visit.
             onClick={() => onOpen(null)}
             disabled={locked}
@@ -622,10 +649,11 @@ export function Sidebar(props: Props) {
           </button>
         </div>
 
-        <label className="sb-search">
+        <label className="mx-2 mt-0.5 mb-1.5 flex h-8 shrink-0 cursor-text items-center gap-2 rounded-lg bg-sb-hover py-0 pr-1.5 pl-2.5 text-muted focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-brand">
           <Search size={14} />
           <input
             ref={searchField}
+            className="h-full min-w-0 flex-1 border-none bg-transparent [font:inherit] text-ink caret-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
             type="search"
             value={search}
             placeholder="Search"
@@ -647,7 +675,7 @@ export function Sidebar(props: Props) {
           />
           {search && (
             <button
-              className="sb-search-clear"
+              className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-[6px] border-none bg-transparent text-muted transition-colors duration-[120ms] hover:bg-[#e3e3e1] hover:text-ink"
               onClick={() => {
                 setSearch("");
                 searchField.current?.focus();
@@ -659,26 +687,27 @@ export function Sidebar(props: Props) {
           )}
         </label>
 
-        <div className={`sb-tree ${dropOn === null ? "drop" : ""}`} onContextMenu={openMenu({ kind: "root" })} {...dropZone(null)}>
-          <div className="sb-section">
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto px-2 pt-0 pb-3 transition-colors duration-[120ms] ${dropOn === null ? "bg-[rgba(0,86,255,0.06)]" : ""}`} onContextMenu={openMenu({ kind: "root" })} {...dropZone(null)}>
+          <div className="group/section mt-1 flex h-7 items-center justify-between py-0 pr-1 pl-2 text-[12px] font-medium tracking-normal text-muted">
             <span>Documents</span>
-            <span className="sb-section-actions">
-              <button onClick={() => startDraft("folder", null)} disabled={locked} aria-label="New folder" title="New folder">
+            <span className="flex opacity-0 transition-opacity duration-[120ms] group-hover/section:opacity-100 focus-within:opacity-100">
+              <button className={SECTION_BTN} onClick={() => startDraft("folder", null)} disabled={locked} aria-label="New folder" title="New folder">
                 <FolderPlus size={14} />
               </button>
-              <button onClick={() => startDraft("doc", null)} disabled={locked || full} aria-label="New document" title="New document">
+              <button className={SECTION_BTN} onClick={() => startDraft("doc", null)} disabled={locked || full} aria-label="New document" title="New document">
                 <Plus size={15} />
               </button>
             </span>
           </div>
 
-          {query && !visible.length && <p className="sb-hint">No documents match “{search.trim()}”.</p>}
+          {query && !visible.length && <p className={HINT}>No documents match “{search.trim()}”.</p>}
           {docs && (
-            <ul role="tree" aria-label="Documents" className="sb-group sb-top" ref={tree} onKeyDown={onTreeKey}>
+            <ul role="tree" aria-label="Documents" className="m-0 list-none p-0" ref={tree} onKeyDown={onTreeKey}>
               {branch(null, 1)}
             </ul>
           )}
-          {!query && docs && !docs.length && !folders.length && !draft && <p className="sb-hint">Nothing here yet.</p>}
+          {!query && docs && !docs.length && !folders.length && !draft && <p className={HINT}>Nothing here yet.</p>}
         </div>
 
         {menu && (
@@ -695,10 +724,10 @@ export function Sidebar(props: Props) {
         )}
 
         {account && (
-          <footer className="sb-foot">
+          <footer className="flex shrink-0 flex-col gap-2 p-2">
             <button
               ref={accountButton}
-              className={`sb-account ${menu?.target.kind === "account" ? "open" : ""}`}
+              className={`flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border-none py-0 pr-2 pl-1.5 text-left transition-colors duration-[120ms] hover:bg-sb-hover focus-visible:shadow-[inset_0_0_0_1.5px_#0056ff] focus-visible:outline-none ${menu?.target.kind === "account" ? "bg-sb-hover" : "bg-transparent"}`}
               // Its own mousedown would count as "outside" the open menu and close it before the click reopened it.
               onMouseDown={(e) => menu?.target.kind === "account" && e.stopPropagation()}
               onClick={openAccountMenu}
@@ -706,14 +735,18 @@ export function Sidebar(props: Props) {
               aria-expanded={menu?.target.kind === "account"}
               title={account.email}
             >
-              <span className="sb-icon" aria-hidden="true">
+              <span className="grid w-5 shrink-0 place-items-center text-muted" aria-hidden="true">
                 <PersonGlyph />
               </span>
-              <span className="sb-who">
-                <span className="sb-username">{account.email.split("@")[0]}</span>
-                <span className="sb-plan">· {capitalized(account.plan)}</span>
+              <span className="flex min-w-0 items-baseline gap-[5px] whitespace-nowrap">
+                <span className="min-w-0 overflow-hidden font-semibold text-ellipsis text-ink">{account.email.split("@")[0]}</span>
+                <span className="shrink-0 text-muted">· {capitalized(account.plan)}</span>
               </span>
-              <ChevronDown className="sb-caret" size={14} strokeWidth={2} />
+              <ChevronDown
+                className={`shrink-0 text-muted transition-[rotate] duration-150 ease-[ease] ${menu?.target.kind === "account" ? "rotate-180" : ""}`}
+                size={14}
+                strokeWidth={2}
+              />
               {editsLimit !== null && <UsageRing used={account.edits.used} limit={editsLimit} />}
             </button>
           </footer>
@@ -730,11 +763,19 @@ function UsageRing({ used, limit }: { used: number; limit: number }) {
   const share = Math.min(1, used / limit);
   const label = `${used} / ${limit} AI edits this month`;
   return (
-    <span className={`sb-ring ${share >= 1 ? "spent" : ""}`} role="meter" aria-label={label} aria-valuenow={used} aria-valuemax={limit} title={label}>
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-        <circle cx="9" cy="9" r={RING_R} />
+    <span className="ml-auto grid shrink-0" role="meter" aria-label={label} aria-valuenow={used} aria-valuemax={limit} title={label}>
+      <svg className="-rotate-90" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <circle className="fill-none stroke-[#e3e3e1] stroke-[2.5]" cx="9" cy="9" r={RING_R} />
         {/* The round cap would draw a dot at zero. */}
-        {used > 0 && <circle cx="9" cy="9" r={RING_R} strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - share)} />}
+        {used > 0 && (
+          <circle
+            className={`fill-none stroke-[2.5] [stroke-linecap:round] transition-[stroke-dashoffset] duration-300 ease-[ease] ${share >= 1 ? "stroke-del-rail" : "stroke-brand"}`}
+            cx="9"
+            cy="9"
+            r={RING_R}
+            strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - share)}
+          />
+        )}
       </svg>
     </span>
   );

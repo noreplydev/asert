@@ -114,6 +114,9 @@ export function SelectionMenu({ editor, onAsk, onGenerate }: Props) {
   );
 }
 
+const BTN = "h-7 rounded-full border-none font-mono text-[10px] tracking-[0.14em] uppercase";
+const IDLE = "bg-transparent text-[#d9d9d9] hover:bg-[#262626] hover:text-white";
+
 function Bubble({ pop, editor, onAsk, onGenerate }: { pop: Pop; editor: Editor; onAsk: () => void; onGenerate: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const marks = useEditorState({
@@ -137,37 +140,39 @@ function Bubble({ pop, editor, onAsk, onGenerate }: { pop: Pop; editor: Editor; 
   return (
     <div
       ref={ref}
-      className={`bubble-pos ${pop.up ? "up" : "down"}`}
+      className={`absolute z-20 ${pop.up ? "-translate-y-full" : ""}`}
       style={{ top: pop.y, left: pop.x }}
       onMouseDown={keep}
     >
-      <div className="bubble">
-        <button className="bubble-ai" onClick={onAsk} title="Editar la selección con IA (⌘J)">
+      <div
+        className={`flex animate-[bubble-in_0.16s_cubic-bezier(0.2,0.8,0.25,1.15)_both] items-center gap-0.5 rounded-full bg-ink p-1 whitespace-nowrap shadow-[0_8px_24px_rgba(0,0,0,0.18)] motion-reduce:[animation-duration:0.01s] ${pop.up ? "origin-[50%_100%]" : "origin-[50%_0]"}`}
+      >
+        <button className={`${BTN} flex items-center gap-[7px] bg-blue px-3 text-white hover:bg-blue-hover`} onClick={onAsk} title="Editar la selección con IA (⌘J)">
           <Sparkle size={15} strokeWidth={0} fill="currentColor" />
           Editar
-          <kbd>⌘J</kbd>
+          <kbd className="rounded-[4px] border border-[rgba(255,255,255,0.3)] px-1 font-mono text-[9px] tracking-[0.04em] text-[#cbdaff]">⌘J</kbd>
         </button>
-        <button className="bubble-gen" onClick={onGenerate} title="Generar un dibujo a partir de la selección">
+        <button className={`${BTN} ${IDLE} flex items-center gap-1.5 pr-[11px] pl-2.5`} onClick={onGenerate} title="Generar un dibujo a partir de la selección">
           <Shapes size={14} strokeWidth={1.75} />
           Generar
         </button>
-        <span className="bubble-sep" />
+        <span className="mx-1 h-3.5 w-px bg-[#3a3a3a]" />
         <button
-          className={`bubble-icon ${marks.bold ? "on" : ""}`}
+          className={`${BTN} grid w-7 place-items-center ${marks.bold ? "bg-white text-ink" : IDLE}`}
           onClick={() => editor.chain().focus().toggleBold().run()}
           aria-label="Negrita"
         >
           <Bold size={15} />
         </button>
         <button
-          className={`bubble-icon ${marks.italic ? "on" : ""}`}
+          className={`${BTN} grid w-7 place-items-center ${marks.italic ? "bg-white text-ink" : IDLE}`}
           onClick={() => editor.chain().focus().toggleItalic().run()}
           aria-label="Cursiva"
         >
           <Italic size={15} />
         </button>
         <button
-          className={`bubble-icon ${marks.underline ? "on" : ""}`}
+          className={`${BTN} grid w-7 place-items-center ${marks.underline ? "bg-white text-ink" : IDLE}`}
           onClick={() => editor.chain().focus().toggleUnderline().run()}
           aria-label="Subrayado"
         >

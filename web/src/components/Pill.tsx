@@ -17,6 +17,8 @@ export type Steer = (go: () => void) => () => void;
 
 interface Props {
   className?: string;
+  /** The head's own look in each state; it is the one control present in both. */
+  headClassName: (open: boolean) => string;
   label: string;
   /** Unfolds the pill whenever it goes up: something new worth showing arrived. */
   count: number;
@@ -31,7 +33,7 @@ interface Props {
  * An ink pill that folds down to its head and grows back to full width: unfolded when it
  * appears, when `count` rises, on hover and on keyboard focus; folded once the page scrolls.
  */
-export function Pill({ className = "", label, count, head, headLabel, children }: Props) {
+export function Pill({ className = "", headClassName, label, count, head, headLabel, children }: Props) {
   // It mounts unfolded: appearing is news in itself.
   const [unfolded, setUnfolded] = useState(true);
   const [focus, setFocus] = useState(false);
@@ -86,7 +88,7 @@ export function Pill({ className = "", label, count, head, headLabel, children }
   return (
     <div
       ref={shell}
-      className={`pill ${className} ${open ? "" : "folded"}`}
+      className={`relative flex-none overflow-hidden rounded-full bg-ink shadow-[0_6px_18px_rgba(0,0,0,0.14)] motion-safe:animate-[bubble-in_160ms_ease-out] motion-safe:transition-[width] motion-safe:duration-260 motion-safe:ease-[cubic-bezier(0.2,0.7,0.2,1)] ${className}`}
       role="group"
       aria-label={label}
       onMouseEnter={() => {
@@ -100,9 +102,14 @@ export function Pill({ className = "", label, count, head, headLabel, children }
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocus(false);
       }}
     >
-      <div className="pill-inner" ref={inner}>
+      {/* Sized by its content alone: the shell's width is read from it. The fade on what the growing
+          shell reveals keeps it from reading as cut off mid-grow. */}
+      <div
+        className={`flex w-max items-center gap-0.5 p-[3px] whitespace-nowrap ${open ? "motion-safe:*:not-first:animate-[pill-reveal_220ms_ease-out_both]" : ""}`}
+        ref={inner}
+      >
         {/* One node in both states, so keyboard focus survives the unfold. */}
-        <button className="pill-head" aria-expanded={open} aria-label={headLabel(open)}>
+        <button className={headClassName(open)} aria-expanded={open} aria-label={headLabel(open)}>
           {head(open)}
         </button>
         {open && children(steer)}

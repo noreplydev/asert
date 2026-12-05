@@ -2,7 +2,6 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { TitleField } from "./TitleField";
-import "./DocTab.css";
 
 interface Props {
   /** The document's place in the workspace's tab strip. */
@@ -29,7 +28,8 @@ export function DocTab({ slot, title, active, pending, startRenaming, closeDisab
   if (!slot) return null;
 
   return createPortal(
-    <div className={`tab doc-tab ${active ? "active" : ""}`} title={title || "Sin título"}>
+    // pr-[9px] mirrors the title's inset once the ×'s own padding is counted.
+    <div className={`tab group pr-[9px] ${active ? "active" : ""}`} title={title || "Sin título"}>
       {renaming ? (
         <TitleField
           value={title}
@@ -40,16 +40,29 @@ export function DocTab({ slot, title, active, pending, startRenaming, closeDisab
           }}
         />
       ) : (
-        <button className={`tab-open ${title ? "" : "tab-untitled"}`} onDoubleClick={() => setRenaming(true)}>
+        <button
+          className={`h-full min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left font-sans text-[13.5px] font-normal tracking-[-0.005em] ${title ? "text-inherit" : "text-faint"}`}
+          onDoubleClick={() => setRenaming(true)}
+        >
           {title || "Sin título"}
         </button>
       )}
       {pending > 0 && (
-        <span className="tab-badge" title={`${pending} ${pending === 1 ? "cambio propuesto" : "cambios propuestos"}`}>
+        // Changes waiting for review, so a tab behind the one in front still says it needs a look.
+        <span
+          className="h-[18px] min-w-[18px] shrink-0 rounded-full bg-blue px-[5px] text-center font-sans text-[11px] leading-[18px] font-medium text-white"
+          title={`${pending} ${pending === 1 ? "cambio propuesto" : "cambios propuestos"}`}
+        >
           {pending}
         </span>
       )}
-      <button className="tab-close" onClick={onClose} disabled={closeDisabled} aria-label="Cerrar documento" title="Cerrar documento">
+      <button
+        className={`flex size-5 shrink-0 items-center justify-center rounded-[5px] border-none bg-transparent p-0 text-faint transition-[opacity,background-color,color] duration-[120ms] group-hover:opacity-100 focus-visible:opacity-100 enabled:hover:bg-hover enabled:hover:text-ink ${active ? "opacity-100" : "opacity-0"}`}
+        onClick={onClose}
+        disabled={closeDisabled}
+        aria-label="Cerrar documento"
+        title="Cerrar documento"
+      >
         <X size={14} strokeWidth={1.75} />
       </button>
     </div>,

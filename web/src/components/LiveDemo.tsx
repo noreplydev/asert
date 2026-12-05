@@ -4,6 +4,7 @@ import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Minus, Sparkle, TextSelect, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type CellRef, replaceCell, serializeDoc } from "../lib/blocks";
+import { PROMPT } from "./InlinePrompt";
 import { BarMenu, type MenuItem } from "./TablePanel";
 import { extensions } from "../lib/extensions";
 import { beginRequest, endRequest, foldAll, suggestionsKey, updateLive, updateProposal } from "../lib/suggestions";
@@ -315,7 +316,7 @@ function TableBar({ top }: { top: number }) {
           items={[item(ArrowLeft, "Insert column left"), item(ArrowRight, "Insert column right"), item(Minus, "Delete column", true)]}
         />
         <span className="fig-sep" />
-        <button type="button" className="tb-del" tabIndex={-1} aria-label="Delete table">
+        <button type="button" className="not-disabled:hover:bg-[#3a1210] not-disabled:hover:text-[#ff8a80]" tabIndex={-1} aria-label="Delete table">
           <Trash2 size={14} strokeWidth={1.75} />
         </button>
       </div>
@@ -326,17 +327,17 @@ function TableBar({ top }: { top: number }) {
 /** The app's write prompt (InlinePrompt in write mode), drawn with its classes, typing on its own. */
 function WritePrompt({ top, text }: { top: number; text: string }) {
   return (
-    <div className="prompt write targeted" style={{ top }} aria-hidden="true">
-      <div className="prompt-input">
-        <textarea rows={1} value={text} placeholder="What should I write here?" readOnly tabIndex={-1} />
+    <div className={PROMPT.root("write", true)} style={{ top }} aria-hidden="true">
+      <div className={PROMPT.input}>
+        <textarea className={PROMPT.textarea} rows={1} value={text} placeholder="What should I write here?" readOnly tabIndex={-1} />
       </div>
-      <div className="prompt-foot">
-        <span className="scope">
+      <div className={PROMPT.foot}>
+        <span className={PROMPT.scope(true)}>
           <TextSelect size={12} strokeWidth={1.75} />
           New text
         </span>
-        <span className="prompt-spacer" />
-        <button type="button" className="send" disabled={!text} tabIndex={-1}>
+        <span className={PROMPT.spacer} />
+        <button type="button" className={PROMPT.send} disabled={!text} tabIndex={-1}>
           <ArrowUp size={16} strokeWidth={2} />
         </button>
       </div>

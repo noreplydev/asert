@@ -19,20 +19,24 @@ export interface Menu {
   items: MenuItem[];
 }
 
+const KEY = "font-mono text-[10.5px] tracking-[0.04em] text-faint";
+const PANEL =
+  "absolute min-w-[232px] rounded-xl border border-line-strong bg-bg p-[5px] font-sans tracking-[normal] text-ink normal-case shadow-[0_14px_40px_rgba(0,0,0,0.14)]";
+
 function Items({ items, empty, close }: { items: MenuItem[]; empty?: string; close: () => void }) {
   const [sub, setSub] = useState<number | null>(null);
 
-  if (!items.length) return <div className="menu-empty">{empty ?? "Nada aquí"}</div>;
+  if (!items.length) return <div className="px-3 py-2 text-[13px] text-faint">{empty ?? "Nada aquí"}</div>;
 
   return (
     <>
       {items.map((item, i) => {
-        if (item === "sep") return <div key={i} className="menu-sep" />;
+        if (item === "sep") return <div key={i} className="mx-2 my-1.5 h-px bg-line" />;
         const hasSub = item.items !== undefined;
         return (
-          <div key={i} className="menu-row" onMouseEnter={() => setSub(hasSub ? i : null)}>
+          <div key={i} className="relative" onMouseEnter={() => setSub(hasSub ? i : null)}>
             <button
-              className="menu-item"
+              className={`flex h-8 w-full items-center gap-2 rounded-lg border-none py-0 pr-2.5 pl-1.5 text-left text-[13.5px] tracking-[-0.005em] text-ink disabled:text-faint ${hasSub && sub === i ? "bg-hover" : "bg-transparent enabled:hover:bg-hover"}`}
               disabled={item.disabled}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
@@ -41,13 +45,13 @@ function Items({ items, empty, close }: { items: MenuItem[]; empty?: string; clo
                 close();
               }}
             >
-              <span className="menu-check">{item.checked ? "✓" : ""}</span>
-              <span className="menu-label">{item.label}</span>
-              {item.shortcut && <span className="menu-key">{item.shortcut}</span>}
-              {hasSub && <span className="menu-key">›</span>}
+              <span className="w-4 text-center text-[12px] text-blue">{item.checked ? "✓" : ""}</span>
+              <span className="flex-1 whitespace-nowrap">{item.label}</span>
+              {item.shortcut && <span className={KEY}>{item.shortcut}</span>}
+              {hasSub && <span className={KEY}>›</span>}
             </button>
             {hasSub && sub === i && (
-              <div className="menu-panel sub">
+              <div className={`${PANEL} -top-[7px] left-[calc(100%+4px)]`}>
                 <Items items={item.items!} empty={item.empty} close={close} />
               </div>
             )}
@@ -80,11 +84,12 @@ export function MenuBar({ menus }: { menus: Menu[] }) {
   }, [open]);
 
   return (
-    <nav className="menubar" ref={ref}>
+    <nav className="flex items-center gap-px" ref={ref}>
       {menus.map((menu, i) => (
-        <div key={menu.label} className="menu">
+        <div key={menu.label} className="relative">
+          {/* Inherits the blue strip's mono caps. */}
           <button
-            className={`menu-top ${open === i ? "open" : ""}`}
+            className={`h-6 rounded-md border-none px-2 [font:inherit] tracking-[inherit] [text-transform:inherit] transition-colors duration-120 ${open === i ? "bg-[rgba(255,255,255,0.12)] text-white" : "bg-transparent text-[rgba(255,255,255,0.78)] hover:bg-[rgba(255,255,255,0.12)] hover:text-white"}`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setOpen(open === i ? null : i)}
             onMouseEnter={() => open !== null && setOpen(i)}
@@ -92,7 +97,7 @@ export function MenuBar({ menus }: { menus: Menu[] }) {
             {menu.label}
           </button>
           {open === i && (
-            <div className="menu-panel">
+            <div className={`${PANEL} top-[calc(100%+7px)] left-0`}>
               <Items key={i} items={menu.items} close={() => setOpen(null)} />
             </div>
           )}

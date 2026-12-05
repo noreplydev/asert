@@ -7,18 +7,21 @@ const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 /** The app's document typography (`.doc-content` rules and the colour tokens they use), so the PDF matches the page. */
 function documentCss(): string {
   const out: string[] = [];
-  for (const sheet of Array.from(document.styleSheets)) {
-    let rules: CSSRuleList;
-    try {
-      rules = sheet.cssRules;
-    } catch {
-      continue; // Cross-origin (Google Fonts): linked directly in the export instead.
-    }
+  const collect = (rules: CSSRuleList) => {
     for (const rule of Array.from(rules)) {
+      // The hand-written CSS lives in the `legacy` layer (tailwind.css).
+      if (rule instanceof CSSLayerBlockRule) collect(rule.cssRules);
       if (!(rule instanceof CSSStyleRule)) continue;
       const sel = rule.selectorText;
       // Suggestion and page-break decorations are editor UI, not document content.
       if (sel === ":root" || (sel.includes(".doc-content") && !/\.(sg-|page-gap|ai-target)/.test(sel))) out.push(rule.cssText);
+    }
+  };
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      collect(sheet.cssRules);
+    } catch {
+      continue; // Cross-origin (Google Fonts): linked directly in the export instead.
     }
   }
   return out.join("\n");

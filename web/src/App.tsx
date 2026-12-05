@@ -912,7 +912,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
                   />
                 )}
                 {error && (
-                  <Anchored editor={editorRef.current} find={statusAnchor} className="status-anchor">
+                  <Anchored editor={editorRef.current} find={statusAnchor} className="right-[calc(var(--m-right)-10px)] transition-[top] duration-180 ease-[cubic-bezier(0.2,0.7,0.2,1)] max-[900px]:right-2">
                     <div className="ai-error" role="alert">
                       <span>{error}</span>
                       <button onMouseDown={(e) => e.preventDefault()} onClick={() => setError(null)} aria-label="Cerrar">

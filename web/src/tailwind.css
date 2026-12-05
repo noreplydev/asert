@@ -1,7 +1,15 @@
-/* No preflight: its reset would restyle every hand-written component. */
-@layer theme, base, components, utilities;
+/* No preflight: its reset would restyle every hand-written component.
+   The hand-written CSS sits in `legacy`, below utilities, so a class wins over its old rule while components migrate. */
+@layer theme, base, legacy, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
+
+@layer base {
+  :root {
+    /* Its quotes and spaces don't survive an arbitrary class value. */
+    --chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236e6e6e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+}
 
 @theme inline {
   --color-bg: var(--bg);
@@ -27,4 +35,47 @@
   --color-del-strong: var(--del-strong);
   --font-sans: var(--sans);
   --font-mono: var(--mono);
+}
+
+@theme {
+  /* The wordmark's block; deliberately not --blue. */
+  --color-brand: #0056ff;
+  --font-display: "Manrope", var(--sans);
+
+  --animate-cursor-blink: cursor-blink 1.2s step-end infinite;
+  --animate-rise-in: rise-in 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Delayed so it lands once the page has settled, as a change arriving in the editor. */
+  --animate-chip-in: chip-in 220ms 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes cursor-blink {
+    33.333% {
+      opacity: 0.5;
+    }
+    66.666% {
+      opacity: 0;
+    }
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes chip-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.92);
+    }
+  }
+
+  /* Solid, not alpha: the tree glyphs' cut-outs are painted with the row's own fill. */
+  --color-sb-hover: #f1f1ef;
+  --color-sb-selected: #ebebe9;
+
+  --animate-fade-in-late: fade-in 200ms ease 120ms both;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
 }

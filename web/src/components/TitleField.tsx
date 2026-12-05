@@ -9,7 +9,7 @@ interface Props {
 export function TitleField({ value, onChange, onDone }: Props) {
   return (
     <input
-      className="title"
+      className="h-6 min-w-0 flex-1 border-none bg-transparent p-0 font-sans text-[13.5px] font-normal tracking-[-0.005em] text-ellipsis text-inherit placeholder:text-faint focus:outline-none"
       value={value}
       autoFocus
       onFocus={(e) => e.currentTarget.select()}

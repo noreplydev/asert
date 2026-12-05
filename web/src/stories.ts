@@ -4,8 +4,8 @@ import type { Story } from "./StoryLanding";
 export const STORIES: Record<string, Story> = {
   business: {
     tag: "asert for business",
-    h1: ["Skip the", "meeting", "Send the", "doc."],
-    sub: "The thread nobody can follow becomes the page everyone reads. Every line approved by you.",
+    h1: ["Not the", "first draft.", "Write the", "doc."],
+    sub: "The AI turns your notes into a proposal, report or brief. You review it change by change.",
     hero: {
       channel: "q4-planning",
       thread: [

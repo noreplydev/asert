@@ -57,6 +57,24 @@ function toPt(size: string | undefined): number | null {
   return Math.round((m[2] === "px" ? n * 0.75 : n) * 10) / 10;
 }
 
+/** Also drawn, inert, by the landing's picture of the editor. `toolbar` stays for the print sheet. */
+export const TB = {
+  bar: "toolbar relative z-2 flex shrink-0 justify-center border-b border-line bg-bg px-5 py-2",
+  tools: "flex flex-wrap items-center justify-center gap-0.5",
+  // Soft squares, not pills: a tool palette, matching the sheet's square corners. Width and state are per use.
+  btn: "relative grid h-[30px] place-items-center rounded-[7px] border-none transition-colors duration-120 disabled:text-[#c4c4c4]",
+  idle: "bg-transparent text-[#4a4a4a] not-disabled:hover:bg-hover not-disabled:hover:text-ink",
+  on: "bg-blue-soft text-blue",
+  sep: "mx-2 h-[18px] w-px bg-line-strong",
+  select:
+    "h-[30px] min-w-24 cursor-pointer appearance-none rounded-[7px] border-none bg-transparent bg-(image:--chevron-down) bg-size-[11px] bg-position-[right_10px_center] bg-no-repeat py-0 pr-7 pl-3 font-mono text-[10.5px] leading-[30px] tracking-[0.14em] text-[#3d3d3d] uppercase [field-sizing:content] not-disabled:hover:bg-hover focus-visible:shadow-[0_0_0_2px_var(--blue-soft)] focus-visible:outline-none",
+};
+
+const OPEN = "bg-hover text-ink";
+// The ink bar under the icon shows the colour in use.
+const COLOR = "cursor-pointer [&_svg]:-mt-1";
+const SWATCH = "absolute right-2 bottom-[5px] left-2 h-[3px]";
+
 function Btn({
   icon: Icon,
   label,
@@ -73,7 +91,7 @@ function Btn({
   return (
     <button
       type="button"
-      className={`tb-btn ${active ? "on" : ""}`}
+      className={`${TB.btn} w-[30px] ${active ? TB.on : TB.idle}`}
       title={label}
       aria-label={label}
       aria-pressed={active}
@@ -86,7 +104,7 @@ function Btn({
   );
 }
 
-const Sep = () => <span className="tb-sep" />;
+const Sep = () => <span className={TB.sep} />;
 
 interface MoreItem {
   icon: LucideIcon;
@@ -116,10 +134,10 @@ function More({ items, disabled }: { items: (MoreItem | "sep")[]; disabled?: boo
   }, [open]);
 
   return (
-    <div className="tb-more" ref={ref}>
+    <div className="relative" ref={ref}>
       <button
         type="button"
-        className={`tb-btn ${open ? "open" : ""} ${anyActive ? "has-active" : ""}`}
+        className={`${TB.btn} w-[30px] ${open ? OPEN : TB.idle} ${anyActive ? "after:absolute after:top-[5px] after:right-[5px] after:size-[5px] after:rounded-full after:bg-blue" : ""}`}
         title="Más"
         aria-label="Más herramientas"
         aria-expanded={open}
@@ -130,17 +148,19 @@ function More({ items, disabled }: { items: (MoreItem | "sep")[]; disabled?: boo
         <Ellipsis size={16} strokeWidth={1.75} />
       </button>
       {open && (
-        <div className="tb-more-panel" role="menu" onMouseDown={(e) => e.preventDefault()}>
+        <div
+          className="absolute top-[calc(100%+8px)] -right-1.5 z-10 min-w-[210px] origin-top-right animate-[bubble-in_140ms_ease-out] rounded-[14px] border border-line-strong bg-bg p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.14)]"
+          role="menu" onMouseDown={(e) => e.preventDefault()}>
           {items.map((item, i) =>
             item === "sep" ? (
-              <div key={i} className="menu-sep" />
+              <div key={i} className="mx-2 my-1.5 h-px bg-line" />
             ) : (
               <button
                 key={item.label}
                 type="button"
                 role="menuitemcheckbox"
                 aria-checked={!!item.active}
-                className={`tb-more-item ${item.active ? "on" : ""}`}
+                className={`flex h-8 w-full items-center gap-2.5 rounded-lg border-none px-2.5 text-left text-[13.5px] tracking-[-0.005em] whitespace-nowrap ${item.active ? "bg-blue-soft text-blue" : "bg-transparent text-ink hover:bg-hover [&_svg]:text-[#4a4a4a]"}`}
                 onClick={() => {
                   item.run();
                   setOpen(false);
@@ -202,13 +222,13 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
   };
 
   return (
-    <div className="toolbar">
-      <div className={`tb-tools ${off ? "disabled" : ""}`}>
+    <div className={TB.bar}>
+      <div className={`${TB.tools} ${off ? "opacity-45" : ""}`}>
         <Btn icon={Undo2} label="Deshacer (⌘Z)" disabled={off || !s?.canUndo} onClick={() => run().undo().run()} />
         <Btn icon={Redo2} label="Rehacer (⌘⇧Z)" disabled={off || !s?.canRedo} onClick={() => run().redo().run()} />
         <Sep />
         <select
-          className="tb-select font"
+          className={TB.select}
           value={s?.font ?? ""}
           disabled={off}
           onChange={(e) => (e.target.value ? run().setFontFamily(e.target.value).run() : run().unsetFontFamily().run())}
@@ -252,7 +272,7 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
             <button
               ref={ref}
               type="button"
-              className={`tb-btn color ${open ? "open" : ""}`}
+              className={`${TB.btn} ${COLOR} w-[30px] ${open ? OPEN : TB.idle}`}
               title="Color del texto"
               aria-label="Color del texto"
               aria-expanded={open}
@@ -261,14 +281,14 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
               onClick={toggle}
             >
               <Baseline size={16} strokeWidth={1.75} />
-              <span className="swatch" style={{ background: s?.color ?? "var(--ink)" }} />
+              <span className={SWATCH} style={{ background: s?.color ?? "var(--ink)" }} />
             </button>
           )}
         </ColorMenu>
-        <span className="tb-split">
+        <span className="inline-flex">
           <button
             type="button"
-            className={`tb-btn color ${s?.highlight ? "on" : ""}`}
+            className={`${TB.btn} ${COLOR} w-[30px] rounded-r-none ${s?.highlight ? TB.on : TB.idle}`}
             title="Resaltar"
             aria-label="Resaltar"
             aria-pressed={s?.highlight}
@@ -277,7 +297,7 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
             onClick={() => (s?.highlight ? run().unsetHighlight().run() : run().setHighlight({ color: ink }).run())}
           >
             <Highlighter size={16} strokeWidth={1.75} />
-            <span className="swatch" style={{ background: s?.highlightColor ?? ink }} />
+            <span className={SWATCH} style={{ background: s?.highlightColor ?? ink }} />
           </button>
           <ColorMenu
             value={s?.highlight ? (s.highlightColor ?? ink) : null}
@@ -293,7 +313,7 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
               <button
                 ref={ref}
                 type="button"
-                className={`tb-btn tb-pick ${open ? "open" : ""}`}
+                className={`${TB.btn} w-4 cursor-pointer rounded-l-none ${open ? OPEN : TB.idle}`}
                 title="Color de resaltado"
                 aria-label="Color de resaltado"
                 aria-expanded={open}

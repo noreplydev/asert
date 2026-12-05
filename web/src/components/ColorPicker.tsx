@@ -69,6 +69,14 @@ function drag(el: HTMLElement, e: ReactPointerEvent, onMove: (x: number, y: numb
   move(e.nativeEvent);
 }
 
+const GRID = "grid grid-cols-[repeat(8,22px)] gap-1.5";
+const THUMB =
+  "pointer-events-none absolute size-3.5 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.25),0_1px_3px_rgba(0,0,0,0.3)]";
+const CHECKER = "bg-[conic-gradient(#eee_25%,#fff_0_50%,#eee_0_75%,#fff_0)] bg-size-[8px_8px]";
+// A red slash: the "no colour" chip.
+const NONE =
+  "bg-[linear-gradient(to_top_right,transparent_calc(50%-0.75px),var(--del-rail)_calc(50%-0.75px),var(--del-rail)_calc(50%+0.75px),transparent_calc(50%+0.75px)),linear-gradient(var(--bg),var(--bg))]";
+
 interface PanelProps {
   value: string | null;
   presets?: (string | null)[];
@@ -119,9 +127,9 @@ export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onCha
   const eyeDropper = typeof window !== "undefined" && "EyeDropper" in window;
 
   return (
-    <div className="cp" onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}>
+    <div className="flex w-[218px] flex-col gap-2.5" onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}>
       {presets.length > 0 && (
-        <div className="cp-grid">
+        <div className={GRID}>
           {presets.map((c) => (
             <Chip key={c ?? "none"} color={c} on={current === (c && normalizeHex(c))} label={c ?? noneLabel} onPick={() => onChange(c, true)} />
           ))}
@@ -129,23 +137,23 @@ export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onCha
       )}
       <div
         ref={field}
-        className="cp-field"
+        className="relative h-32 cursor-crosshair touch-none rounded-lg before:absolute before:inset-0 before:rounded-[inherit] before:bg-[linear-gradient(to_top,#000,transparent),linear-gradient(to_right,#fff,rgba(255,255,255,0))]"
         style={{ background: `hsl(${hsv.h} 100% 50%)` }}
         onPointerDown={(e) => drag(field.current!, e, (x, y) => apply({ ...latest.current, s: x, v: 1 - y }), keep)}
       >
-        <span className="cp-thumb" style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: hsvToHex(hsv) }} />
+        <span className={THUMB} style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: hsvToHex(hsv) }} />
       </div>
       <div
         ref={strip}
-        className="cp-hue"
+        className="relative h-2.5 cursor-ew-resize touch-none rounded-full bg-[linear-gradient(to_right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)]"
         onPointerDown={(e) => drag(strip.current!, e, (x) => apply({ ...latest.current, h: x * 359.9 }), keep)}
       >
-        <span className="cp-thumb" style={{ left: `${(hsv.h / 360) * 100}%`, background: `hsl(${hsv.h} 100% 50%)` }} />
+        <span className={`${THUMB} top-1/2`} style={{ left: `${(hsv.h / 360) * 100}%`, background: `hsl(${hsv.h} 100% 50%)` }} />
       </div>
-      <div className="cp-row">
-        <span className="cp-preview" style={{ background: current ?? "transparent" }} />
+      <div className="flex items-center gap-1.5">
+        <span className={`size-[26px] shrink-0 rounded-[7px] border border-black/10 ${CHECKER}`} style={{ background: current ?? "transparent" }} />
         <input
-          className="cp-hex"
+          className="h-[26px] min-w-0 flex-1 rounded-[7px] border border-line-strong bg-bg px-2 font-mono text-[12px] text-ink lowercase outline-none focus:border-blue focus:shadow-[0_0_0_3px_var(--blue-soft)]"
           value={draft}
           placeholder="#000000"
           spellCheck={false}
@@ -163,7 +171,7 @@ export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onCha
         {eyeDropper && (
           <button
             type="button"
-            className="cp-tool"
+            className="grid size-[26px] shrink-0 place-items-center rounded-[7px] border-none bg-transparent text-[#4a4a4a] hover:bg-hover hover:text-ink"
             title="Tomar un color de la pantalla"
             onClick={async () => {
               try {
@@ -183,9 +191,9 @@ export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onCha
         )}
       </div>
       {recent.length > 0 && (
-        <div className="cp-recent">
-          <span className="cp-label">Recientes</span>
-          <div className="cp-grid">
+        <div className="flex flex-col gap-1.5 border-t border-line pt-2">
+          <span className="font-mono text-[9.5px] tracking-[0.12em] text-muted uppercase">Recientes</span>
+          <div className={GRID}>
             {recent.map((c) => (
               <Chip key={c} color={c} on={current === c} label={c} onPick={() => onChange(c, true)} />
             ))}
@@ -200,7 +208,7 @@ function Chip({ color, on, label, onPick }: { color: string | null; on: boolean;
   return (
     <button
       type="button"
-      className={`cp-chip ${color === null ? "none" : ""} ${on ? "on" : ""}`}
+      className={`size-[22px] cursor-pointer rounded-md border border-black/10 p-0 transition-transform duration-100 hover:scale-110 ${color === null ? NONE : ""} ${on ? "shadow-[0_0_0_2px_var(--bg),0_0_0_3.5px_var(--blue)]" : ""}`}
       style={color ? { background: color } : undefined}
       title={label}
       aria-label={label}
@@ -250,7 +258,10 @@ export function ColorPopover({ anchor, onClose, ...panel }: PanelProps & { ancho
   }, [anchor, onClose]);
 
   return createPortal(
-    <div ref={box} className="cp-pop" style={pos ?? { visibility: "hidden", top: 0, left: 0 }} role="dialog" aria-label="Elegir color">
+    <div
+      ref={box}
+      className="fixed z-60 animate-[bubble-in_140ms_ease-out] rounded-[14px] border border-line-strong bg-bg p-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.14)]"
+      style={pos ?? { visibility: "hidden", top: 0, left: 0 }} role="dialog" aria-label="Elegir color">
       <ColorPanel
         {...panel}
         onChange={(c, done) => {

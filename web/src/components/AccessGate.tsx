@@ -1,11 +1,23 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { ArrowLeft, ArrowUp, ArrowUpRight } from "lucide-react";
 import { AsciiField } from "./AsciiField";
-import "./AccessGate.css";
 
 type State = "checking" | "locked" | "open";
 
 const REQUEST_ACCESS = "mailto:syn@creators.industries?subject=asert%20access";
+
+// The ASCII field drifts as it does while the AI writes, but in its resting grey.
+const GATE =
+  "relative grid min-h-screen place-items-center bg-bg p-6 text-ink [&_.ascii.active]:text-ink [&_.ascii.active]:opacity-[0.07]";
+const TITLE = "m-0 font-display text-[28px] leading-[1.1] font-semibold tracking-[-0.035em] text-balance";
+const SUBTITLE = "mt-2.5 mb-11 text-[15px] text-muted";
+// The autofill shadow is the only paint the browser lets us lay over its own light fill.
+const INPUT =
+  "min-w-0 flex-1 self-stretch border-0 bg-transparent py-[15px] pr-0 pl-5 font-sans text-[15px] leading-[22px] tracking-[-0.01em] text-[#f2f2f2] caret-white outline-none placeholder:text-[#8a8a8a] autofill:shadow-[inset_0_0_0_100px_#141414] autofill:transition-[background-color] autofill:duration-[9999s] autofill:[-webkit-text-fill-color:#f2f2f2]";
+const CHIP =
+  "inline-flex h-[26px] items-center gap-1.5 rounded-full bg-ink py-0 pl-1 text-[12.5px] whitespace-nowrap text-white shadow-[0_6px_18px_rgba(0,0,0,0.14)]";
+const LINK =
+  "cursor-pointer border-0 bg-transparent p-0 text-[13px] text-muted enabled:hover:text-ink disabled:cursor-default disabled:opacity-50";
 
 /** Keeps the editor behind login; the server checks the same session cookie on every AI request. */
 export function AccessGate({ children }: { children: ReactNode }) {
@@ -72,37 +84,47 @@ export function AccessGate({ children }: { children: ReactNode }) {
   };
 
   if (state === "open") return <>{children}</>;
-  if (state === "checking") return <div className="gate" />;
+  if (state === "checking") return <div className={GATE} />;
 
   return (
-    <main className="gate">
+    <main className={GATE}>
       <AsciiField active />
-      <header className="gate-bar">
-        <a className="gate-back" href="/" aria-label="Back to home">
+      <header className="fixed inset-x-0 top-0 z-1 flex h-12 items-center justify-center bg-bg px-[max(20px,calc((100%_-_1200px)_/_2))] shadow-[inset_0_-1px_0_var(--line)]">
+        {/* bottom-px keeps the hover fill off the bar's hairline. */}
+        <a
+          className="absolute top-0 bottom-px left-0 grid w-12 place-items-center border-r border-line text-muted transition-colors duration-[120ms] hover:bg-hover hover:text-ink"
+          href="/"
+          aria-label="Back to home"
+        >
           <ArrowLeft size={16} strokeWidth={1.75} />
         </a>
-        <a className="gate-brand" href="/" aria-label="Home">
-          <span className="gate-logo" aria-hidden="true" />
+        <a className="grid place-items-center p-1.5" href="/" aria-label="Home">
+          <span className="h-[17px] w-[9px] bg-brand motion-safe:animate-cursor-blink" aria-hidden="true" />
         </a>
       </header>
-      <form className="gate-card" onSubmit={submit} noValidate>
+      <form className="relative mt-[10vh] flex w-[min(420px,100%)] flex-col items-center text-center" onSubmit={submit} noValidate>
         {step === "email" ? (
           <>
-            <h1>Welcome back.</h1>
-            <p>Pick up where you left off.</p>
+            <h1 className={TITLE}>Welcome back.</h1>
+            <p className={SUBTITLE}>Pick up where you left off.</p>
           </>
         ) : (
           <>
-            <h1>Check your email.</h1>
-            <p>We sent a 6-digit code to {email.trim()}.</p>
+            <h1 className={TITLE}>Check your email.</h1>
+            <p className={SUBTITLE}>We sent a 6-digit code to {email.trim()}.</p>
           </>
         )}
-        <div className="gate-anchor">
-          <div className="gate-field" aria-invalid={!!error}>
-            <div className="gate-row">
+        <div className="relative w-full">
+          {/* The editor's AI prompt surface, so the gate reads as the app; the focus rim insets to the send button's edge. */}
+          <div
+            className="flex w-full flex-col overflow-hidden rounded-[18px] border border-[#2a2a2a] bg-[#141414] p-0 shadow-[0_1px_2px_rgba(0,0,0,0.08),0_8px_24px_rgba(0,0,0,0.12)] transition-[border-color] duration-150 focus-within:outline-2 focus-within:-outline-offset-7 focus-within:outline-brand"
+            aria-invalid={!!error}
+          >
+            <div className="flex items-center gap-2.5 pr-[11px]">
               {step === "email" ? (
                 <input
                   key="email"
+                  className={INPUT}
                   type="email"
                   value={email}
                   onChange={(e) => {
@@ -117,6 +139,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
               ) : (
                 <input
                   key="code"
+                  className={INPUT}
                   value={code}
                   onChange={(e) => {
                     setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
@@ -131,6 +154,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
                 />
               )}
               <button
+                className="grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-[#f2f2f2] p-0 text-[#141414] transition-colors duration-150 enabled:hover:bg-brand enabled:hover:text-white disabled:cursor-default disabled:bg-white/8 disabled:text-[#8a8a8a]"
                 type="submit"
                 disabled={(step === "email" ? !email.trim() : code.length !== 6) || sending}
                 aria-label={sending ? "Checking…" : step === "email" ? "Send code" : "Sign in"}
@@ -140,8 +164,12 @@ export function AccessGate({ children }: { children: ReactNode }) {
             </div>
           </div>
           {error && (
-            <p className="gate-error" role="alert">
-              <span className="gate-error-mark" aria-hidden="true">
+            // Floats in the gap above the field, so an error never shifts the layout.
+            <p className={`${CHIP} absolute bottom-[calc(100%+8px)] left-1/2 z-2 m-0 -translate-x-1/2 pr-2.5 motion-safe:animate-rise-in`} role="alert">
+              <span
+                className="inline-grid size-[18px] place-items-center rounded-full bg-[#e5484d] text-[11.5px] leading-none font-bold"
+                aria-hidden="true"
+              >
                 !
               </span>
               {error}
@@ -149,19 +177,25 @@ export function AccessGate({ children }: { children: ReactNode }) {
           )}
         </div>
         {step === "email" ? (
-          /* The editor's folded-change chip: asking for access reads as one pending change. */
-          <a className="gate-chip" href={REQUEST_ACCESS}>
-            <span className="gate-chip-count">1</span>
+          /* The editor's folded-change chip (.sg-chip): asking for access reads as one pending change. */
+          <a
+            className={`${CHIP} mt-[22px] pr-2 no-underline transition-colors duration-[120ms] hover:bg-[#262626] motion-safe:animate-chip-in`}
+            href={REQUEST_ACCESS}
+          >
+            <span className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-blue px-[5px] text-[11.5px] leading-none">
+              1
+            </span>
             <span>Request access</span>
             <ArrowUpRight size={13} strokeWidth={2} />
           </a>
         ) : (
-          <div className="gate-links">
-            <button type="button" onClick={sendCode} disabled={sending}>
+          <div className="mt-[22px] flex gap-[18px]">
+            <button type="button" className={LINK} onClick={sendCode} disabled={sending}>
               Send a new code
             </button>
             <button
               type="button"
+              className={LINK}
               onClick={() => {
                 setStep("email");
                 setError("");

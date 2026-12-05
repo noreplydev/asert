@@ -1,3 +1,4 @@
+@layer legacy {
 .workspace {
   position: relative;
   display: flex;
@@ -149,4 +150,14 @@
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
   font-size: 11px;
+}
+
+.workspace .brandbar {
+  transition: padding-left 0.26s cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Clears the sidebar's reopen button, which sits over the strip while the sidebar is closed. */
+.workspace:has(.sb.closed) .brandbar {
+  padding-left: 38px;
+}
 }

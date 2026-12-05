@@ -5,7 +5,8 @@ interface Props {
   editor: Editor | null;
   /** Element in the document to sit next to; null pins to the top of the page. */
   find: (editor: Editor) => Element | null;
-  className?: string;
+  /** Horizontal placement and motion: the two callers place it differently. */
+  className: string;
   children: ReactNode;
 }
 
@@ -43,7 +44,7 @@ export function Anchored({ editor, find, className, children }: Props) {
   });
 
   return (
-    <div ref={ref} className={`anchored ${className ?? ""}`} style={{ top: top ?? 0, visibility: top === null ? "hidden" : undefined }}>
+    <div ref={ref} className={`absolute z-14 ${className ?? ""}`} style={{ top: top ?? 0, visibility: top === null ? "hidden" : undefined }}>
       {children}
     </div>
   );

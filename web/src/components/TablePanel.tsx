@@ -5,7 +5,7 @@ import { type Editor, useEditorState } from "@tiptap/react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, type LucideIcon, Minus, RotateCcw, Sparkle, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Anchored } from "./Anchored";
-import { NumberField, Swatches, Wide } from "./FigurePanel";
+import { FP, NumberField, Swatches, Wide } from "./FigurePanel";
 
 /** Matches the stylesheet's default; stored as null so restyling the app restyles the table. */
 const DEFAULT_BORDER = "#d6d6d6";
@@ -83,19 +83,38 @@ export interface MenuItem {
 }
 
 const keep = (e: React.MouseEvent) => e.preventDefault();
+const DEL = "not-disabled:hover:bg-[#3a1210] not-disabled:hover:text-[#ff8a80]";
 
 /** A word in the bar that opens its actions spelled out: icons alone didn't say what they'd do. */
 export function BarMenu({ label, items, open, onToggle }: { label: string; items: MenuItem[]; open: boolean; onToggle: () => void }) {
   return (
-    <span className="tb-menu-wrap">
-      <button type="button" className={`tb-menu-btn ${open ? "on" : ""}`} aria-expanded={open} onMouseDown={keep} onClick={onToggle}>
+    <span className="relative">
+      {/* Shape and colours otherwise come from the bar's own button rule (.fig-bar button). */}
+      <button
+        type="button"
+        className={`flex w-auto items-center gap-1 py-0 pr-2 pl-[11px] font-mono text-[10px] tracking-[0.14em] uppercase ${open ? "bg-[#262626] text-white" : ""}`}
+        aria-expanded={open}
+        onMouseDown={keep}
+        onClick={onToggle}
+      >
         {label}
         <ChevronDown size={12} strokeWidth={2} />
       </button>
       {open && (
-        <div className="tb-menu" role="menu" onMouseDown={keep}>
+        <div
+          className="absolute top-[calc(100%+8px)] left-0 flex min-w-[232px] origin-top-left animate-[bubble-in_120ms_ease-out] flex-col rounded-xl bg-ink p-1 shadow-[0_8px_24px_rgba(0,0,0,0.18)]"
+          role="menu"
+          onMouseDown={keep}
+        >
           {items.map((item) => (
-            <button key={item.label} type="button" role="menuitem" className={item.del ? "tb-del" : undefined} disabled={item.disabled} onClick={item.run}>
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              className={`flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left font-sans text-[13px] text-[#e6e6e6] ${item.del ? DEL : "not-disabled:hover:bg-[#262626] not-disabled:hover:text-white"}`}
+              disabled={item.disabled}
+              onClick={item.run}
+            >
               <item.icon size={14} strokeWidth={1.75} />
               {item.label}
             </button>
@@ -152,7 +171,13 @@ export function TableBubble({ editor, onAsk }: { editor: Editor; onAsk: () => vo
   };
 
   return (
-    <Anchored editor={editor} find={tableElement} className="table-anchor">
+    // Spans the text column so the bar centres over the table, as a drawing's does over the drawing. No
+    // transition: it would slide down from the page top on mount, hiding the bar's scale-in.
+    <Anchored
+      editor={editor}
+      find={tableElement}
+      className="table-anchor pointer-events-none right-(--m-right) left-(--m-left) flex justify-center"
+    >
       <div className="fig-bar table-bar" ref={ref}>
         <button type="button" className="fig-edit" title="Editar la tabla con IA (⌘J)" onMouseDown={keep} onClick={ask}>
           <Sparkle size={13} fill="currentColor" strokeWidth={0} />
@@ -180,7 +205,7 @@ export function TableBubble({ editor, onAsk }: { editor: Editor; onAsk: () => vo
           ]}
         />
         <span className="fig-sep" />
-        <button type="button" className="tb-del" title="Eliminar tabla" aria-label="Eliminar tabla" onMouseDown={keep} onClick={() => run().deleteTable().run()}>
+        <button type="button" className={DEL} title="Eliminar tabla" aria-label="Eliminar tabla" onMouseDown={keep} onClick={() => run().deleteTable().run()}>
           <Trash2 size={14} strokeWidth={1.75} />
         </button>
       </div>
@@ -191,9 +216,9 @@ export function TableBubble({ editor, onAsk }: { editor: Editor; onAsk: () => vo
 /** Label and segmented buttons on one line, so structure tools take a line each. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="fp-inline">
-      <span className="fp-field-label static">{label}</span>
-      <div className="fp-segmented">{children}</div>
+    <div className="col-span-full grid grid-cols-[74px_minmax(0,1fr)] items-center gap-2">
+      <span className={`${FP.label} cursor-default`}>{label}</span>
+      <div className={FP.segmented}>{children}</div>
     </div>
   );
 }
@@ -250,19 +275,19 @@ export function TablePanel({ editor }: { editor: Editor }) {
 
   return (
     <section
-      className="fig-panel"
+      className={FP.root}
       aria-label={tablePanelText.label}
       // Keep the editor's selection (the cells being styled) unless a field is being typed into.
       onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}
     >
-      <header className="fp-head">
+      <header className={FP.head}>
         <span>
           {tablePanelText.table} · {t.rows} × {t.cols}
         </span>
-        <span className="fp-head-tools">
+        <span className="flex gap-0.5">
           <button
             type="button"
-            className="fp-reset"
+            className={FP.reset}
             disabled={!styled}
             onClick={() => setTable({ background: null, borderColor: null, borderWidth: null })}
             title={tablePanelText.reset}
@@ -273,20 +298,20 @@ export function TablePanel({ editor }: { editor: Editor }) {
         </span>
       </header>
 
-      <div className="fp-section">
+      <div className={FP.section}>
         <NumberField label={tablePanelText.rows} value={t.rows} min={1} max={MAX_ROWS} unit="" deferred onChange={(n) => resizeTable(editor, n, t.cols)} />
         <NumberField label={tablePanelText.cols} value={t.cols} min={1} max={MAX_COLS} unit="" deferred onChange={(n) => resizeTable(editor, t.rows, n)} />
         <Row label={tablePanelText.header}>
-          <button type="button" className={t.header ? "on" : ""} onClick={() => t.header || run().toggleHeaderRow().run()}>
+          <button type="button" className={FP.option(t.header)} onClick={() => t.header || run().toggleHeaderRow().run()}>
             {tablePanelText.yes}
           </button>
-          <button type="button" className={t.header ? "" : "on"} onClick={() => t.header && run().toggleHeaderRow().run()}>
+          <button type="button" className={FP.option(!t.header)} onClick={() => t.header && run().toggleHeaderRow().run()}>
             {tablePanelText.no}
           </button>
         </Row>
       </div>
 
-      <div className="fp-section">
+      <div className={FP.section}>
         <NumberField label={tablePanelText.border} value={t.borderWidth} min={0} max={6} unit="px" onChange={(v) => setTable({ borderWidth: v === 1 ? null : `${v}px` })} />
         {t.borderWidth > 0 && (
           <Wide label={tablePanelText.borderColor}>
@@ -302,7 +327,7 @@ export function TablePanel({ editor }: { editor: Editor }) {
         </Wide>
       </div>
 
-      <div className="fp-section">
+      <div className={FP.section}>
         <Wide label={tablePanelText.cellBackground(t.cells)}>
           <Swatches colors={CELL_BACKGROUNDS} value={t.cellBackground} onChange={(c) => editor.commands.setCellAttribute("background", c)} />
         </Wide>

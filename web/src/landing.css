@@ -1,3 +1,4 @@
+@layer legacy {
 /* Landing at "/": the editor's own tokens and type (styles.css :root), laid out as a page that scrolls. */
 
 .ld {
@@ -399,20 +400,8 @@ html:has(.ld) {
   user-select: none;
 }
 
-.ld-app-chrome :is(.tb-btn, .tb-select, .fs-step, .tab-new) {
+.ld-app-chrome .tab-new {
   cursor: pointer;
-}
-
-.ld-app .tb-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.ld-app .fs-input,
-.ld-app .fs-step {
-  display: inline-grid;
-  place-items: center;
 }
 
 /* The tab's title stays editable inside chrome that is otherwise unselectable. */
@@ -442,14 +431,6 @@ html:has(.ld) {
    table panel, not under it. */
 .ld-app .doc-side {
   z-index: auto;
-}
-
-/* A card in the gutter rather than the app's strip from the sheet to the window's edge. */
-.ld-app .fig-panel {
-  width: min(248px, 100%);
-  margin-left: 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
 }
 
 /* The app's rulers and canvas fill the window; the landing scrolls, not the sheet inside it. */
@@ -1405,7 +1386,8 @@ html:has(.ld) {
 }
 
 .ld .ld-footer-cols a:hover {
-  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .ld .ld-footer-tagline {
@@ -1524,10 +1506,7 @@ html:has(.ld) {
     height: 1110px;
     --hero-pad: 24px;
   }
-  /* The toolbar would wrap into rows; the menu strip and tab are enough to read as the app. */
-  .ld-app .toolbar {
-    display: none;
-  }
+  
   .ld-document {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1608,8 +1587,6 @@ html:has(.ld) {
   padding: 0;
 }
 
-
-
 /* One ink chip of several parts, as the footer's suggestion bar. */
 .ld-pricing-proof {
   display: inline-flex;
@@ -1641,8 +1618,6 @@ html:has(.ld) {
 .ld-pricing-proof svg {
   color: #8fb0ff;
 }
-
-
 
 .ld-plans {
   display: grid;
@@ -2365,7 +2340,6 @@ html:has(.ld) {
   background: var(--hover);
   color: var(--ink);
 }
-
 
 /* The drawer stays white over the blue hero; its links keep their ink. */
 .ld .ld-bar.on-hero .ld-nav .ld-nav-pop a {
@@ -3875,6 +3849,15 @@ html:has(.ld) {
   padding-bottom: 64px;
 }
 
+/* The sheet runs into the band's bottom edge, as a page that goes on past the fold. */
+.bz-band .canvas {
+  padding-bottom: 0;
+}
+
+.bz-band .page {
+  align-self: stretch;
+}
+
 .bz-band {
   border-bottom: 1px solid var(--line);
 }
@@ -4037,8 +4020,6 @@ html:has(.ld) {
 .st-hero .bz-ctas {
   display: inline-flex;
 }
-
-
 
 .st-editor .page {
   min-height: 0 !important;
@@ -4330,4 +4311,5 @@ html:has(.ld) {
 
 .st-editor .ld-app {
   margin-top: 0;
+}
 }
