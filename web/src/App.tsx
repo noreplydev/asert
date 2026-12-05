@@ -41,6 +41,20 @@ import {
   updateProposal,
 } from "./lib/suggestions";
 
+/** The top-level block holding the cursor: where a prompt over the whole document was asked from. */
+function cursorBlock(view: TiptapEditor["view"]): Element | null {
+  const { $from } = view.state.selection;
+  const el = $from.depth > 0 ? view.nodeDOM($from.before(1)) : null;
+  return el instanceof Element ? el : null;
+}
+
+/** The first block a request works on, read before the request ends and takes its target with it. */
+function requestBlock(view: TiptapEditor["view"], id: number): Element | null {
+  const target = suggestionsKey.getState(view.state)?.requests.find((r) => r.id === id)?.target;
+  const el = target && target.to > target.from ? view.nodeDOM(target.from) : null;
+  return el instanceof Element ? el : null;
+}
+
 function toBlocks(html: string): string[] {
   const canon = canonicalize(html);
   return canon ? canon.split("\n") : [];
@@ -157,7 +171,9 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   /** Requests in flight; several can run at once on different blocks. */
   const [running, setRunning] = useState(0);
   const busy = running > 0;
-  const [error, setError] = useState<string | null>(null);
+  /** `at`: the block the failed request was made on; without one the notice follows the review (statusAnchor). */
+  const [error, setErrorState] = useState<{ text: string; at: Element | null } | null>(null);
+  const setError = (text: string | null, at: Element | null = null) => setErrorState(text === null ? null : { text, at });
   const [suggestions, setSuggestions] = useState<SuggestionState>(EMPTY);
   const [cursor, setCursor] = useState(0);
   const [showToolbar, setShowToolbar] = useState(true);
@@ -297,6 +313,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     const view = editor.view;
     const live = () => !editor.isDestroyed;
 
+    const origin = cursorBlock(view);
     const blocks = serializeDoc(editor.state.doc).split("\n");
     const refined = refineId ? suggestionsKey.getState(editor.state)?.hunks.find((h) => h.id === refineId) : undefined;
 
@@ -376,8 +393,9 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       endRequest(view, id, true);
       setCursor(0);
     } catch (err) {
+      const at = live() ? (requestBlock(view, id) ?? origin) : null;
       if (live()) endRequest(view, id, false);
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err), at);
     } finally {
       job.done();
     }
@@ -426,8 +444,9 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       endRequest(view, id, true);
       setCursor(0);
     } catch (err) {
+      const at = live() ? requestBlock(view, id) : null;
       if (live()) endRequest(view, id, false);
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err), at);
     } finally {
       job.done();
     }
@@ -507,8 +526,9 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       endRequest(view, id, true);
       setCursor(0);
     } catch (err) {
+      const at = live() ? requestBlock(view, id) : null;
       if (live()) endRequest(view, id, false);
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err), at);
     } finally {
       job.done();
     }
@@ -912,9 +932,9 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
                   />
                 )}
                 {error && (
-                  <Anchored editor={editorRef.current} find={statusAnchor} className="right-[calc(var(--m-right)-10px)] transition-[top] duration-180 ease-[cubic-bezier(0.2,0.7,0.2,1)] max-[900px]:right-2">
+                  <Anchored editor={editorRef.current} find={(e) => (error.at?.isConnected ? error.at : statusAnchor(e))} className="right-[calc(var(--m-right)-10px)] transition-[top] duration-180 ease-[cubic-bezier(0.2,0.7,0.2,1)] max-[900px]:right-2">
                     <div className="ai-error" role="alert">
-                      <span>{error}</span>
+                      <span>{error.text}</span>
                       <button onMouseDown={(e) => e.preventDefault()} onClick={() => setError(null)} aria-label="Cerrar">
                         ✕
                       </button>

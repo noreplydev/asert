@@ -1,11 +1,9 @@
 import type { IncomingMessage } from "node:http";
-import Anthropic from "@anthropic-ai/sdk";
 import type { Request, Response } from "express";
 import type { User } from "./db/storage.ts";
+import { type Model, ReplyError } from "./model.ts";
 import type { EditRequest, Reference, StreamEvent } from "./protocol.ts";
 import type { Quota } from "./quota.ts";
-
-const MODEL = "claude-opus-5-5";
 
 const SYSTEM = `You are the editing engine inside a rich-text document editor. The user gives you a document and an instruction; your output replaces content in their document and is then shown to them as a diff they accept or reject block by block.
 
@@ -75,34 +73,6 @@ function readReferences(body: unknown): Reference[] | null {
   return ok ? (refs as Reference[]) : null;
 }
 
-const REFERENCE_NOTE =
-  "The attached PDFs are reference material the user gave with this instruction. Draw facts, data, wording or style from them as the instruction asks; the document's format rules still apply, so never copy their layout or page furniture, and never mention them unless asked.";
-
-/** References go before the prompt, the last one cached: asking again with the same PDFs reuses them. */
-function userContent(prompt: string, refs: Reference[]): string | Anthropic.Beta.BetaContentBlockParam[] {
-  if (!refs.length) return prompt;
-  return [
-    ...refs.map(
-      (r, i): Anthropic.Beta.BetaRequestDocumentBlock => ({
-        type: "document",
-        source: { type: "base64", media_type: "application/pdf", data: r.data },
-        title: r.name,
-        ...(i === refs.length - 1 && { cache_control: { type: "ephemeral" } }),
-      }),
-    ),
-    { type: "text", text: `${REFERENCE_NOTE}\n\n${prompt}` },
-  ];
-}
-
-function describeError(err: unknown): string {
-  if (err instanceof Anthropic.AuthenticationError) return "Invalid API key. Check ANTHROPIC_API_KEY in backend/.env.";
-  if (err instanceof Anthropic.PermissionDeniedError) return "The API key has no access to this model.";
-  if (err instanceof Anthropic.RateLimitError) return "Rate limit reached. Try again in a few seconds.";
-  if (err instanceof Anthropic.APIError) return `API error (${err.status ?? "network"}): ${err.message}`;
-  if (err instanceof Error) return err.message;
-  return String(err);
-}
-
 interface Route<T> {
   validate: (body: unknown) => body is T;
   system: string;
@@ -111,12 +81,10 @@ interface Route<T> {
 }
 
 /**
- * POST JSON in, Claude's reply streamed back as NDJSON `StreamEvent`s. Expects requireUser in front; only a reply
+ * POST JSON in, the model's reply streamed back as NDJSON `StreamEvent`s. Expects requireUser in front; only a reply
  * that ends in `done` costs the user an edit.
  */
-export function createClaudeHandler<T>(apiKey: string | undefined, quota: Quota, route: Route<T>) {
-  let client: Anthropic | undefined;
-
+export function createAIHandler<T>(model: Model, quota: Quota, route: Route<T>) {
   return async (req: Request, res: Response) => {
     if (req.method !== "POST") {
       res.statusCode = 405;
@@ -148,44 +116,28 @@ export function createClaudeHandler<T>(apiKey: string | undefined, quota: Quota,
     res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache");
     const send = (e: StreamEvent) => res.write(JSON.stringify(e) + "\n");
-    const fail = (err: unknown) =>
-      send({
-        type: "error",
-        message: apiKey ? describeError(err) : `ANTHROPIC_API_KEY is missing from backend/.env. (${describeError(err)})`,
-      });
+    const abort = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) abort.abort();
+    });
 
     let delivered = false;
     try {
-      // Lazy so the server boots without a key; without one the SDK falls back to env / `ant auth` profile.
-      client ??= new Anthropic(apiKey ? { apiKey } : {});
-
-      const stream = client.beta.messages.stream({
-        model: MODEL,
-        max_tokens: route.maxTokens,
-        output_config: { effort: "medium" },
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+      const name = await model.generate({
         system: route.system,
-        messages: [{ role: "user", content: userContent(route.prompt(body), references) }],
+        prompt: route.prompt(body),
+        references,
+        maxTokens: route.maxTokens,
+        onText: (text) => send({ type: "text", text }),
+        signal: abort.signal,
       });
-
-      res.on("close", () => {
-        if (!res.writableEnded) stream.abort();
-      });
-
-      stream.on("text", (delta) => send({ type: "text", text: delta }));
-
-      const final = await stream.finalMessage();
-      if (final.stop_reason === "refusal") {
-        send({ type: "error", message: "The AI declined the request." });
-      } else if (final.stop_reason === "max_tokens") {
-        send({ type: "error", message: "The response was cut off for length." });
-      } else {
-        send({ type: "done", model: final.model });
-        delivered = true;
-      }
+      send({ type: "done", model: name });
+      delivered = true;
     } catch (err) {
-      if (!(err instanceof Anthropic.APIUserAbortError)) fail(err);
+      if (!abort.signal.aborted) {
+        if (!(err instanceof ReplyError)) console.error(`${req.path} failed:`, err instanceof Error ? err.message : err);
+        send({ type: "error", message: err instanceof ReplyError ? err.message : "The AI isn't available right now. Try again in a moment." });
+      }
     } finally {
       if (!delivered) await held.release().catch((err) => console.error("edit not released:", err));
     }
@@ -193,5 +145,5 @@ export function createClaudeHandler<T>(apiKey: string | undefined, quota: Quota,
   };
 }
 
-export const createEditHandler = (apiKey: string | undefined, quota: Quota) =>
-  createClaudeHandler(apiKey, quota, { validate: isEditRequest, system: SYSTEM, prompt: buildPrompt, maxTokens: 64000 });
+export const createEditHandler = (model: Model, quota: Quota) =>
+  createAIHandler(model, quota, { validate: isEditRequest, system: SYSTEM, prompt: buildPrompt, maxTokens: 64000 });

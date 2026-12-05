@@ -6,7 +6,7 @@ Three apps, one host. The root creators proxy sends `demo.*` to `proxy/` (:12345
 | --- | --- | --- |
 | [`proxy/`](proxy/) | 12345 | Express + http-proxy-middleware: `/api/*` to backend (prefix stripped), the rest to web. |
 | [`web/`](web/) | 12346 | Landing (`/`) and the workspace (`/app`, `/app/d/:id`). Front only: no API, no secrets. |
-| [`backend/`](backend/) | 12347 | Express: `/edit`, `/figure`, `/auth`, `/usage`, `/documents`, `/folders`, `/health`. Holds `ANTHROPIC_API_KEY`, `DATABASE_URL`, `AUTH_SECRET`, `RESEND_API_KEY` and `EMAIL_FROM` in `backend/.env`. |
+| [`backend/`](backend/) | 12347 | Express: `/edit`, `/figure`, `/auth`, `/usage`, `/documents`, `/folders`, `/health`. Holds `ANTHROPIC_API_KEY` (or `AI_CLI`, to use the `claude` CLI's login instead), `DATABASE_URL`, `AUTH_SECRET`, `RESEND_API_KEY` and `EMAIL_FROM` in `backend/.env`. |
 
 Each folder is its own npm package. `./dev.sh` runs all three (open :12345); `./deploy.sh` builds and restarts them on the server. Node 24 (`.nvmrc`).
 

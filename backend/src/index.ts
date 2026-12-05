@@ -7,6 +7,7 @@ import { createEditHandler } from "./edit.ts";
 import { createFigureHandler } from "./figure.ts";
 import { createFoldersRouter } from "./folders.ts";
 import { consoleMailer, createResendMailer } from "./mailing/index.ts";
+import { createApiModel, createCliModel } from "./model.ts";
 import { createQuota } from "./quota.ts";
 
 function required(name: string): string {
@@ -17,7 +18,6 @@ function required(name: string): string {
 }
 
 const port = Number(process.env.PORT ?? 12347);
-const apiKey = process.env.ANTHROPIC_API_KEY;
 const databaseUrl = required("DATABASE_URL");
 const authSecret = required("AUTH_SECRET");
 
@@ -41,14 +41,18 @@ const auth = createAuth({
 });
 const quota = createQuota(storage.usage);
 
+const cli = process.env.AI_CLI?.trim();
+if (cli) console.log(`AI runs through the CLI: ${cli}`);
+const model = cli ? createCliModel(cli) : createApiModel(process.env.ANTHROPIC_API_KEY);
+
 const app = express();
 app.disable("x-powered-by");
 
 // No express.json(): the handlers read the body themselves, and its 100kb default would reject the PDFs.
 // Paths as the proxy forwards them: it strips the /api the browser calls.
 app.get("/health", (_req, res) => res.sendStatus(204));
-app.post("/edit", auth.requireUser, createEditHandler(apiKey, quota));
-app.post("/figure", auth.requireUser, createFigureHandler(apiKey, quota));
+app.post("/edit", auth.requireUser, createEditHandler(model, quota));
+app.post("/figure", auth.requireUser, createFigureHandler(model, quota));
 app.get("/usage", auth.requireUser, quota.show);
 app.use("/documents", auth.requireUser, createDocumentsRouter(storage.documents, storage.folders));
 app.use("/folders", auth.requireUser, createFoldersRouter(storage.folders));

@@ -1,5 +1,6 @@
 import type { FigureRequest } from "./protocol.ts";
-import { createClaudeHandler, markSelection } from "./edit.ts";
+import { createAIHandler, markSelection } from "./edit.ts";
+import type { Model } from "./model.ts";
 import type { Quota } from "./quota.ts";
 
 const SYSTEM = `You make figures for a document editor: diagrams, schemes, charts, timelines, comparisons, infographics, illustrations. The user selects part of their document and describes a figure; you answer with one self-contained HTML fragment that is inserted right after the selection. When given a <current_drawing>, the user is revising an existing figure instead: you return that figure with the instruction applied, and the result replaces it.
@@ -34,5 +35,5 @@ function buildPrompt({ text, instruction, selection, current }: FigureRequest): 
   return `${doc}\n\n${ask}\n\nDraw the figure for the blocks inside <selection>; the rest of the document is context.`;
 }
 
-export const createFigureHandler = (apiKey: string | undefined, quota: Quota) =>
-  createClaudeHandler(apiKey, quota, { validate: isFigureRequest, system: SYSTEM, prompt: buildPrompt, maxTokens: 32000 });
+export const createFigureHandler = (model: Model, quota: Quota) =>
+  createAIHandler(model, quota, { validate: isFigureRequest, system: SYSTEM, prompt: buildPrompt, maxTokens: 32000 });
