@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds asert and (re)starts backend, web and proxy. Run on the server, from anywhere:
+# Builds asert and (re)starts backend, web and proxy: a few seconds down, and AI requests in flight are cut.
+# Run on the server, from anywhere:
 #   bash deploy.sh            pull, install, build, restart
 #   bash deploy.sh --no-pull  same, on the code already here
 set -euo pipefail
@@ -18,8 +19,20 @@ command -v node >/dev/null || die "Node is not installed."
 node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>20||(a===20&&b>=19)?0:1)' \
   || die "Node 20.19 or newer is required (found $(node -v))."
 
-env_value() { grep -hE "^$1=" backend/.env 2>/dev/null | tail -n1 | cut -d= -f2-; }
-[[ -n "$(env_value ANTHROPIC_API_KEY)" ]] || die "ANTHROPIC_API_KEY is missing from backend/.env"
+env_value() { grep -hE "^$1=" backend/.env 2>/dev/null | tail -n1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'; }
+
+# AI_CLI wins over the key: the backend spawns it with this script's PATH and user, so check it as they'll see it.
+AI_CLI="$(env_value AI_CLI || true)" # unset is fine; pipefail would end the script here
+if [[ -n "$AI_CLI" ]]; then
+  cli_bin="${AI_CLI%% *}"
+  command -v "$cli_bin" >/dev/null \
+    || die "AI_CLI: '$cli_bin' isn't on this PATH, so the backend won't find it either. Use its full path, e.g. AI_CLI=$HOME/.local/bin/claude"
+  "$cli_bin" auth status 2>/dev/null | grep -Eq '"loggedIn": *true' \
+    || die "AI_CLI: '$cli_bin' isn't logged in for $(whoami). Run '$cli_bin auth login' on this server, as this user."
+  say "AI runs through '$AI_CLI' with $(whoami)'s login"
+else
+  [[ -n "$(env_value ANTHROPIC_API_KEY)" ]] || die "backend/.env needs ANTHROPIC_API_KEY, or AI_CLI to run the AI through the claude CLI"
+fi
 [[ -n "$(env_value DATABASE_URL)" ]] || die "DATABASE_URL is missing from backend/.env"
 [[ -n "$(env_value AUTH_SECRET)" ]] || die "AUTH_SECRET is missing from backend/.env"
 [[ -n "$(env_value RESEND_API_KEY)" ]] || die "RESEND_API_KEY is missing from backend/.env: login codes would only reach the log."
