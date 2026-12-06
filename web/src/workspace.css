@@ -15,10 +15,6 @@
   flex-direction: column;
 }
 
-.menu-slot {
-  display: contents;
-}
-
 .tab-slot {
   display: contents;
 }
@@ -152,12 +148,12 @@
   font-size: 11px;
 }
 
-.workspace .brandbar {
+.workspace .tabbar {
   transition: padding-left 0.26s cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Clears the sidebar's reopen button, which sits over the strip while the sidebar is closed. */
-.workspace:has(.sb.closed) .brandbar {
-  padding-left: 38px;
+/* Clears the sidebar's reopen button, which sits over the tab strip while the sidebar is closed. */
+.workspace:has(.sb.closed) .tabbar {
+  padding-left: 40px;
 }
 }

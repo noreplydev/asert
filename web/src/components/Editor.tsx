@@ -42,6 +42,8 @@ export function countBlocks(doc: PMNode, range: BlockRange): number {
 
 interface Props {
   showToolbar: boolean;
+  /** The app menus, at the start of the editor's bar; shown whether or not the formatting tools are. */
+  toolbarStart?: ReactNode;
   /** Floating UI anchored inside the sheet (the inline AI prompt). */
   overlay?: ReactNode;
   /** Beside the sheet, in the canvas (document status, review controls). */
@@ -64,7 +66,7 @@ interface Props {
   onError: (message: string) => void;
 }
 
-export function Editor({ showToolbar, overlay, header, content, margins, onMargins, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onRefine, onWrite, onEditFigure, onError }: Props) {
+export function Editor({ showToolbar, toolbarStart, overlay, header, content, margins, onMargins, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onRefine, onWrite, onEditFigure, onError }: Props) {
   const editor = useEditor({
     extensions,
     content,
@@ -120,7 +122,7 @@ export function Editor({ showToolbar, overlay, header, content, margins, onMargi
 
   return (
     <>
-      {showToolbar && <Toolbar editor={editor} />}
+      <Toolbar editor={editor} tools={showToolbar} start={toolbarStart} />
       <Rulers margins={margins} onChange={onMargins}>
         {header}
         <div className="page">

@@ -75,7 +75,8 @@
     }
   }
 
-  /* Solid, not alpha: the tree glyphs' cut-outs are painted with the row's own fill. */
+  /* Warm grey under the ink: the tree stays one quiet tone and only the open document reaches full ink. */
+  --color-sb-text: #5f5e5b;
   --color-sb-hover: #f1f1ef;
   --color-sb-selected: #ebebe9;
 

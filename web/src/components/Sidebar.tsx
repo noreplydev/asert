@@ -98,12 +98,12 @@ const ICON_BTN =
   "grid size-7 cursor-pointer place-items-center rounded-[7px] border-none bg-transparent text-muted transition-colors duration-[120ms] enabled:hover:bg-sb-hover enabled:hover:text-text disabled:opacity-40";
 const SECTION_BTN =
   "grid size-[22px] cursor-pointer place-items-center rounded-[6px] border-none bg-transparent text-muted enabled:hover:bg-sb-hover enabled:hover:text-text disabled:opacity-40";
-// The row's fill lives in --row so the glyph cut-outs (fill="#fff") can repaint with it.
 const ROW = "flex h-[30px] cursor-pointer items-center rounded-[7px] py-0 pr-2 pl-0 bg-(--row) transition-colors duration-[120ms]";
 const ROW_IDLE = "[--row:var(--canvas)] hover:[--row:var(--color-sb-hover)]";
 const ROW_MENU = "[--row:var(--color-sb-hover)]";
 // Monochrome, as Notion's: the names carry the tree, not the colours.
-const ICON = "mr-2 grid w-5 shrink-0 place-items-center [&_[fill='#fff']]:fill-(--row)";
+// The glyphs sit 3px inside their box, so 4px more puts the name about 8px from the drawn icon.
+const ICON = "mr-1 grid w-5 shrink-0 place-items-center";
 const CHEV = "grid size-4 shrink-0 place-items-center text-muted";
 const ITEM = "outline-none [&:focus-visible>div]:shadow-[inset_0_0_0_1.5px_#0056ff]";
 const LABEL = "min-w-0 truncate [&_mark]:rounded-[3px] [&_mark]:bg-[rgba(0,86,255,0.16)] [&_mark]:text-inherit";
@@ -510,7 +510,7 @@ export function Sidebar(props: Props) {
       <li key="draft" role="none" className={ITEM}>
         <div className={`${ROW} ${ROW_IDLE}`}>
           <span className={CHEV} />
-          <span className={`${ICON} text-muted`} aria-hidden="true">
+          <span className={ICON} aria-hidden="true">
             {kind === "doc" ? <DocGlyph /> : <FolderGlyph />}
           </span>
           <NameInput
@@ -547,7 +547,7 @@ export function Sidebar(props: Props) {
           {...dropZone(doc.folderId)}
         >
           <span className={CHEV} />
-          <span className={`${ICON} ${on ? "text-text" : "text-muted"}`} aria-hidden="true">
+          <span className={ICON} aria-hidden="true">
             <DocGlyph />
           </span>
           <span className={`${LABEL} ${doc.title ? "" : "text-muted"}`}>{highlight(doc.title || "Untitled", query)}</span>
@@ -581,7 +581,7 @@ export function Sidebar(props: Props) {
           <span className={`${CHEV} ${inside ? "" : "invisible"}`} aria-hidden="true">
             <ChevronRight className={`transition-[rotate] duration-150 ease-[ease] ${open ? "rotate-90" : ""}`} size={13} strokeWidth={2} />
           </span>
-          <span className={`${ICON} text-muted`} aria-hidden="true">
+          <span className={ICON} aria-hidden="true">
             <FolderGlyph />
           </span>
           {renaming === folder.id ? (
@@ -632,27 +632,27 @@ export function Sidebar(props: Props) {
   return (
     <>
       {closed && (
-        // One of the menu bar's own items when a document is open: same box, same white, same hover.
+        // The close button's twin, centred in the tab strip's 40px left gutter, which widens for it (workspace.css).
         <button
-          className="absolute top-1.5 left-2 z-40 grid h-6 w-7 cursor-pointer place-items-center rounded-[6px] border-none bg-transparent text-muted transition-colors duration-[120ms] hover:bg-hover hover:text-ink motion-safe:animate-fade-in-late motion-reduce:transition-none in-[.workspace:has(.brandbar)]:text-white/78 in-[.workspace:has(.brandbar)]:hover:bg-white/12 in-[.workspace:has(.brandbar)]:hover:text-white"
+          className={`${ICON_BTN} absolute top-1 left-1.5 z-40 motion-safe:animate-fade-in-late motion-reduce:transition-none`}
           onClick={() => setClosed(false)}
           aria-label="Open sidebar"
           title={`Open sidebar (${SHORTCUT})`}
         >
-          <PanelGlyph />
+          <PanelGlyph size={14} strokeWidth={0.85} />
         </button>
       )}
-      {/* `sb` and `closed` stay as hooks for the brandbar's inset (workspace.css). Closing slides it out whole so nothing inside reflows. */}
+      {/* `sb` and `closed` stay as hooks for the tab strip's inset (workspace.css). Closing slides it out whole so nothing inside reflows. */}
       <nav
-        className={`sb flex h-full w-[260px] shrink-0 flex-col overflow-hidden border-r border-line bg-canvas font-sans text-[14px] tracking-[-0.01em] text-text transition-[margin-left] duration-[260ms] ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none ${closed ? "closed -ml-[260px]" : ""}`}
+        className={`sb flex h-full w-[260px] shrink-0 flex-col overflow-hidden border-r border-line bg-canvas font-sans text-[14px] font-medium tracking-[-0.01em] text-sb-text transition-[margin-left] duration-[260ms] ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none ${closed ? "closed -ml-[260px]" : ""}`}
         aria-label="Documents"
         inert={closed}
       >
-        {/* As tall as the editor's menu bar beside it, so both hairlines meet. */}
+        {/* As tall as the tab strip beside it, so both hairlines meet. */}
         <div className="flex h-9 shrink-0 items-center justify-between px-2">
           <button className={ICON_BTN} onClick={() => setClosed(true)} aria-label="Close sidebar" title={`Close sidebar (${SHORTCUT})`}>
-            {/* At 16px its 1px strokes scale to lucide's 1.33, so it matches the icon beside it. */}
-          <PanelGlyph size={16} />
+            {/* About 1px drawn at 14px: lighter than the new-document icon beside it, a quiet control rather than an action. */}
+            <PanelGlyph size={14} strokeWidth={0.85} />
           </button>
           <button
             className={ICON_BTN}
@@ -751,7 +751,7 @@ export function Sidebar(props: Props) {
               aria-haspopup="menu"
               aria-expanded={menu?.target.kind === "account"}
             >
-              <span className="grid w-5 shrink-0 place-items-center text-muted" aria-hidden="true">
+              <span className="grid w-5 shrink-0 place-items-center" aria-hidden="true">
                 <PersonGlyph />
               </span>
               <span className="flex min-w-0 items-baseline gap-[5px] whitespace-nowrap">

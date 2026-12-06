@@ -2,7 +2,6 @@ import type { ChainedCommands } from "@tiptap/core";
 import { type EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { AsciiField } from "./components/AsciiField";
 import { Anchored } from "./components/Anchored";
 import { type FigureAttrs, FigurePanel } from "./components/FigurePanel";
@@ -157,15 +156,13 @@ interface Props {
   onOpen: (id: string) => void;
   onClose: () => void;
   onBusy: (busy: boolean) => void;
-  /** The tab in front: it alone drives the workspace's menu bar and answers Esc. */
+  /** The tab in front: it alone answers Esc. */
   active: boolean;
-  /** The workspace's menu bar, which stays put while documents open and close beneath it. */
-  menuSlot: HTMLElement | null;
   /** This document's place in the workspace's tab strip. */
   tabSlot: HTMLElement | null;
 }
 
-export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, menuSlot, tabSlot }: Props) {
+export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, tabSlot }: Props) {
   const [doc, setDoc] = useState<Doc>(initial);
   const [range, setRange] = useState<BlockRange | null>(null);
   /** Requests in flight; several can run at once on different blocks. */
@@ -737,15 +734,11 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     {
       label: "Formato",
       items: [
-        {
-          label: "Estilo de párrafo",
-          items: [
-            { label: "Texto normal", onSelect: run((c) => c.setParagraph()) },
-            { label: "Título 1", onSelect: run((c) => c.setHeading({ level: 1 })) },
-            { label: "Título 2", onSelect: run((c) => c.setHeading({ level: 2 })) },
-            { label: "Título 3", onSelect: run((c) => c.setHeading({ level: 3 })) },
-          ],
-        },
+        { label: "Texto normal", onSelect: run((c) => c.setParagraph()) },
+        { label: "Título 1", onSelect: run((c) => c.setHeading({ level: 1 })) },
+        { label: "Título 2", onSelect: run((c) => c.setHeading({ level: 2 })) },
+        { label: "Título 3", onSelect: run((c) => c.setHeading({ level: 3 })) },
+        "sep",
         {
           label: "Alinear",
           items: [
@@ -755,11 +748,6 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
             { label: "Justificado", onSelect: run((c) => c.setTextAlign("justify")) },
           ],
         },
-        "sep",
-        { label: "Negrita", shortcut: "⌘B", onSelect: run((c) => c.toggleBold()) },
-        { label: "Cursiva", shortcut: "⌘I", onSelect: run((c) => c.toggleItalic()) },
-        { label: "Subrayado", shortcut: "⌘U", onSelect: run((c) => c.toggleUnderline()) },
-        { label: "Tachado", onSelect: run((c) => c.toggleStrike()) },
       ],
     },
     {
@@ -798,7 +786,6 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
 
   return (
     <div className="app">
-      {active && menuSlot && createPortal(<MenuBar menus={menus} />, menuSlot)}
 
       <DocTab
         slot={tabSlot}
@@ -818,6 +805,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
           <Editor
             key={doc.id}
             showToolbar={showToolbar}
+            toolbarStart={<MenuBar menus={menus} />}
             header={
               <div className="doc-head">
                 <div className="doc-left">

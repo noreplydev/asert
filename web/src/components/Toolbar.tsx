@@ -1,5 +1,5 @@
 import { type Editor, useEditorState } from "@tiptap/react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ColorMenu } from "./ColorPicker";
 import { FontSizeControl } from "./FontSizeControl";
 import {
@@ -104,7 +104,7 @@ function Btn({
   );
 }
 
-const Sep = () => <span className={TB.sep} />;
+const Sep = ({ className = "" }: { className?: string }) => <span className={`${TB.sep} ${className}`} />;
 
 interface MoreItem {
   icon: LucideIcon;
@@ -177,7 +177,18 @@ function More({ items, disabled }: { items: (MoreItem | "sep")[]; disabled?: boo
   );
 }
 
-export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?: boolean }) {
+/** The editor's one bar: `start` (the app menus), then the formatting tools, which `tools: false` hides without taking the menus with them. */
+export function Toolbar({
+  editor,
+  disabled,
+  start,
+  tools = true,
+}: {
+  editor: Editor | null;
+  disabled?: boolean;
+  start?: ReactNode;
+  tools?: boolean;
+}) {
   /** Last colour picked: the highlighter button reuses it, as a pen keeps its ink. */
   const [ink, setInk] = useState(HIGHLIGHT);
   const s = useEditorState({
@@ -222,13 +233,18 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
   };
 
   return (
-    <div className={TB.bar}>
-      <div className={`${TB.tools} ${off ? "opacity-45" : ""}`}>
+    // Above the sheet and its side column, which the menus open over.
+    // Equal side columns centre the tools on the whole bar, not on what the menus leave; when space runs short the
+    // menus keep their width and the tools slide right, then wrap.
+    <div className="toolbar @container relative z-50 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-bg px-3 py-1.5">
+      <div className="flex items-center justify-self-start">{start}</div>
+      <div className={`${TB.tools} min-w-0 ${off ? "opacity-45" : ""} ${tools ? "" : "invisible"}`}>
         <Btn icon={Undo2} label="Deshacer (⌘Z)" disabled={off || !s?.canUndo} onClick={() => run().undo().run()} />
         <Btn icon={Redo2} label="Rehacer (⌘⇧Z)" disabled={off || !s?.canRedo} onClick={() => run().redo().run()} />
-        <Sep />
+        {/* The first tool to go in a narrow bar: the font is set least often. */}
+        <Sep className="@max-[820px]:hidden" />
         <select
-          className={TB.select}
+          className={`${TB.select} @max-[820px]:hidden`}
           value={s?.font ?? ""}
           disabled={off}
           onChange={(e) => (e.target.value ? run().setFontFamily(e.target.value).run() : run().unsetFontFamily().run())}
@@ -329,34 +345,6 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
         <Btn icon={Link} label="Enlace (⌘K)" active={s?.link} disabled={off} onClick={setLink} />
         <Sep />
         <Btn
-          icon={TextAlignStart}
-          label="Alinear a la izquierda"
-          active={s?.align === "left"}
-          disabled={off}
-          onClick={() => run().setTextAlign("left").run()}
-        />
-        <Btn
-          icon={TextAlignCenter}
-          label="Centrar"
-          active={s?.align === "center"}
-          disabled={off}
-          onClick={() => run().setTextAlign("center").run()}
-        />
-        <Btn
-          icon={TextAlignEnd}
-          label="Alinear a la derecha"
-          active={s?.align === "right"}
-          disabled={off}
-          onClick={() => run().setTextAlign("right").run()}
-        />
-        <Btn
-          icon={TextAlignJustify}
-          label="Justificar"
-          active={s?.align === "justify"}
-          disabled={off}
-          onClick={() => run().setTextAlign("justify").run()}
-        />
-        <Btn
           icon={RemoveFormatting}
           label="Borrar formato"
           disabled={off}
@@ -365,6 +353,11 @@ export function Toolbar({ editor, disabled }: { editor: Editor | null; disabled?
         <More
           disabled={off}
           items={[
+            { icon: TextAlignStart, label: "Alinear a la izquierda", active: s?.align === "left", run: () => run().setTextAlign("left").run() },
+            { icon: TextAlignCenter, label: "Centrar", active: s?.align === "center", run: () => run().setTextAlign("center").run() },
+            { icon: TextAlignEnd, label: "Alinear a la derecha", active: s?.align === "right", run: () => run().setTextAlign("right").run() },
+            { icon: TextAlignJustify, label: "Justificar", active: s?.align === "justify", run: () => run().setTextAlign("justify").run() },
+            "sep",
             { icon: List, label: "Lista con viñetas", active: s?.bullet, run: () => run().toggleBulletList().run() },
             { icon: ListOrdered, label: "Lista numerada", active: s?.ordered, run: () => run().toggleOrderedList().run() },
             { icon: ListChecks, label: "Lista de tareas", active: s?.task, run: () => run().toggleTaskList().run() },

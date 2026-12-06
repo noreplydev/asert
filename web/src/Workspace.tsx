@@ -89,7 +89,6 @@ export function Workspace() {
   const [loaded, setLoaded] = useState<Record<string, Doc>>({});
   const [busyPanes, setBusyPanes] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
-  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const [tabSlots, setTabSlots] = useState<Record<string, HTMLElement>>({});
   const slotRefs = useRef(new Map<string, (el: HTMLElement | null) => void>());
   const busy = busyPanes.size > 0;
@@ -299,9 +298,6 @@ export function Workspace() {
         onBilling={billing}
       />
       <div className="workspace-main">
-        <header className="brandbar">
-          <div className="menu-slot" ref={setMenuSlot} />
-        </header>
         {panes.length > 0 && (
           <div className="tabbar" role="tablist">
             {panes.map((id) => (
@@ -325,7 +321,6 @@ export function Workspace() {
                       initial={doc}
                       docs={docs ?? []}
                       active={id === openId}
-                      menuSlot={menuSlot}
                       tabSlot={tabSlots[id] ?? null}
                       onTitle={(title) => patchDoc(id, { title })}
                       onSaved={(updatedAt) => patchDoc(id, { updatedAt })}

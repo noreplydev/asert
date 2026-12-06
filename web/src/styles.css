@@ -67,7 +67,6 @@ button:disabled {
 }
 
 /* Mono label: the Creators voice for chrome */
-.brandbar,
 .doc-content .sg-actions button {
   font-family: var(--mono);
   text-transform: uppercase;
@@ -78,22 +77,6 @@ button:disabled {
   display: flex;
   flex-direction: column;
   height: 100%;
-}
-
-/* Menu bar: the blue strip carries the app menus */
-.brandbar {
-  flex-shrink: 0;
-  position: relative;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 8px 0 12px;
-  background: var(--blue);
-  color: #fff;
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
 }
 
 /* Right gutter: document status and review controls, pinned while scrolling. */
@@ -1837,7 +1820,6 @@ figure.reviewing .fig-box.show-old > .fig-art {
 }
 
 @media print {
-  .brandbar,
   .tabbar,
   .doc-head,
   .toolbar,
