@@ -1,6 +1,8 @@
 import express from "express";
+import Stripe from "stripe";
 import { createEmailOtp } from "./auth/challenge.ts";
 import { createAuth } from "./auth/routes.ts";
+import { billingUnavailable, createBillingRouter } from "./billing.ts";
 import { createStorage } from "./db/index.ts";
 import { createDocumentsRouter } from "./documents.ts";
 import { createEditHandler } from "./edit.ts";
@@ -41,6 +43,20 @@ const auth = createAuth({
 });
 const quota = createQuota(storage.usage);
 
+const STRIPE_VARS = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_PRO", "PUBLIC_URL"] as const;
+const missingStripe = STRIPE_VARS.filter((name) => !process.env[name]);
+if (missingStripe.length) console.warn(`Billing is off: ${missingStripe.join(", ")} missing from backend/.env.`);
+const billing = missingStripe.length
+  ? billingUnavailable()
+  : createBillingRouter({
+      stripe: new Stripe(process.env.STRIPE_SECRET_KEY!),
+      webhookSecret: process.env.STRIPE_WEBHOOK_SECRET!,
+      proPrice: process.env.STRIPE_PRICE_PRO!,
+      publicUrl: process.env.PUBLIC_URL!,
+      users: storage.users,
+      requireUser: auth.requireUser,
+    });
+
 const cli = process.env.AI_CLI?.trim();
 if (cli) console.log(`AI runs through the CLI: ${cli}`);
 const model = cli ? createCliModel(cli) : createApiModel(process.env.ANTHROPIC_API_KEY);
@@ -57,5 +73,6 @@ app.get("/usage", auth.requireUser, quota.show);
 app.use("/documents", auth.requireUser, createDocumentsRouter(storage.documents, storage.folders));
 app.use("/folders", auth.requireUser, createFoldersRouter(storage.folders));
 app.use("/auth", auth.router);
+app.use("/billing", billing);
 
 app.listen(port, () => console.log(`backend on http://localhost:${port}`));

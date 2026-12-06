@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ChevronsDownUp,
   CircleArrowUp,
+  CreditCard,
   FilePlus,
   FileText,
   FolderPlus,
@@ -33,6 +34,8 @@ export interface Account {
   plan: string;
   edits: { used: number; limit: number | null };
   documents: { limit: number | null };
+  /** On free too while a payment is failing. */
+  subscription: { status: string; periodEnd: string; cancelAtPeriodEnd: boolean } | null;
 }
 
 interface Props {
@@ -51,6 +54,8 @@ interface Props {
   onRenameFolder: (id: string, name: string) => void;
   onDeleteFolder: (id: string) => void;
   onMoveFolder: (id: string, parentId: string | null) => void;
+  /** Checkout without a subscription, Stripe's portal with one. */
+  onBilling: () => void;
 }
 
 type Draft = { kind: "doc" | "folder"; parentId: string | null };
@@ -392,7 +397,13 @@ export function Sidebar(props: Props) {
 
     if (target.kind === "account") {
       return [
-        ...(account?.plan === "free" ? [{ label: "Upgrade to Pro", icon: <CircleArrowUp size={16} />, accent: true, onSelect: () => (location.href = "/pricing") }] : []),
+        ...(!account
+          ? []
+          : account.plan !== "free"
+            ? [{ label: "Manage billing", icon: <CreditCard size={16} />, onSelect: props.onBilling }]
+            : account.subscription
+              ? [{ label: "Update payment", icon: <CreditCard size={16} />, accent: true, onSelect: props.onBilling }]
+              : [{ label: "Upgrade to Pro", icon: <CircleArrowUp size={16} />, accent: true, onSelect: props.onBilling }]),
         { label: "Log out", onSelect: logOut },
       ];
     }

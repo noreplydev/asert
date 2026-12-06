@@ -62,7 +62,7 @@ export const PERSONAS: Persona[] = [
     faq: [
       ["Is this cheating?", "It suggests, you decide. Check your school's AI rules and be upfront."],
       ["Can it use my own notes?", "That's the point. The draft comes from your notes, not thin air."],
-      ["Is it free?", "Yes: 3 documents and 50 edits a month. No card."],
+      ["Is it free?", "Yes: unlimited documents and 50 edits a month. No card."],
     ],
   },
   {

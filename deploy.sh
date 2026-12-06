@@ -39,6 +39,12 @@ fi
 [[ -n "$(env_value AUTH_SECRET)" ]] || die "AUTH_SECRET is missing from backend/.env"
 [[ -n "$(env_value RESEND_API_KEY)" ]] || die "RESEND_API_KEY is missing from backend/.env: login codes would only reach the log."
 [[ -n "$(env_value EMAIL_FROM)" ]] || die "EMAIL_FROM is missing from backend/.env"
+missing_stripe=""
+for name in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PRO PUBLIC_URL; do
+  [[ -n "$(env_value "$name" || true)" ]] || missing_stripe+=" $name"
+done
+# Not fatal: the site works without billing, upgrading just says it isn't set up.
+[[ -z "$missing_stripe" ]] || say "Billing is off; missing from backend/.env:$missing_stripe"
 
 if (( PULL )) && git rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "There are uncommitted changes; commit them or use --no-pull."

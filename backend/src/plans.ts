@@ -1,7 +1,7 @@
 // Mirrors the landing's pricing section; null means no limit.
 export const PLANS = {
-  free: { editsPerMonth: 50, documents: 3 },
-  pro: { editsPerMonth: 1000, documents: null },
+  free: { editsPerMonth: 50, documents: null },
+  pro: { editsPerMonth: 400, documents: null },
 } as const satisfies Record<string, { editsPerMonth: number | null; documents: number | null }>;
 
 export type Plan = keyof typeof PLANS;

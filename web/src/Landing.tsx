@@ -367,7 +367,7 @@ const PLANS = [
     per: "forever",
     blurb: "For trying it on your own documents.",
     lead: "Includes:",
-    features: ["3 documents", "50 edits a month", "Every change as a suggestion", "Export to PDF and Markdown"],
+    features: ["Unlimited documents", "50 edits a month", "Every change as a suggestion", "Export to PDF and Markdown"],
     cta: "Start writing",
   },
   {
@@ -376,8 +376,9 @@ const PLANS = [
     per: "per month",
     blurb: "For writing every day.",
     lead: "Everything in Free, and:",
-    features: ["Unlimited documents", "1,000 edits a month", "Connect your own agents", "Full change history"],
+    features: ["400 edits a month", "Connect your own agents", "Full change history"],
     cta: "Start with Pro",
+    href: `${APP}?upgrade=pro`,
     featured: true,
   },
   {

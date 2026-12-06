@@ -1,4 +1,4 @@
-import { type AnyPgColumn, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { PLAN_NAMES } from "../../plans.ts";
 
 export const plan = pgEnum("plan", PLAN_NAMES);
@@ -7,8 +7,16 @@ export const plan = pgEnum("plan", PLAN_NAMES);
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),
+  // Written by the Stripe sync alone, from the subscription below; everything else reads it.
   plan: plan("plan").notNull().default("free"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  stripeCustomerId: text("stripe_customer_id").unique(),
+  // The customer's Pro subscription as billing.ts last synced it, paid up or with a failing payment; null once it ends.
+  subscriptionId: text("subscription_id"),
+  subscriptionStatus: text("subscription_status"),
+  billingAnchor: timestamp("billing_anchor", { withTimezone: true }),
+  periodEnd: timestamp("period_end", { withTimezone: true }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
 }).enableRLS();
 
 // One row per user and month: the quota check is a single upsert, not a count over every edit.
@@ -18,6 +26,7 @@ export const monthlyUsage = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    // Start of the allowance period (quota.ts allowancePeriod), not necessarily the 1st: renaming the column would drop its data.
     month: date("month").notNull(),
     edits: integer("edits").notNull().default(0),
   },

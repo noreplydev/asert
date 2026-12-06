@@ -96,7 +96,7 @@ export const NICHES: Record<string, Niche> = {
       h2: "Any assignment.",
       items: ["History essay", "Lab report", "Book review", "Lit analysis", "Personal statement", "Thesis chapter", "Debate prep", "Presentation script", "Case study", "Reflection"],
     },
-    offer: { big: "$0", line: "3 documents · 50 edits a month · no card", cta: "Start your essay" },
+    offer: { big: "$0", line: "unlimited documents · 50 edits a month · no card", cta: "Start your essay" },
   },
 
   business: {
@@ -172,7 +172,7 @@ export const NICHES: Record<string, Niche> = {
       h2: "Any business doc.",
       items: ["Quarterly plan", "Board update", "One-pager", "Strategy memo", "Product brief", "Investor update", "Internal announcement", "OKRs", "Post-mortem", "Budget proposal"],
     },
-    offer: { big: "$12", line: "per month · 1,000 edits · cancel any time", cta: "Start with Pro", href: "/pricing" },
+    offer: { big: "$12", line: "per month · 400 edits · cancel any time", cta: "Start with Pro", href: "/pricing" },
   },
 
   freelancers: {

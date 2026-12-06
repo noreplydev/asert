@@ -18,6 +18,19 @@ export interface User {
   email: string;
   plan: Plan;
   createdAt: Date;
+  stripeCustomerId: string | null;
+  subscription: Subscription | null;
+}
+
+/** Stripe's subscription as last synced; Stripe is the source of truth. Present on free too while a payment is failing. */
+export interface Subscription {
+  id: string;
+  /** Stripe's status, e.g. active, past_due, canceled. */
+  status: string;
+  /** Periods renew monthly from here, as Stripe bills them. */
+  anchor: Date;
+  periodEnd: Date;
+  cancelAtPeriodEnd: boolean;
 }
 
 export interface UserRepository {
@@ -25,6 +38,10 @@ export interface UserRepository {
   findOrCreate(email: string): Promise<{ user: User; created: boolean }>;
   /** Null when no user has that id. */
   get(id: string): Promise<User | null>;
+  byStripeCustomer(customerId: string): Promise<User | null>;
+  /** Links the customer unless the user already has one; the customer the user ends up with. */
+  claimStripeCustomer(userId: string, customerId: string): Promise<string>;
+  setSubscription(userId: string, plan: Plan, subscription: Subscription | null): Promise<void>;
 }
 
 export interface UsageRepository {

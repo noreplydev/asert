@@ -16,6 +16,7 @@ import {
   saveDoc,
   updateFolder,
 } from "./lib/documents";
+import { openBilling } from "./lib/billing";
 import "./workspace.css";
 
 const docPath = (id: string | null) => (id ? `/app/d/${id}` : "/app");
@@ -141,6 +142,15 @@ export function Workspace() {
   useEffect(() => {
     if (!busy) loadAccount().then(setAccount, () => {});
   }, [busy]);
+
+  const billing = () => openBilling(account?.subscription ? "portal" : "checkout").catch(report);
+
+  // The pricing page's "Start with Pro" comes through the sign-in to here; Checkout follows once the plan is known.
+  useEffect(() => {
+    if (!account || new URLSearchParams(location.search).get("upgrade") !== "pro") return;
+    history.replaceState(history.state, "", location.pathname);
+    if (!account.subscription) openBilling("checkout").catch(report);
+  }, [account]);
 
   useEffect(() => {
     try {
@@ -286,6 +296,7 @@ export function Workspace() {
         onRenameFolder={(id, name) => changeFolder(id, { name })}
         onDeleteFolder={removeFolder}
         onMoveFolder={(id, parentId) => changeFolder(id, { parentId })}
+        onBilling={billing}
       />
       <div className="workspace-main">
         <header className="brandbar">
