@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import type { DocSummary, Folder } from "../lib/documents";
 import { type ContextItem, ContextMenu } from "./ContextMenu";
 import { DocGlyph, FolderGlyph, PanelGlyph, PersonGlyph } from "./TreeIcons";
@@ -32,7 +33,7 @@ import { DocGlyph, FolderGlyph, PanelGlyph, PersonGlyph } from "./TreeIcons";
 export interface Account {
   email: string;
   plan: string;
-  edits: { used: number; limit: number | null };
+  edits: { used: number; limit: number | null; resetsAt: string };
   documents: { limit: number | null };
   /** On free too while a payment is failing. */
   subscription: { status: string; periodEnd: string; cancelAtPeriodEnd: boolean } | null;
@@ -735,22 +736,23 @@ export function Sidebar(props: Props) {
         )}
 
         {account && (
-          <footer className="flex shrink-0 flex-col gap-2 p-2">
+          <footer className="flex shrink-0 items-center gap-1 p-2">
             <button
               ref={accountButton}
-              className={`flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border-none py-0 pr-2 pl-1.5 text-left transition-colors duration-[120ms] hover:bg-sb-hover focus-visible:shadow-[inset_0_0_0_1.5px_#0056ff] focus-visible:outline-none ${menu?.target.kind === "account" ? "bg-sb-hover" : "bg-transparent"}`}
+              className={`flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border-none py-0 pr-2 pl-1.5 text-left transition-colors duration-[120ms] hover:bg-sb-hover focus-visible:shadow-[inset_0_0_0_1.5px_#0056ff] focus-visible:outline-none ${menu?.target.kind === "account" ? "bg-sb-hover" : "bg-transparent"}`}
               // Its own mousedown would count as "outside" the open menu and close it before the click reopened it.
               onMouseDown={(e) => menu?.target.kind === "account" && e.stopPropagation()}
               onClick={openAccountMenu}
               aria-haspopup="menu"
               aria-expanded={menu?.target.kind === "account"}
-              title={account.email}
             >
               <span className="grid w-5 shrink-0 place-items-center text-muted" aria-hidden="true">
                 <PersonGlyph />
               </span>
               <span className="flex min-w-0 items-baseline gap-[5px] whitespace-nowrap">
-                <span className="min-w-0 overflow-hidden font-semibold text-ellipsis text-ink">{account.email.split("@")[0]}</span>
+                <span className="min-w-0 overflow-hidden font-semibold text-ellipsis text-ink" title={account.email}>
+                  {account.email.split("@")[0]}
+                </span>
                 <span className="shrink-0 text-muted">· {capitalized(account.plan)}</span>
               </span>
               <ChevronDown
@@ -758,8 +760,8 @@ export function Sidebar(props: Props) {
                 size={14}
                 strokeWidth={2}
               />
-              {editsLimit !== null && <UsageRing used={account.edits.used} limit={editsLimit} />}
             </button>
+            {editsLimit !== null && <UsageRing used={account.edits.used} limit={editsLimit} resetsAt={account.edits.resetsAt} />}
           </footer>
         )}
       </nav>
@@ -770,11 +772,21 @@ export function Sidebar(props: Props) {
 const RING_R = 7;
 const RING_C = 2 * Math.PI * RING_R;
 
-function UsageRing({ used, limit }: { used: number; limit: number }) {
+function UsageRing({ used, limit, resetsAt }: { used: number; limit: number; resetsAt: string }) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const share = Math.min(1, used / limit);
-  const label = `${used} / ${limit} AI edits this month`;
+  const left = Math.max(0, limit - used);
+  const renews = new Date(resetsAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   return (
-    <span className="ml-auto grid shrink-0" role="meter" aria-label={label} aria-valuenow={used} aria-valuemax={limit} title={label}>
+    <span
+      className="grid size-9 shrink-0 place-items-center rounded-lg transition-colors duration-[120ms] hover:bg-sb-hover"
+      role="meter"
+      aria-label={`${left} of ${limit} AI edits left, renews ${renews}`}
+      aria-valuenow={used}
+      aria-valuemax={limit}
+      onMouseEnter={(e) => setAnchor(e.currentTarget.getBoundingClientRect())}
+      onMouseLeave={() => setAnchor(null)}
+    >
       <svg className="-rotate-90" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
         <circle className="fill-none stroke-[#e3e3e1] stroke-[2.5]" cx="9" cy="9" r={RING_R} />
         {/* The round cap would draw a dot at zero. */}
@@ -788,6 +800,25 @@ function UsageRing({ used, limit }: { used: number; limit: number }) {
           />
         )}
       </svg>
+      {anchor &&
+        // Out to the body: the sidebar clips its overflow, and this sits past its edge.
+        createPortal(
+          <span
+            className="pointer-events-none fixed z-50 -translate-y-1/2"
+            style={{ left: anchor.right + 14, top: anchor.top + anchor.height / 2 }}
+            aria-hidden="true"
+          >
+            <span className="inline-flex h-[26px] items-center gap-1.5 rounded-full bg-ink py-0 pr-2.5 pl-1 font-sans text-[12.5px] whitespace-nowrap text-white shadow-[0_6px_18px_rgba(0,0,0,0.14)] motion-safe:animate-nudge-in">
+              <span
+                className={`inline-grid h-[18px] min-w-[18px] place-items-center rounded-full px-[5px] text-[11.5px] leading-none font-bold ${left === 0 ? "bg-[#e5484d]" : "bg-brand"}`}
+              >
+                {left}
+              </span>
+              of {limit} edits left · renews {renews}
+            </span>
+          </span>,
+          document.body,
+        )}
     </span>
   );
 }

@@ -44,6 +44,7 @@
 
   --animate-cursor-blink: cursor-blink 1.2s step-end infinite;
   --animate-rise-in: rise-in 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  --animate-nudge-in: nudge-in 140ms cubic-bezier(0.2, 0.7, 0.2, 1);
   /* Delayed so it lands once the page has settled, as a change arriving in the editor. */
   --animate-chip-in: chip-in 220ms 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 
@@ -59,6 +60,12 @@
     from {
       opacity: 0;
       transform: translateY(4px);
+    }
+  }
+  @keyframes nudge-in {
+    from {
+      opacity: 0;
+      transform: translateX(-4px);
     }
   }
   @keyframes chip-in {
