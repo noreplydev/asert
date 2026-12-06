@@ -11,8 +11,9 @@ type Props = {
 };
 
 // Open on its left; Resources' border closes it, and below 600px, where the sections hide, its own does.
+// Hangs in the gutter once it fits (gutter ≥ its 48px), so Resources keeps the landing's x and lines up with the drawer.
 const BACK =
-  "flex shrink-0 items-center border-line px-4 text-muted transition-colors duration-[120ms] hover:bg-hover hover:text-ink max-[600px]:border-r";
+  "flex w-12 shrink-0 items-center justify-center border-line text-muted transition-colors duration-[120ms] hover:bg-hover hover:text-ink max-[600px]:border-r min-[1296px]:-ml-12";
 
 /** The landing's header (styles in landing.css, under .ld). */
 export function SiteBar({ page = "home", overHero = false, back = false }: Props) {
