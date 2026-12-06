@@ -11,7 +11,6 @@ import {
   Pencil,
   Plus,
   Search,
-  SquarePen,
   Trash2,
   X,
 } from "lucide-react";
@@ -573,12 +572,8 @@ export function Sidebar(props: Props) {
         <div
           className={`${ROW} ${dropOn === folder.id ? "[--row:var(--blue-soft)] shadow-[inset_0_0_0_1px_#0056ff]" : menu && keyOf(menu.target) === key ? ROW_MENU : ROW_IDLE}`}
           title={folder.name}
-          // The first click of a double-click already toggled; the second one is the rename's.
-          onClick={(e) => e.detail < 2 && setOpenFolder(folder.id, !open)}
-          onDoubleClick={() => {
-            setOpenFolder(folder.id, !open);
-            setRenaming(folder.id);
-          }}
+          // Every click toggles, so quick ones open and close; only on the name is a second click the rename's.
+          onClick={(e) => (e.detail < 2 || !(e.target as Element).closest("[data-folder-name]")) && setOpenFolder(folder.id, !open)}
           onContextMenu={openMenu({ kind: "folder", id: folder.id })}
           {...dragHandle("folder", folder.id)}
           {...dropZone(folder.id)}
@@ -601,7 +596,17 @@ export function Sidebar(props: Props) {
             />
           ) : (
             <>
-              <span className={LABEL}>{highlight(folder.name, query)}</span>
+              <span
+                className={LABEL}
+                data-folder-name
+                onDoubleClick={() => {
+                  // Undoes the toggle of the double-click's first click.
+                  setOpenFolder(folder.id, !open);
+                  setRenaming(folder.id);
+                }}
+              >
+                {highlight(folder.name, query)}
+              </span>
               {!open && inside > 0 && <span className="ml-auto shrink-0 pl-2 text-[12px] text-muted">{inside}</span>}
             </>
           )}
@@ -646,7 +651,7 @@ export function Sidebar(props: Props) {
         {/* As tall as the editor's menu bar beside it, so both hairlines meet. */}
         <div className="flex h-9 shrink-0 items-center justify-between px-2">
           <button className={ICON_BTN} onClick={() => setClosed(true)} aria-label="Close sidebar" title={`Close sidebar (${SHORTCUT})`}>
-            {/* At 16px its 1px strokes scale to lucide's 1.33, so it matches the pen beside it. */}
+            {/* At 16px its 1px strokes scale to lucide's 1.33, so it matches the icon beside it. */}
           <PanelGlyph size={16} />
           </button>
           <button
@@ -657,7 +662,7 @@ export function Sidebar(props: Props) {
             aria-label="New document"
             title="New document"
           >
-            <SquarePen size={16} />
+            <FilePlus size={16} />
           </button>
         </div>
 
