@@ -1,7 +1,7 @@
 import type { ChainedCommands } from "@tiptap/core";
 import { type EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Editor as TiptapEditor } from "@tiptap/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AsciiField } from "./components/AsciiField";
 import { Anchored } from "./components/Anchored";
 import { type FigureAttrs, FigurePanel } from "./components/FigurePanel";
@@ -11,9 +11,11 @@ import { SuggestionNav } from "./components/SuggestionNav";
 import { DocTab } from "./components/DocTab";
 import { type BlockRange, Editor, countBlocks } from "./components/Editor";
 import { InlinePrompt, type Quick } from "./components/InlinePrompt";
+import { type ChatTurn, ChatPanel } from "./components/ChatPanel";
 import { type Menu, MenuBar } from "./components/MenuBar";
-import { streamEdit, streamFigure } from "./lib/ai";
-import type { EditRequest, Reference } from "./lib/protocol";
+import { streamChat, streamEdit, streamFigure } from "./lib/ai";
+import { applyEdits, parseReply } from "./lib/chat";
+import type { ChatMessage, EditRequest, Reference } from "./lib/protocol";
 import { isFigureLine } from "./lib/figure";
 import { withHtml, withImage } from "./lib/figureLine";
 import { croppedSrc } from "./lib/imageFigure";
@@ -142,6 +144,13 @@ const SAVE_LABEL: Record<SaveState, string> = {
   failed: "No se pudo guardar",
 };
 
+/** How long the chat takes to open or close: its own fade, then the sheet's 260ms slide. */
+const CHAT_SLIDE_MS = 500;
+/** Two Esc presses closer than this toggle the chat. */
+const DOUBLE_ESC_MS = 400;
+/** Older chat turns are dropped from what the AI sees; the backend refuses more than 40. */
+const MAX_CHAT_MESSAGES = 30;
+
 /** Quiet time after the last keystroke before the document is sent. */
 const SAVE_DELAY = 800;
 
@@ -187,8 +196,16 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   const [inline, setInline] = useState<{ id: number; top: number; refine: string | null; write?: number; figure?: boolean; edit?: number } | null>(null);
   const promptCount = useRef(0);
   const editorRef = useRef<TiptapEditor | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chat, setChat] = useState<ChatTurn[]>([]);
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  /** Every PDF dropped into this conversation: each turn sends them all, so later questions can still read them. */
+  const chatRefs = useRef<Reference[]>([]);
 
   const pending = suggestions.hunks.filter((h) => !h.streaming);
+  const pendingByRequest = new Map<number, number>();
+  for (const h of pending) pendingByRequest.set(h.requestId, (pendingByRequest.get(h.requestId) ?? 0) + 1);
   // One per AI request still under review, at the change its deck is on, in reading order.
   const revisions = suggestions.decks
     .flatMap((d) => suggestions.hunks.filter((h) => h.id === d.current))
@@ -249,18 +266,50 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   const [inTable, setInTable] = useState(false);
   useEffect(() => saveMargins(margins), [margins]);
 
-  // With no status chip, Esc is how a running request is stopped (also IA → Detener).
-  useEffect(() => {
-    if (!busy || !active) return;
-    const stop = (e: KeyboardEvent) => {
-      if (e.key === "Escape") stopAll();
+  // The chat narrows or widens the sheet and its text reflows: the block at the top of the view stays put meanwhile.
+  const chatMounted = useRef(false);
+  useLayoutEffect(() => {
+    if (!chatMounted.current) return void (chatMounted.current = true);
+    const view = editorRef.current?.view;
+    const scroller = view?.dom.closest<HTMLElement>(".canvas");
+    if (!view || !scroller) return;
+    const top = () => scroller.getBoundingClientRect().top;
+    const anchor = [...view.dom.children].find((el) => el.getBoundingClientRect().bottom > top());
+    if (!anchor) return;
+    const offset = anchor.getBoundingClientRect().top - top();
+    const started = performance.now();
+    const hold = () => {
+      scroller.scrollTop += anchor.getBoundingClientRect().top - top() - offset;
+      if (performance.now() - started < CHAT_SLIDE_MS) frame = requestAnimationFrame(hold);
     };
-    window.addEventListener("keydown", stop);
-    return () => window.removeEventListener("keydown", stop);
-  }, [busy, active]);
+    let frame = requestAnimationFrame(hold);
+    // The reader scrolling takes over.
+    const release = () => cancelAnimationFrame(frame);
+    scroller.addEventListener("wheel", release, { once: true, passive: true });
+    scroller.addEventListener("touchmove", release, { once: true, passive: true });
+    return () => {
+      release();
+      scroller.removeEventListener("wheel", release);
+      scroller.removeEventListener("touchmove", release);
+    };
+  }, [chatOpen]);
+
+  // Esc twice in quick succession toggles the chat.
+  useEffect(() => {
+    if (!active) return;
+    let last = -Infinity;
+    const toggle = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.repeat) return;
+      if (e.timeStamp - last > DOUBLE_ESC_MS) return void (last = e.timeStamp);
+      if (chatOpen) editorRef.current?.commands.focus(null, { scrollIntoView: false });
+      setChatOpen(!chatOpen);
+    };
+    window.addEventListener("keydown", toggle);
+    return () => window.removeEventListener("keydown", toggle);
+  }, [active, chatOpen]);
 
   /**
-   * Registers a request (for Esc / Detener and the running count), or refuses it when Claude is
+   * Registers a request (for IA → Detener and the running count), or refuses it when Claude is
    * already working on any of these blocks: two requests never touch the same ones.
    */
   function claim(editor: TiptapEditor, blocks: BlockRange | null): { controller: AbortController; done: () => void } | null {
@@ -276,7 +325,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     if (busyWith(editor.state, from, to)) {
       setError(
         blocks
-          ? "La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc)."
+          ? "La IA ya está trabajando en esta parte: espera a que termine o detenla (IA → Detener)."
           : "Para pedir un cambio en todo el documento, espera a que terminen las otras peticiones.",
       );
       return null;
@@ -398,6 +447,78 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     }
   }
 
+  /** One chat turn: the reply streams into the panel, and any changes it proposes land in the document as suggestions. */
+  async function requestChat(message: string, attached: Reference[] = []) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const view = editor.view;
+    const live = () => !editor.isDestroyed;
+    const blocks = serializeDoc(editor.state.doc).split("\n");
+    const selection = range && range.end < blocks.length ? range : null;
+    const history: ChatTurn[] = [...chatRef.current, { role: "user", text: message, files: attached.map((r) => r.name) }];
+    const setReply = (turn: ChatTurn) => setChat([...history, turn]);
+
+    const job = claim(editor, null);
+    if (!job) return;
+    chatRefs.current = [...chatRefs.current, ...attached];
+    setReply({ role: "assistant", text: "", pending: true });
+    const id = beginRequest(view, blocks, null);
+    const hidden = hideFigures(blocks);
+    // Past replies go back as what the user saw: the prose, and how many changes it left, not the blocks themselves.
+    const messages: ChatMessage[] = history.map((t) => ({
+      role: t.role,
+      content: [
+        t.files?.length ? `[Attached: ${t.files.join(", ")}]` : "",
+        t.text,
+        t.changes ? `[${t.changes} proposed change(s) to the document]` : "",
+      ].filter(Boolean).join("\n"),
+    }));
+
+    try {
+      const out = await streamChat(
+        { text: hidden.lines.join("\n"), messages: messages.slice(-MAX_CHAT_MESSAGES), selection, references: chatRefs.current },
+        (partial) => {
+          const { prose, editing } = parseReply(partial);
+          setReply({ role: "assistant", text: prose, pending: true, editing });
+        },
+        job.controller.signal,
+      );
+      const { prose, edits } = parseReply(out);
+      const proposal = edits.length ? applyEdits(hidden.lines, edits) : null;
+      if (!live()) return;
+      if (proposal) updateProposal(view, id, toBlocks(hidden.restore(proposal.join("\n"))), true);
+      const changes = suggestionsKey.getState(view.state)?.hunks.filter((h) => h.requestId === id).length ?? 0;
+      endRequest(view, id, changes > 0);
+      if (edits.length && !proposal) {
+        setReply({ role: "assistant", text: prose, note: { text: "No pude aplicar los cambios al documento. Pídelo otra vez.", error: true } });
+      } else if (edits.length && !changes) {
+        // Either the text they fell on was edited meanwhile, or they only moved empty lines, which the review treats as spacing.
+        const edited = serializeDoc(editor.state.doc) !== blocks.join("\n");
+        setReply({
+          role: "assistant",
+          text: prose,
+          note: edited
+            ? { text: "El documento cambió mientras respondía y los cambios ya no encajan. Pídelo otra vez.", error: true }
+            : { text: "Sin cambios que revisar: solo movía líneas vacías.", error: false },
+        });
+      } else {
+        setReply({ role: "assistant", text: prose, changes, requestId: id });
+      }
+    } catch (err) {
+      if (live()) endRequest(view, id, false);
+      const stopped = job.controller.signal.aborted;
+      setReply({ role: "assistant", text: stopped ? "Detenido." : err instanceof Error ? err.message : String(err), failed: !stopped });
+    } finally {
+      job.done();
+    }
+  }
+
+  function showChatChanges(requestId: number) {
+    const view = editorRef.current?.view;
+    const first = view && suggestionsKey.getState(view.state)?.hunks.find((h) => h.requestId === requestId);
+    if (view && first) revealSuggestion(view, first);
+  }
+
   const at = Math.min(cursor, Math.max(revisions.length - 1, 0));
 
   function navigate(delta: number) {
@@ -468,7 +589,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     const node = editor.state.doc.nodeAt(pos);
     if (node?.type.name !== "figure") return;
     if (node.attrs.src) return void setError("La IA no edita imágenes pegadas: selecciona texto para editarlo.");
-    if (busyWith(editor.state, pos, pos + node.nodeSize)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc).");
+    if (busyWith(editor.state, pos, pos + node.nodeSize)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (IA → Detener).");
     if (inReview(editor.state, pos, pos + node.nodeSize)) {
       setError("Este dibujo ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otra.");
       return;
@@ -540,7 +661,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       setError("Selecciona el texto que quieres convertir en dibujo.");
       return;
     }
-    if (busyWith(editor.state, from, to)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc).");
+    if (busyWith(editor.state, from, to)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (IA → Detener).");
     if (inReview(editor.state, from, to)) {
       setError("Este bloque ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otra.");
       return;
@@ -560,7 +681,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     const { from, to, empty, $from } = editor.state.selection;
     // On an empty line ⌘J writes there, as a double click on it does.
     if (empty && $from.depth === 1 && $from.parent.isTextblock && $from.parent.content.size === 0) return openWrite($from.index(0));
-    if (!empty && busyWith(editor.state, from, to)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc).");
+    if (!empty && busyWith(editor.state, from, to)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (IA → Detener).");
     if (!empty && inReview(editor.state, from, to)) {
       setError("Este bloque ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otro cambio.");
       return;
@@ -580,7 +701,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     let pos = 0;
     for (let i = 0; i < block; i++) pos += doc.child(i).nodeSize;
     if (inReview(editor.state, pos, pos + doc.child(block).nodeSize)) return;
-    if (busyWith(editor.state, pos, pos + doc.child(block).nodeSize)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (Esc).");
+    if (busyWith(editor.state, pos, pos + doc.child(block).nodeSize)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (IA → Detener).");
     // By position, not DOM index: suggestion and page-gap widgets sit between the blocks.
     const node = editor.view.nodeDOM(pos);
     const page = editor.view.dom.closest(".page");
@@ -754,6 +875,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       label: "IA",
       items: [
         { label: "Pedir un cambio", shortcut: "⌘J", onSelect: askAi },
+        { label: chatOpen ? "Cerrar el chat" : "Chat con el documento", shortcut: "Esc Esc", onSelect: () => setChatOpen((o) => !o) },
         { label: "Generar dibujo", disabled: !range, onSelect: openFigure },
         { label: "Corregir ortografía", onSelect: () => requestEdit("Corrige ortografía y gramática") },
         "sep",
@@ -762,7 +884,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
         { label: "Aceptar todas", disabled: !pending.length, onSelect: withView((v) => acceptSuggestions(v)) },
         { label: "Rechazar todas", disabled: !pending.length, onSelect: withView((v) => rejectSuggestions(v)) },
         "sep",
-        { label: running > 1 ? `Detener las ${running} peticiones` : "Detener", shortcut: "Esc", disabled: !busy, onSelect: stopAll },
+        { label: running > 1 ? `Detener las ${running} peticiones` : "Detener", disabled: !busy, onSelect: stopAll },
       ],
     },
   ];
@@ -785,7 +907,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   }
 
   return (
-    <div className="app">
+    <div className={chatOpen ? "app chat-open" : "app"}>
 
       <DocTab
         slot={tabSlot}
@@ -888,6 +1010,24 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
             onError={setError}
             onRefine={refine}
             onWrite={openWrite}
+            aside={
+              <ChatPanel
+                open={chatOpen}
+                turns={chat}
+                scope={scope}
+                targeted={range !== null}
+                busy={busy}
+                pending={pendingByRequest}
+                usedBytes={chatRefs.current.reduce((n, r) => n + Math.floor((r.data.length * 3) / 4), 0)}
+                onSend={requestChat}
+                onShowChanges={showChatChanges}
+                onOpen={() => setChatOpen(true)}
+                onClose={() => {
+                  setChatOpen(false);
+                  editorRef.current?.commands.focus(null, { scrollIntoView: false });
+                }}
+              />
+            }
             overlay={
               <>
                 {inline && (

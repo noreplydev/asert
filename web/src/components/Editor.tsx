@@ -48,6 +48,8 @@ interface Props {
   overlay?: ReactNode;
   /** Beside the sheet, in the canvas (document status, review controls). */
   header?: ReactNode;
+  /** A column right of the canvas, under the bar: opening it narrows the canvas, never the bar. */
+  aside?: ReactNode;
   content: string;
   margins: Margins;
   onMargins: (margins: Margins) => void;
@@ -66,7 +68,7 @@ interface Props {
   onError: (message: string) => void;
 }
 
-export function Editor({ showToolbar, toolbarStart, overlay, header, content, margins, onMargins, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onRefine, onWrite, onEditFigure, onError }: Props) {
+export function Editor({ showToolbar, toolbarStart, overlay, header, aside, content, margins, onMargins, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onRefine, onWrite, onEditFigure, onError }: Props) {
   const editor = useEditor({
     extensions,
     content,
@@ -123,15 +125,19 @@ export function Editor({ showToolbar, toolbarStart, overlay, header, content, ma
   return (
     <>
       <Toolbar editor={editor} tools={showToolbar} start={toolbarStart} />
-      <Rulers margins={margins} onChange={onMargins}>
-        {header}
-        <div className="page">
-          <EditorContent editor={editor} />
-          {overlay}
-          {editor && <SelectionMenu editor={editor} onAsk={onAskAi} onGenerate={onGenerate} />}
-          {editor && <TableBubble editor={editor} onAsk={onAskAi} />}
-        </div>
-      </Rulers>
+      {/* Its own `doc` container, so the sheet's gutters follow the canvas left beside the aside, not the whole column. */}
+      <div className="flex min-h-0 flex-1 [container:doc/inline-size] print:block [&>.ruled]:min-w-0">
+        <Rulers margins={margins} onChange={onMargins}>
+          {header}
+          <div className="page">
+            <EditorContent editor={editor} />
+            {overlay}
+            {editor && <SelectionMenu editor={editor} onAsk={onAskAi} onGenerate={onGenerate} />}
+            {editor && <TableBubble editor={editor} onAsk={onAskAi} />}
+          </div>
+        </Rulers>
+        {aside}
+      </div>
     </>
   );
 }

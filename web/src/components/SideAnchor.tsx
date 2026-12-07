@@ -54,10 +54,10 @@ export function SideAnchor({ editor, find, clamp = true, children }: Props) {
 
   return (
     // Full gutter width so the panel's hairlines reach the canvas edge; `translate` leaves the flow alone.
-    // Without a gutter (doc ≤ 1240px) a translated ancestor would become the fixed panel's containing block.
+    // Without a gutter (doc ≤ 1240px, or the chat open) a translated ancestor would become the fixed panel's containing block.
     <div
       ref={ref}
-      className="side-anchor min-w-0 self-stretch [transition:translate_0.18s_cubic-bezier(0.2,0.7,0.2,1),opacity_0.15s] [translate:0_var(--anchor-y,0)] @max-[1240px]/doc:[translate:none] [&.away]:pointer-events-none [&.away]:invisible [&.away]:opacity-0 [&.away]:[transition:opacity_0.15s,visibility_0s_0.15s]"
+      className="side-anchor min-w-0 self-stretch [transition:translate_0.18s_cubic-bezier(0.2,0.7,0.2,1),opacity_0.15s] [translate:0_var(--anchor-y,0)] @max-[1240px]/doc:[translate:none] in-[.chat-open]:[translate:none] [&.away]:pointer-events-none [&.away]:invisible [&.away]:opacity-0 [&.away]:[transition:opacity_0.15s,visibility_0s_0.15s]"
     >
       {children}
     </div>

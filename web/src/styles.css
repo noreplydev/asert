@@ -1549,6 +1549,12 @@ figure.reviewing .fig-box.show-old > .fig-art {
   }
 }
 
+.chat-open .doc-content .sg-stack .sg-chip {
+  left: auto;
+  right: 0;
+  top: -36px;
+}
+
 .doc-content .sg-deck {
   padding: 0 6px 0 10px;
   font-family: var(--mono);
@@ -1819,6 +1825,40 @@ figure.reviewing .fig-box.show-old > .fig-art {
   }
 }
 
+/* The chat takes the right gutter: the same layout, whatever width is left. */
+.chat-open .canvas {
+  flex-direction: column;
+  align-items: center;
+}
+.chat-open .doc-left,
+.chat-open .doc-side {
+  width: 210mm;
+  max-width: 100%;
+  flex: none;
+  padding: 0;
+}
+.chat-open .doc-left {
+  position: static;
+  order: 0;
+  justify-content: flex-start;
+  align-items: center;
+  min-height: 32px;
+  margin-bottom: 14px;
+}
+.chat-open .doc-side {
+  container-type: normal;
+  order: -1;
+  height: 0;
+  flex-direction: row;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 12px;
+  pointer-events: none;
+}
+.chat-open .doc-side > * {
+  pointer-events: auto;
+}
+
 @media print {
   .tabbar,
   .doc-head,
@@ -1829,7 +1869,8 @@ figure.reviewing .fig-box.show-old > .fig-art {
   .sg-stack,
   .sg-writing,
   .sg-drawing,
-  .page-gap {
+  .page-gap,
+  .chat-panel {
     display: none !important;
   }
   .app,

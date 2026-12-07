@@ -45,6 +45,8 @@
   --animate-cursor-blink: cursor-blink 1.2s step-end infinite;
   --animate-rise-in: rise-in 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
   --animate-nudge-in: nudge-in 140ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* A key pressed twice, quickly, then a rest: the double press that opens the chat. */
+  --animate-key-tap: key-tap 1.4s ease-out infinite;
   /* Delayed so it lands once the page has settled, as a change arriving in the editor. */
   --animate-chip-in: chip-in 220ms 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 
@@ -60,6 +62,22 @@
     from {
       opacity: 0;
       transform: translateY(4px);
+    }
+  }
+  @keyframes key-tap {
+    0%,
+    11%,
+    23%,
+    100% {
+      translate: 0;
+      border-bottom-width: 2px;
+    }
+    5%,
+    17% {
+      translate: 0 1px;
+      border-bottom-width: 1px;
+      background-color: rgb(255 255 255 / 0.2);
+      color: #fff;
     }
   }
   @keyframes nudge-in {

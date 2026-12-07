@@ -1,10 +1,13 @@
-import type { EditRequest, FigureRequest, StreamEvent } from "./protocol";
+import type { ChatRequest, EditRequest, FigureRequest, StreamEvent } from "./protocol";
 
 export const streamEdit = (req: EditRequest, onText: (full: string) => void, signal: AbortSignal) =>
   stream("/api/edit", req, onText, signal);
 
 export const streamFigure = (req: FigureRequest, onText: (full: string) => void, signal: AbortSignal) =>
   stream("/api/figure", req, onText, signal);
+
+export const streamChat = (req: ChatRequest, onText: (full: string) => void, signal: AbortSignal) =>
+  stream("/api/chat", req, onText, signal);
 
 async function stream(path: string, req: unknown, onText: (full: string) => void, signal: AbortSignal): Promise<string> {
   const res = await fetch(path, {

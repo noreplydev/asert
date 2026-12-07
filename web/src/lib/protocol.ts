@@ -35,6 +35,22 @@ export interface FigureRequest {
   references?: Reference[];
 }
 
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** A turn of the document chat; the reply is prose, with any change to the document in <edit> blocks. */
+export interface ChatRequest {
+  /** Canonical HTML: one top-level block per line. */
+  text: string;
+  /** The conversation so far, ending with the user's new message. */
+  messages: ChatMessage[];
+  /** Blocks the user had selected when they wrote, if any. */
+  selection?: { start: number; end: number } | null;
+  references?: Reference[];
+}
+
 export type StreamEvent =
   | { type: "text"; text: string }
   | { type: "done"; model: string }
