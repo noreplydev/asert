@@ -75,6 +75,7 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .doc-content > * { break-inside: avoid; }
 .doc-content .pb { break-before: page; height: 0; }
 .doc-content .pb + * { margin-top: 0; }
+.doc-content p[data-page-fill=""]:empty { display: none; }
 </style>
 </head>
 <body><div class="doc-content">${html}</div></body>

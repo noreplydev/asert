@@ -1785,6 +1785,32 @@ figure.reviewing .fig-box.show-old > .fig-art {
   margin: 25.4mm;
 }
 
+/* Page padding past the sheet it pads (pagination.ts): kept in the document, taking no room. */
+.doc-content p.page-fill-folded {
+  height: 0;
+  overflow: hidden;
+}
+
+/* An empty line of page padding the AI proposes would read as nothing at all: it says what it does. */
+.doc-content .sg-new p[data-page-fill]:empty::before {
+  content: "Salto de página";
+}
+.doc-content .sg-new p[data-page-fill="top"]:empty::before {
+  content: "Espacio arriba";
+}
+/* Once per run. */
+.doc-content .sg-new p[data-page-fill=""] + p[data-page-fill=""]::before,
+.doc-content .sg-new p[data-page-fill="top"] + p[data-page-fill="top"]::before {
+  content: none;
+}
+.doc-content .sg-new p[data-page-fill]:empty::before {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
 /* Not enough room beside the sheet: status and review controls go above it, right-aligned. */
 @container doc (max-width: 1240px) {
   

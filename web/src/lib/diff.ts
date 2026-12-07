@@ -8,9 +8,25 @@ function lines(text: string): string[] {
   return text ? text.split("\n") : [];
 }
 
-/** A text block with nothing in it (`<p></p>`, `<h2><br></h2>`). Rules and other void blocks aren't blank. */
+const EMPTY = /^<(p|h[1-6])\b([^>]*)>(?:\s|&nbsp;|<br\s*\/?>)*<\/\1>$/i;
+
+/** An empty line of page padding (pageBreak.ts): layout, not spacing. */
+function isPadding(html: string): boolean {
+  const m = EMPTY.exec(html.trim());
+  return !!m && /\bdata-page-fill\b/.test(m[2]);
+}
+
+/**
+ * Padding below a page's content. Its length is the layout's to keep (pagination.ts), so only adding or removing it
+ * all is a change; the "top" kind above content is where a centred page sits, and every line of it counts.
+ */
+function isFill(html: string): boolean {
+  return isPadding(html) && !/\bdata-page-fill="top"/.test(html);
+}
+
+/** A text block with nothing in it (`<p></p>`, `<h2><br></h2>`). Rules, other void blocks and page padding aren't blank. */
 export function isBlank(html: string): boolean {
-  return /^<(p|h[1-6])\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/\1>$/i.test(html.trim());
+  return EMPTY.test(html.trim()) && !isPadding(html);
 }
 
 /** Block-level diff (one block per line), with adjacent removals/additions merged into one reviewable hunk. */
@@ -35,12 +51,22 @@ export function buildSegments(before: string, after: string): Segment[] {
     else open.after.push(...blocks);
   }
 
-  return joinAcrossBlanks(segments).flatMap((s): Segment[] => {
+  const joined = joinAcrossBlanks(segments);
+  return joined.flatMap((s, i): Segment[] => {
     if (s.kind === "same") return [s];
     // Blank lines added between untouched blocks: spacing the user didn't ask for.
     if (!s.before.length && s.after.every(isBlank)) return [];
+    // Padding resized, not removed: the page still breaks there, and the layout sizes it anyway.
+    if ([...s.before, ...s.after].every(isFill) && ((s.before.length && s.after.length) || paddedBeside(joined, i))) return [];
     return align(s.before, s.after).map((h) => ({ kind: "hunk", id: id++, ...h }));
   });
+}
+
+/** Whether untouched padding borders segment `i`, so adding or removing lines there leaves the page breaking as it did. */
+function paddedBeside(segments: Segment[], i: number): boolean {
+  const prev = segments[i - 1];
+  const next = segments[i + 1];
+  return (prev?.kind === "same" && isFill(prev.blocks.at(-1) ?? "")) || (next?.kind === "same" && isFill(next.blocks[0] ?? ""));
 }
 
 /**
