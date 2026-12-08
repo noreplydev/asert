@@ -21,12 +21,12 @@ function isPadding(html: string): boolean {
  * all is a change; the "top" kind above content is where a centred page sits, and every line of it counts.
  */
 function isFill(html: string): boolean {
-  return isPadding(html) && !/\bdata-page-fill="top"/.test(html);
+  return isPadding(html) && !/\bdata-page-fill="top"/.test(html) && !/\bdata-page-bg\b/.test(html);
 }
 
-/** A text block with nothing in it (`<p></p>`, `<h2><br></h2>`). Rules, other void blocks and page padding aren't blank. */
+/** A text block with nothing in it (`<p></p>`, `<h2><br></h2>`). Rules, other void blocks, page padding and a line carrying its page's background aren't blank. */
 export function isBlank(html: string): boolean {
-  return EMPTY.test(html.trim()) && !isPadding(html);
+  return EMPTY.test(html.trim()) && !isPadding(html) && !/\bdata-page-bg\b/.test(html);
 }
 
 /** Block-level diff (one block per line), with adjacent removals/additions merged into one reviewable hunk. */

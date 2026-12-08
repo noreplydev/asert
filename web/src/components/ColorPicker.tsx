@@ -84,10 +84,12 @@ interface PanelProps {
   noneLabel?: string;
   /** `done`: the choice is final (a preset or a typed hex); dragging reports false. */
   onChange: (color: string | null, done: boolean) => void;
+  /** A drag also reports done once, on release, and a done choice leaves the popover open: one edit per drag. */
+  settle?: boolean;
 }
 
 /** Presets, then a saturation/brightness field, a hue strip, hex entry and recent custom colours. */
-export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onChange }: PanelProps) {
+export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onChange, settle = false }: PanelProps) {
   const current = value ? normalizeHex(value) : null;
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(current ?? "#0d5bff"));
   const [draft, setDraft] = useState(current ?? "");
@@ -117,6 +119,7 @@ export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onCha
     const hex = hsvToHex(latest.current);
     remember(hex);
     setRecent(readRecent());
+    if (settle) onChange(hex, true);
   };
   const commitDraft = () => {
     const hex = normalizeHex(draft);
@@ -151,7 +154,7 @@ export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onCha
         <span className={`${THUMB} top-1/2`} style={{ left: `${(hsv.h / 360) * 100}%`, background: `hsl(${hsv.h} 100% 50%)` }} />
       </div>
       <div className="flex items-center gap-1.5">
-        <span className={`size-[26px] shrink-0 rounded-[7px] border border-black/10 ${CHECKER}`} style={{ background: current ?? "transparent" }} />
+        <span className={`size-[26px] shrink-0 rounded-[7px] border border-black/10 ${CHECKER}`} style={{ background: (settle && normalizeHex(draft)) || current || "transparent" }} />
         <input
           className="h-[26px] min-w-0 flex-1 rounded-[7px] border border-line-strong bg-bg px-2 font-mono text-[12px] text-ink lowercase outline-none focus:border-blue focus:shadow-[0_0_0_3px_var(--blue-soft)]"
           value={draft}
@@ -266,7 +269,7 @@ export function ColorPopover({ anchor, onClose, ...panel }: PanelProps & { ancho
         {...panel}
         onChange={(c, done) => {
           panel.onChange(c, done);
-          if (done) onClose();
+          if (done && !panel.settle) onClose();
         }}
       />
     </div>,

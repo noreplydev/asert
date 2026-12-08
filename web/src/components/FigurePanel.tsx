@@ -141,7 +141,18 @@ export function Wide({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-export function Swatches({ colors, value, onChange }: { colors: (string | null)[]; value: string | null; onChange: (c: string | null) => void }) {
+export function Swatches({
+  colors,
+  value,
+  onChange,
+  onPreview,
+}: {
+  colors: (string | null)[];
+  value: string | null;
+  onChange: (c: string | null) => void;
+  /** Given, a dragged custom colour only shows here and reaches `onChange` once, on release. */
+  onPreview?: (c: string) => void;
+}) {
   const custom = value !== null && !colors.includes(value);
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -156,7 +167,7 @@ export function Swatches({ colors, value, onChange }: { colors: (string | null)[
           onClick={() => onChange(c)}
         />
       ))}
-      <ColorMenu value={value} onChange={(c) => onChange(c)}>
+      <ColorMenu value={value} settle={!!onPreview} onChange={(c, done) => (done || !onPreview ? onChange(c) : c && onPreview(c))}>
         {({ ref, open, toggle }) => (
           <button
             ref={ref}

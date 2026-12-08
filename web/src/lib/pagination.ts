@@ -266,6 +266,86 @@ function gapWidget(gap: PageGap): HTMLElement {
   return el;
 }
 
+/** Each top-level block with the sheet it starts on (0-based), read from the laid-out DOM. */
+export function blocksBySheet(view: EditorView): { pos: number; sheet: number; bg: string | null }[] {
+  const origin = view.dom.getBoundingClientRect().top;
+  const out: { pos: number; sheet: number; bg: string | null }[] = [];
+  view.state.doc.forEach((node, pos) => {
+    const el = view.nodeDOM(pos);
+    if (!(el instanceof HTMLElement)) return;
+    out.push({ pos, sheet: Math.max(0, Math.floor((el.getBoundingClientRect().top - origin + 1) / STRIDE)), bg: node.attrs.pageBg ?? null });
+  });
+  return out;
+}
+
+/** The page each top-level block starts on, from 1, for the AI to read the layout by; null without sheets. */
+export function blockPages(view: EditorView): number[] | null {
+  if (matchMedia(NARROW).matches) return null;
+  const sheets = new Map(blocksBySheet(view).map((b) => [b.pos, b.sheet + 1]));
+  const pages: number[] = [];
+  view.state.doc.forEach((_node, pos) => pages.push(sheets.get(pos) ?? pages.at(-1) ?? 1));
+  return pages;
+}
+
+/** The first background set on a block of each sheet (pageBackground.ts). */
+export function sheetBackgrounds(view: EditorView, pages: number): (string | null)[] {
+  const bgs: (string | null)[] = Array.from({ length: pages }, () => null);
+  for (const { sheet, bg } of blocksBySheet(view)) if (bg && sheet < pages) bgs[sheet] ??= bg;
+  return bgs;
+}
+
+/** Sets sheet `sheet`'s background on the first block starting on it, clearing it from the rest of that sheet. */
+export function setSheetBackground(view: EditorView, sheet: number, color: string | null) {
+  const blocks = blocksBySheet(view).filter((b) => b.sheet === sheet);
+  if (!blocks.length) return;
+  const tr = view.state.tr;
+  for (const b of blocks) if (b.bg) tr.setNodeAttribute(b.pos, "pageBg", null);
+  // Not on padding left over from the sheet before: the layout deletes it once it no longer fits.
+  const spill = (pos: number) => view.state.doc.nodeAt(pos)?.attrs.pageFill === true;
+  if (color) tr.setNodeAttribute((blocks.find((b) => !spill(b.pos)) ?? blocks[0]).pos, "pageBg", color);
+  if (tr.docChanged) view.dispatch(tr);
+}
+
+/** Paints a sheet's background without touching the document, until the next layout redraws it from there. */
+export function previewSheetBackground(view: EditorView, sheet: number, color: string) {
+  const layer = view.dom.closest(".page")?.querySelector<HTMLElement>(":scope > .page-bgs");
+  if (!layer) return;
+  let el = layer.querySelector<HTMLElement>(`:scope > [data-sheet="${sheet}"]`);
+  if (!el) {
+    el = sheetLayer(sheet);
+    layer.append(el);
+  }
+  el.style.background = color;
+}
+
+function sheetLayer(sheet: number): HTMLElement {
+  const el = document.createElement("div");
+  el.dataset.sheet = String(sheet);
+  Object.assign(el.style, { top: `${sheet * STRIDE}px`, height: `${SHEET}px` });
+  return el;
+}
+
+/** Sheet backgrounds, behind the text (`.page` isolates them) and under the bands between sheets. */
+function drawBackgrounds(dom: HTMLElement, bgs: (string | null)[]) {
+  const page = dom.closest<HTMLElement>(".page");
+  if (!page) return;
+  let layer = page.querySelector<HTMLElement>(":scope > .page-bgs");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.className = "page-bgs";
+    layer.setAttribute("aria-hidden", "true");
+    page.prepend(layer);
+  }
+  layer.replaceChildren(
+    ...bgs.flatMap((bg, k) => {
+      if (!bg) return [];
+      const sheet = sheetLayer(k);
+      sheet.style.background = bg;
+      return [sheet];
+    }),
+  );
+}
+
 /**
  * The bands between sheets, in a layer over the text column rather than inside the gaps: a block
  * taller than a sheet crosses a boundary with no gap there, and its sheets must still read as A4.
@@ -283,15 +363,26 @@ function drawStrips(dom: HTMLElement, pages: number) {
   const margin = pageMargins(dom);
   Object.assign(layer.style, { top: `${margin.top}px`, left: `${margin.left}px`, right: `${margin.right}px` });
   const body = SHEET - margin.top - margin.bottom;
-  const strips = Array.from({ length: Math.max(0, pages - 1) }, (_, k) => {
-    const strip = document.createElement("div");
-    strip.className = "page-gap-strip";
-    strip.style.top = `${k * STRIDE + body + margin.bottom}px`;
-    strip.style.height = `${GAP}px`;
-    strip.textContent = `Página ${k + 2}`;
-    return strip;
-  });
-  layer.replaceChildren(...strips);
+  // Updated in place, not rebuilt: a layout lands on most view updates (a click blurring the editor is one), and a
+  // label swapped between press and release loses the click that opens its settings (PagePanel.tsx).
+  while (layer.children.length > pages) layer.lastElementChild!.remove();
+  for (let k = 0; k < pages; k++) {
+    let band = layer.children[k] as HTMLElement | undefined;
+    if (!band) {
+      band = document.createElement("div");
+      // The first sheet has no band above it: its number sits where one would be.
+      band.className = k ? "page-gap-strip" : "page-first";
+      const label = document.createElement("button");
+      label.type = "button";
+      label.className = "page-label";
+      label.dataset.page = String(k + 1);
+      label.textContent = `Página ${k + 1}`;
+      band.append(label);
+      layer.append(band);
+    }
+    band.style.top = `${k ? (k - 1) * STRIDE + body + margin.bottom : -margin.top - GAP}px`;
+    band.style.height = `${GAP}px`;
+  }
 }
 
 export const Pagination = Extension.create({
@@ -348,7 +439,8 @@ export const Pagination = Extension.create({
             const none: Layout = { gaps: [], folded: [] };
             if (matchMedia(NARROW).matches) {
               dom.style.minHeight = "";
-              drawStrips(dom, 1);
+              drawStrips(dom, 0);
+              drawBackgrounds(dom, []);
               if (laidOut) view.dispatch(view.state.tr.setMeta(key, none));
               return;
             }
@@ -381,6 +473,7 @@ export const Pagination = Extension.create({
             dom.style.minHeight = `${height}px`;
             drawStrips(dom, pages);
             if (gaps.length || folded.length) view.dispatch(view.state.tr.setMeta(key, { gaps, folded }));
+            drawBackgrounds(dom, sheetBackgrounds(view, pages));
             watch();
           };
           const schedule = () => {

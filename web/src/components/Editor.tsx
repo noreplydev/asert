@@ -8,6 +8,7 @@ import { FIGURE_EDIT_EVENT } from "../lib/figure";
 import { IMAGE_ERROR_EVENT } from "../lib/imageFigure";
 import type { Margins } from "../lib/margins";
 import { REFINE_EVENT, type SuggestionState, suggestionsKey } from "../lib/suggestions";
+import { PagePanel } from "./PagePanel";
 import { Rulers } from "./Rulers";
 import { SelectionMenu } from "./SelectionMenu";
 import { TableBubble } from "./TablePanel";import { Toolbar } from "./Toolbar";
@@ -134,6 +135,7 @@ export function Editor({ showToolbar, toolbarStart, overlay, header, aside, cont
             {overlay}
             {editor && <SelectionMenu editor={editor} onAsk={onAskAi} onGenerate={onGenerate} />}
             {editor && <TableBubble editor={editor} onAsk={onAskAi} />}
+            {editor && <PagePanel editor={editor} />}
           </div>
         </Rulers>
         {aside}

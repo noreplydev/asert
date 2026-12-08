@@ -9,7 +9,7 @@ const SYSTEM = `You are the assistant inside a document editor, in a chat panel 
 
 ${BLOCK_FORMAT}
 
-Each line of the document you are given starts with its index in square brackets, such as [12]; the index is not part of the block.
+Each line of the document you are given starts with its index in square brackets, such as [12]; the index is not part of the block. Lines such as "--- page 2 ---" mark where each page starts as the document is laid out now: they have no index and are not blocks, so never write them; use them to tell which page a block is on.
 
 How to answer:
 - Reply in the user's language, in plain prose: short paragraphs, or a list with lines starting "- ". No markdown headings, bold, tables or HTML in the prose. Be brief; this is a narrow side panel.
@@ -33,6 +33,7 @@ function isChatRequest(v: unknown): v is ChatRequest {
   if (typeof v !== "object" || v === null) return false;
   const r = v as Record<string, unknown>;
   if (typeof r.text !== "string" || !Array.isArray(r.messages)) return false;
+  if (r.pages !== undefined && (!Array.isArray(r.pages) || !r.pages.every((p) => Number.isInteger(p) && p > 0))) return false;
   const msgs = r.messages;
   if (!msgs.length || msgs.length > MAX_MESSAGES || !msgs.every(isMessage) || msgs[msgs.length - 1].role !== "user") return false;
   if (r.selection === undefined || r.selection === null) return true;
@@ -40,10 +41,15 @@ function isChatRequest(v: unknown): v is ChatRequest {
   return typeof s.start === "number" && typeof s.end === "number" && s.start <= s.end;
 }
 
-function buildPrompt({ text, messages, selection }: ChatRequest): string {
-  const numbered = text
-    .split("\n")
-    .map((line, i) => `[${i}] ${line}`)
+function buildPrompt({ text, messages, selection, pages }: ChatRequest): string {
+  const lines = text.split("\n");
+  // Only for a layout that matches the text: a stale one would put blocks on the wrong pages.
+  const paged = pages?.length === lines.length ? pages : null;
+  const numbered = lines
+    .flatMap((line, i) => {
+      const marker = paged && (i === 0 || paged[i] !== paged[i - 1]) ? [`--- page ${paged[i]} ---`] : [];
+      return [...marker, `[${i}] ${line}`];
+    })
     .join("\n");
   const earlier = messages.slice(0, -1);
   const history = earlier.length

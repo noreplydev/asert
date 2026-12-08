@@ -49,6 +49,8 @@ export interface ChatRequest {
   /** Blocks the user had selected when they wrote, if any. */
   selection?: { start: number; end: number } | null;
   references?: Reference[];
+  /** The page each block starts on, from 1, as the editor lays them out now. */
+  pages?: number[];
 }
 
 export type StreamEvent =

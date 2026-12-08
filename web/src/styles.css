@@ -341,6 +341,16 @@ button:disabled {
   /* An outline, not a border: the text column must match the PDF's to the pixel. */
   box-shadow: 0 0 0 1px var(--line);
   padding: var(--m-top) var(--m-right) var(--m-bottom) var(--m-left);
+  /* Sheet backgrounds (pagination.ts) sit at z-index -1: above the sheet's own fill, below the text. */
+  isolation: isolate;
+}
+
+.page-bgs > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: -1;
+  pointer-events: none;
 }
 
 .page::before,
@@ -379,7 +389,8 @@ button:disabled {
   user-select: none;
 }
 
-.page-strips .page-gap-strip {
+.page-strips .page-gap-strip,
+.page-strips .page-first {
   position: absolute;
   left: calc(-1 * var(--m-left) - 1px);
   right: calc(-1 * var(--m-right) - 1px);
@@ -387,14 +398,36 @@ button:disabled {
   align-items: center;
   justify-content: flex-end;
   padding: 0 4px;
-  background: var(--canvas);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
   font-family: var(--mono);
   font-size: 9px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--faint);
+}
+
+.page-strips .page-label {
+  pointer-events: auto;
+  margin-right: -4px;
+  padding: 3px 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.page-strips .page-label:hover,
+.page-strips .page-label[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.page-strips .page-gap-strip {
+  background: var(--canvas);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .page-strips .page-gap-strip::before,
@@ -1803,7 +1836,12 @@ figure.reviewing .fig-box.show-old > .fig-art {
 .doc-content .sg-new p[data-page-fill="top"] + p[data-page-fill="top"]::before {
   content: none;
 }
-.doc-content .sg-new p[data-page-fill]:empty::before {
+/* Doubled to outrank the once-per-run rule: a background is news even inside a run of padding. */
+.doc-content .sg-new p[data-page-bg][data-page-bg]:empty::before {
+  content: "Fondo de página";
+}
+.doc-content .sg-new p[data-page-fill]:empty::before,
+.doc-content .sg-new p[data-page-bg]:empty::before {
   font-family: var(--mono);
   font-size: 9.5px;
   letter-spacing: 0.14em;

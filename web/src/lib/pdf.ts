@@ -16,7 +16,7 @@ import { SHADOWS } from "./figure";
 import { htmlReady, snapshotHtml } from "./htmlFigure";
 import { croppedImage, mountedImage } from "./imageFigure";
 import { type Margins, marginVars } from "./margins";
-import { STRIDE, pageMargins } from "./pagination";
+import { STRIDE, pageMargins, sheetBackgrounds } from "./pagination";
 
 /**
  * A real PDF exporter, WYSIWYG with the editor: the clean document is laid out offscreen by
@@ -535,6 +535,11 @@ export async function exportPdf(title: string, html: string, margins: Margins): 
     pdf.setCreator("Notes");
     const fonts = new Fonts(pdf);
     const p = painter(pdf, origin, pages, pageMargins(root));
+    sheetBackgrounds(editor.view, pages).forEach((bg, i) => {
+      if (!bg) return;
+      const n = parseInt(bg.slice(1), 16);
+      p.page(i).drawRectangle({ x: 0, y: 0, width: A4[0], height: A4[1], color: rgb((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255) });
+    });
 
     await paintBoxes(root, p, fonts);
     await paintText(root, p, fonts);

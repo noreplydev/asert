@@ -21,6 +21,7 @@ import { withHtml, withImage } from "./lib/figureLine";
 import { croppedSrc } from "./lib/imageFigure";
 import { extractHtml, snapshotHtml } from "./lib/htmlFigure";
 import { loadMargins, saveMargins } from "./lib/margins";
+import { blockPages } from "./lib/pagination";
 import { pageBreaks, printDocument } from "./lib/print";
 import { type CellRef, canonicalize, markCell, plainText, replaceCell, serializeBlock, serializeDoc, stripFences } from "./lib/blocks";
 import { type Doc, type DocSummary, saveDoc } from "./lib/documents";
@@ -476,7 +477,13 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
 
     try {
       const out = await streamChat(
-        { text: hidden.lines.join("\n"), messages: messages.slice(-MAX_CHAT_MESSAGES), selection, references: chatRefs.current },
+        {
+          text: hidden.lines.join("\n"),
+          messages: messages.slice(-MAX_CHAT_MESSAGES),
+          selection,
+          references: chatRefs.current,
+          pages: blockPages(view) ?? undefined,
+        },
         (partial) => {
           const { prose, editing } = parseReply(partial);
           setReply({ role: "assistant", text: prose, pending: true, editing });
