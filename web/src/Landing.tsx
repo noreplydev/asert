@@ -645,13 +645,11 @@ function AppWindow({ title, words, table, children }: { title: string; words: nu
       </div>
       <Rulers margins={margins} onChange={setMargins}>
         <AsciiField active={false} />
-        {/* The app's gutters: status on the left, the selected table's panel on the right. */}
+        {/* The app's gutters: word count on the left, the selected table's panel on the right. */}
         <div className="doc-head">
           <div className="doc-left">
             <div className="doc-meta">
               <span>{words} words</span>
-              <span className="dot" />
-              <span>Saved</span>
             </div>
           </div>
           <div className="doc-side">

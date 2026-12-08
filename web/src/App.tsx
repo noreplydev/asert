@@ -8,7 +8,7 @@ import { type FigureAttrs, FigurePanel } from "./components/FigurePanel";
 import { SideAnchor } from "./components/SideAnchor";
 import { TablePanel } from "./components/TablePanel";
 import { SuggestionNav } from "./components/SuggestionNav";
-import { DocTab } from "./components/DocTab";
+import { DocTab, type SaveState } from "./components/DocTab";
 import { type BlockRange, Editor, countBlocks } from "./components/Editor";
 import { InlinePrompt, type Quick } from "./components/InlinePrompt";
 import { type ChatTurn, ChatPanel } from "./components/ChatPanel";
@@ -136,17 +136,9 @@ function fileName(title: string): string {
 
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-type SaveState = "saved" | "saving" | "unsaved" | "failed";
 
-const SAVE_LABEL: Record<SaveState, string> = {
-  saved: "Saved",
-  saving: "Saving…",
-  unsaved: "Unsaved",
-  failed: "Couldn't save",
-};
-
-/** How long the chat takes to open or close: its own fade, then the sheet's 260ms slide. */
-const CHAT_SLIDE_MS = 500;
+/** How long the chat takes to open or close (its own fade, then the sheet's 260ms slide), plus pagination's 200ms fallback pass. */
+const CHAT_SLIDE_MS = 750;
 /** Two Esc presses closer than this toggle the chat. */
 const DOUBLE_ESC_MS = 400;
 /** Older chat turns are dropped from what the AI sees; the backend refuses more than 40. */
@@ -269,25 +261,57 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   const [inTable, setInTable] = useState(false);
   useEffect(() => saveMargins(margins), [margins]);
 
-  // The chat narrows or widens the sheet and its text reflows: the block at the top of the view stays put meanwhile.
-  const chatMounted = useRef(false);
-  useLayoutEffect(() => {
-    if (!chatMounted.current) return void (chatMounted.current = true);
+  // The chat restacks the gutters and narrows the sheet: the block at the top of the view stays where it was.
+  // Measured before the toggle renders, since by the layout effect the restack has already moved it.
+  const chatPin = useRef<{ anchor: Element; offset: number } | null>(null);
+  const toggleChat = (open: boolean) => {
+    if (open === chatOpen) return;
     const view = editorRef.current?.view;
     const scroller = view?.dom.closest<HTMLElement>(".canvas");
-    if (!view || !scroller) return;
-    const top = () => scroller.getBoundingClientRect().top;
-    const anchor = [...view.dom.children].find((el) => el.getBoundingClientRect().bottom > top());
-    if (!anchor) return;
-    const offset = anchor.getBoundingClientRect().top - top();
+    if (view && scroller) {
+      const top = scroller.getBoundingClientRect().top;
+      // Not a widget or fill line: pagination rebuilds those on every pass.
+      const anchor = [...view.dom.children].find(
+        (el) => !el.matches(".ProseMirror-widget, [data-page-fill]") && el.getBoundingClientRect().bottom > top,
+      );
+      chatPin.current = anchor ? { anchor, offset: anchor.getBoundingClientRect().top - top } : null;
+    }
+    if (open) onChatRoom(true);
+    else editorRef.current?.commands.focus(null, { scrollIntoView: false });
+    setChatOpen(open);
+  };
+  useLayoutEffect(() => {
+    const pin = chatPin.current;
+    chatPin.current = null;
+    const dom = editorRef.current?.view.dom;
+    const scroller = dom?.closest<HTMLElement>(".canvas");
+    if (!pin || !dom || !scroller) return;
+    const { anchor, offset } = pin;
+    const correct = () => {
+      if (anchor.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top - offset;
+    };
+    // Frames catch the slide; the observers catch pagination, which re-lays the sheets in a frame callback queued
+    // after this one: both report before that frame paints.
+    const reflow = new ResizeObserver(correct);
+    reflow.observe(dom);
+    const repaged = new MutationObserver(correct);
+    repaged.observe(dom, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
     const started = performance.now();
     const hold = () => {
-      scroller.scrollTop += anchor.getBoundingClientRect().top - top() - offset;
+      correct();
       if (performance.now() - started < CHAT_SLIDE_MS) frame = requestAnimationFrame(hold);
+      else stop();
+    };
+    const stop = () => {
+      reflow.disconnect();
+      repaged.disconnect();
     };
     let frame = requestAnimationFrame(hold);
     // The reader scrolling takes over.
-    const release = () => cancelAnimationFrame(frame);
+    const release = () => {
+      cancelAnimationFrame(frame);
+      stop();
+    };
     scroller.addEventListener("wheel", release, { once: true, passive: true });
     scroller.addEventListener("touchmove", release, { once: true, passive: true });
     return () => {
@@ -299,19 +323,18 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
 
   // Esc twice in quick succession toggles the chat.
   const chatRoom = useEffectEvent(onChatRoom);
+  const toggleChatByKey = useEffectEvent(() => toggleChat(!chatOpen));
   useEffect(() => {
     if (!active) return;
     let last = -Infinity;
     const toggle = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.repeat) return;
       if (e.timeStamp - last > DOUBLE_ESC_MS) return void (last = e.timeStamp);
-      if (chatOpen) editorRef.current?.commands.focus(null, { scrollIntoView: false });
-      else chatRoom(true);
-      setChatOpen(!chatOpen);
+      toggleChatByKey();
     };
     window.addEventListener("keydown", toggle);
     return () => window.removeEventListener("keydown", toggle);
-  }, [active, chatOpen]);
+  }, [active]);
   // However it closes, and when its tab does.
   useEffect(() => {
     if (chatOpen) return () => chatRoom(false);
@@ -891,7 +914,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       label: "AI",
       items: [
         { label: "Ask for a change", shortcut: "⌘J", onSelect: askAi },
-        { label: chatOpen ? "Close chat" : "Chat with the document", shortcut: "Esc Esc", onSelect: () => setChatOpen((o) => !o) },
+        { label: chatOpen ? "Close chat" : "Chat with the document", shortcut: "Esc Esc", onSelect: () => toggleChat(!chatOpen) },
         { label: "Generate figure", disabled: !range, onSelect: openFigure },
         { label: "Fix spelling", onSelect: () => requestEdit("Fix spelling and grammar") },
         "sep",
@@ -930,6 +953,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
         title={doc.title}
         active={active}
         pending={pending.length}
+        save={save}
         startRenaming={startRenaming}
         closeDisabled={busy}
         onRename={(title) => updateDoc({ title })}
@@ -949,8 +973,6 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
                 <div className="doc-left">
                   <div className="doc-meta">
                     <span>{words} {words === 1 ? "word" : "words"}</span>
-                    <span className="dot" />
-                    <span className={`save-${save}`}>{SAVE_LABEL[save]}</span>
                   </div>
                 </div>
                 <div className="doc-side">
@@ -1037,11 +1059,8 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
                 usedBytes={chatRefs.current.reduce((n, r) => n + Math.floor((r.data.length * 3) / 4), 0)}
                 onSend={requestChat}
                 onShowChanges={showChatChanges}
-                onOpen={() => setChatOpen(true)}
-                onClose={() => {
-                  setChatOpen(false);
-                  editorRef.current?.commands.focus(null, { scrollIntoView: false });
-                }}
+                onOpen={() => toggleChat(true)}
+                onClose={() => toggleChat(false)}
               />
             }
             overlay={

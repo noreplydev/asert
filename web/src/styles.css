@@ -109,12 +109,6 @@ button:disabled {
   white-space: nowrap;
 }
 
-.doc-meta .dot {
-  width: 3px;
-  height: 3px;
-  background: var(--line-strong);
-}
-
 @keyframes panel-unroll {
   from {
     clip-path: inset(0 100% 0 0);
@@ -312,7 +306,7 @@ button:disabled {
   flex: none;
 }
 
-/* Gutters either side of the sheet, equal so it stays centred: status on the left, review on the right. */
+/* Gutters either side of the sheet, equal so it stays centred: word count on the left, review on the right. */
 .doc-head {
   display: contents;
 }
@@ -1849,7 +1843,7 @@ figure.reviewing .fig-box.show-old > .fig-art {
   color: var(--faint);
 }
 
-/* Not enough room beside the sheet: status and review controls go above it, right-aligned. */
+/* Not enough room for the review controls beside the sheet: they go above it. */
 @container doc (max-width: 1240px) {
   
   
@@ -1866,13 +1860,18 @@ figure.reviewing .fig-box.show-old > .fig-art {
     flex: none;
     padding: 0;
   }
+  /* The row only makes room for the review controls; the count still hangs in the gutter beside the sheet. */
   .doc-left {
-    position: static;
     order: 0;
-    justify-content: flex-start;
-    align-items: center;
     min-height: 32px;
     margin-bottom: 14px;
+    pointer-events: none;
+  }
+  .doc-meta {
+    position: absolute;
+    top: calc(100% + 30px);
+    right: 100%;
+    margin-right: 16px;
   }
   .doc-side {
     container-type: normal;
@@ -1902,12 +1901,16 @@ figure.reviewing .fig-box.show-old > .fig-art {
   padding: 0;
 }
 .chat-open .doc-left {
-  position: static;
   order: 0;
-  justify-content: flex-start;
-  align-items: center;
   min-height: 32px;
   margin-bottom: 14px;
+  pointer-events: none;
+}
+.chat-open .doc-meta {
+  position: absolute;
+  top: calc(100% + 30px);
+  right: 100%;
+  margin-right: 16px;
 }
 .chat-open .doc-side {
   container-type: normal;
@@ -1921,6 +1924,20 @@ figure.reviewing .fig-box.show-old > .fig-art {
 }
 .chat-open .doc-side > * {
   pointer-events: auto;
+}
+
+/* No gutter wide enough for the count: it takes the row above the sheet. */
+@container doc (max-width: 1060px) {
+  .doc-left,
+  .chat-open .doc-left {
+    position: static;
+    align-items: center;
+  }
+  .doc-meta,
+  .chat-open .doc-meta {
+    position: static;
+    margin: 0;
+  }
 }
 
 @media print {
