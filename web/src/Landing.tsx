@@ -23,9 +23,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Editor } from "@tiptap/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { siClaude, siCursor, siGithubcopilot, siGooglegemini, siMistralai, siPerplexity } from "simple-icons";
 import { AsciiField } from "./components/AsciiField";
+import { ClientOnly } from "./components/ClientOnly";
 import { Faq } from "./components/Faq";
 import { PERSONAS } from "./personas";
 import { ForPage } from "./UseCasesPage";
@@ -523,7 +524,7 @@ function Footer() {
       <p className="ld-footer-wordmark" ref={ref}>
         <span aria-hidden="true">{NAME.slice(0, typed)}</span>
         <span className="ld-footer-wordmark-block">
-          <small>© {new Date().getFullYear()} asert</small>
+          <small suppressHydrationWarning>© {new Date().getFullYear()} asert</small>
         </span>
         <span className="ld-footer-wordmark-rest" aria-hidden="true">
           {NAME.slice(typed)}
@@ -609,14 +610,19 @@ const DEMO_MARGINS: Margins = { ...DEFAULT_MARGINS, right: 19, left: 19 };
 
 /** The demos' documents are read-only until a change is accepted, so their count is fixed. */
 function wordCount(html: string): number {
-  const text = new DOMParser().parseFromString(html, "text/html").body.textContent!.trim();
+  // Tags stripped by hand, not DOMParser: this also runs when the page is prerendered, where there is no DOM.
+  const text = html.replace(/<[^>]*>/g, "").trim();
   return text ? text.split(/\s+/).length : 0;
 }
 
 /** `table`: the demo editor whose table is selected, given the app's table panel in the right gutter. */
 function AppWindow({ title, words, table, children }: { title: string; words: number; table?: Editor | null; children: ReactNode }) {
   // The app's rulers, live: dragging a margin re-lays the sheet. Kept here, never saved.
-  const [margins, setMargins] = useState(() => (matchMedia("(max-width: 600px)").matches ? NARROW_MARGINS : DEMO_MARGINS));
+  const [margins, setMargins] = useState(DEMO_MARGINS);
+  // After the first render, not in it: prerendered markup has no screen width to match.
+  useLayoutEffect(() => {
+    if (matchMedia("(max-width: 600px)").matches) setMargins(NARROW_MARGINS);
+  }, []);
   return (
     <div className="ld-app">
       <div className="ld-app-chrome">
@@ -799,7 +805,9 @@ export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pric
                 hero={
                   niche && (
                     <AppWindow title={niche.editor.title} words={wordCount(niche.editor.doc)} table={heroTable}>
-                      <LiveDemo content={niche.editor.doc} script={niche.editor.script} className="lv-bare" start="load" fold onSelectTable={setHeroTable} />
+                      <ClientOnly>
+                        <LiveDemo content={niche.editor.doc} script={niche.editor.script} className="lv-bare" start="load" fold onSelectTable={setHeroTable} />
+                      </ClientOnly>
                     </AppWindow>
                   )
                 }
@@ -819,7 +827,9 @@ export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pric
             <p className="ld-sub">The AI writes at full speed. Nothing reaches your page until you accept it.</p>
           </div>
           <AppWindow title="Patellar reflex" words={wordCount(HERO_DOC)} table={heroTable}>
-            <LiveDemo content={HERO_DOC} script={HERO_SCRIPT} className="lv-bare" start="load" fold onSelectTable={setHeroTable} />
+            <ClientOnly>
+              <LiveDemo content={HERO_DOC} script={HERO_SCRIPT} className="lv-bare" start="load" fold onSelectTable={setHeroTable} />
+            </ClientOnly>
           </AppWindow>
         </section>
 
@@ -861,19 +871,19 @@ export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pric
             <div className="ld-gen-item gen-side">
               <span className="ld-case-tag blue">Tables</span>
               <div className="ld-gen-page gen-table">
-                <LiveDemo content={GEN_TABLE_DOC} className="lv-gen" />
+                <ClientOnly><LiveDemo content={GEN_TABLE_DOC} className="lv-gen" /></ClientOnly>
               </div>
             </div>
             <div className="ld-gen-item gen-mid">
               <span className="ld-case-tag ink">Transitions</span>
               <div className="ld-gen-page gen-transition">
-                <LiveDemo content={GEN_DOC} script={GEN_SCRIPT} className="lv-gen" />
+                <ClientOnly><LiveDemo content={GEN_DOC} script={GEN_SCRIPT} className="lv-gen" /></ClientOnly>
               </div>
             </div>
             <div className="ld-gen-item gen-side">
               <span className="ld-case-tag warm">Diagrams</span>
               <div className="ld-gen-page gen-figure">
-                <LiveDemo content={GEN_DIAGRAM_DOC} className="lv-gen" />
+                <ClientOnly><LiveDemo content={GEN_DIAGRAM_DOC} className="lv-gen" /></ClientOnly>
               </div>
             </div>
           </div>

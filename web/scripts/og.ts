@@ -5,20 +5,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createServer } from "vite";
-import type * as SeoModule from "../src/lib/seo.ts";
+import { LANDING_PATHS, ogHeadline, ogImage, ogLabel, type Run } from "../src/lib/seo.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-// seo.ts imports without extensions, as the app does; Vite resolves them where Node alone would not.
-const vite = await createServer({ root, configFile: false, appType: "custom", server: { middlewareMode: true }, logLevel: "silent" });
-const { LANDING_PATHS, ogHeadline, ogImage, ogLabel } = (await vite.ssrLoadModule("/src/lib/seo.ts")) as typeof SeoModule;
-await vite.close();
-
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
-const card = (headline: SeoModule.Run[], label?: string) => `<!doctype html>
+const card = (headline: Run[], label?: string) => `<!doctype html>
 <html><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600&display=block" rel="stylesheet">
 <style>
