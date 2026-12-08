@@ -1,7 +1,7 @@
 import type { ChainedCommands } from "@tiptap/core";
 import { type EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Editor as TiptapEditor } from "@tiptap/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { AsciiField } from "./components/AsciiField";
 import { Anchored } from "./components/Anchored";
 import { type FigureAttrs, FigurePanel } from "./components/FigurePanel";
@@ -170,9 +170,11 @@ interface Props {
   active: boolean;
   /** This document's place in the workspace's tab strip. */
   tabSlot: HTMLElement | null;
+  /** Esc Esc opened the chat and needs the sidebar's room (true); the chat closed and can give it back (false). */
+  onChatRoom: (needed: boolean) => void;
 }
 
-export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, tabSlot }: Props) {
+export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, tabSlot, onChatRoom }: Props) {
   const [doc, setDoc] = useState<Doc>(initial);
   const [range, setRange] = useState<BlockRange | null>(null);
   /** Requests in flight; several can run at once on different blocks. */
@@ -296,6 +298,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   }, [chatOpen]);
 
   // Esc twice in quick succession toggles the chat.
+  const chatRoom = useEffectEvent(onChatRoom);
   useEffect(() => {
     if (!active) return;
     let last = -Infinity;
@@ -303,11 +306,16 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       if (e.key !== "Escape" || e.repeat) return;
       if (e.timeStamp - last > DOUBLE_ESC_MS) return void (last = e.timeStamp);
       if (chatOpen) editorRef.current?.commands.focus(null, { scrollIntoView: false });
+      else chatRoom(true);
       setChatOpen(!chatOpen);
     };
     window.addEventListener("keydown", toggle);
     return () => window.removeEventListener("keydown", toggle);
   }, [active, chatOpen]);
+  // However it closes, and when its tab does.
+  useEffect(() => {
+    if (chatOpen) return () => chatRoom(false);
+  }, [chatOpen]);
 
   /**
    * Registers a request (for AI → Stop and the running count), or refuses it when Claude is

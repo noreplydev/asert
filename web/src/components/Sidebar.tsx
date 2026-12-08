@@ -15,11 +15,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  type Dispatch,
   type DragEvent,
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type SetStateAction,
   useEffect,
   useRef,
   useState,
@@ -46,6 +48,11 @@ interface Props {
   account: Account | null;
   /** The AI is working on the open document: it stays put until the request ends. */
   locked: boolean;
+  /** Owned by the workspace, which also closes it to make room for the chat. */
+  closed: boolean;
+  setClosed: Dispatch<SetStateAction<boolean>>;
+  /** Reopening as the chat closes: it waits for the chat to leave, so the sheet moves back once. */
+  afterChat: boolean;
   onOpen: (id: string | null) => void;
   onNewDoc: (title: string, folderId: string | null) => void;
   onDeleteDoc: (id: string) => void;
@@ -77,7 +84,7 @@ function loadCollapsed(): Set<string> {
   }
 }
 
-function loadClosed(): boolean {
+export function loadSidebarClosed(): boolean {
   try {
     return localStorage.getItem(CLOSED_KEY) === "1";
   } catch {
@@ -168,7 +175,7 @@ function NameInput(props: { placeholder: string; initial?: string; onDone: (name
 }
 
 export function Sidebar(props: Props) {
-  const { docs, folders, openId, account, locked, onOpen } = props;
+  const { docs, folders, openId, account, locked, onOpen, closed, setClosed, afterChat } = props;
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -177,7 +184,6 @@ export function Sidebar(props: Props) {
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [search, setSearch] = useState("");
-  const [closed, setClosed] = useState(loadClosed);
   const tree = useRef<HTMLUListElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
@@ -644,7 +650,7 @@ export function Sidebar(props: Props) {
       )}
       {/* `sb` and `closed` stay as hooks for the tab strip's inset (workspace.css). Closing slides it out whole so nothing inside reflows. */}
       <nav
-        className={`sb flex h-full w-[260px] shrink-0 flex-col overflow-hidden border-r border-line bg-canvas font-sans text-[14px] font-medium tracking-[-0.01em] text-sb-text transition-[margin-left] duration-[260ms] ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none ${closed ? "closed -ml-[260px]" : ""}`}
+        className={`sb flex h-full w-[260px] shrink-0 flex-col overflow-hidden border-r border-line bg-canvas font-sans text-[14px] font-medium tracking-[-0.01em] text-sb-text transition-[margin-left] duration-[260ms] ease-[cubic-bezier(0.2,0.7,0.2,1)] motion-reduce:transition-none ${closed ? "closed -ml-[260px]" : ""} ${afterChat ? "after-chat delay-140" : ""}`}
         aria-label="Documents"
         inert={closed}
       >

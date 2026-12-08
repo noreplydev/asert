@@ -148,8 +148,13 @@
   font-size: 11px;
 }
 
+/* The chat panel's timing: when the sidebar and the chat move together, the sheet between them moves once. */
 .workspace .tabbar {
-  transition: padding-left 0.26s cubic-bezier(0.2, 0, 0, 1);
+  transition: padding-left 0.26s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.workspace:has(.sb.after-chat) .tabbar {
+  transition-delay: 140ms;
 }
 
 /* Clears the sidebar's reopen button, which sits over the tab strip while the sidebar is closed. */

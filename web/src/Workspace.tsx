@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import App from "./App";
-import { type Account, Sidebar } from "./components/Sidebar";
+import { type Account, loadSidebarClosed, Sidebar } from "./components/Sidebar";
 import {
   type Doc,
   type DocSummary,
@@ -86,6 +86,27 @@ export function Workspace() {
   const [account, setAccount] = useState<Account | null>(null);
   const [panes, setPanes] = useState(initialTabs);
   const [openId, setOpenId] = useState(docFromPath);
+  const [sidebarClosed, setSidebarClosed] = useState(loadSidebarClosed);
+  const [sidebarAfterChat, setSidebarAfterChat] = useState(false);
+  // The sidebar was open when Esc Esc took its room for the chat: it reopens when the chat closes, unless the
+  // user opened or closed it themselves meanwhile.
+  const sidebarLent = useRef(false);
+  const chatRoom = (needed: boolean) => {
+    if (needed) {
+      sidebarLent.current = !sidebarClosed;
+      setSidebarAfterChat(false);
+      setSidebarClosed(true);
+    } else if (sidebarLent.current) {
+      sidebarLent.current = false;
+      setSidebarAfterChat(true);
+      setSidebarClosed(false);
+    }
+  };
+  const setSidebarByHand: typeof setSidebarClosed = (closed) => {
+    sidebarLent.current = false;
+    setSidebarAfterChat(false);
+    setSidebarClosed(closed);
+  };
   const [loaded, setLoaded] = useState<Record<string, Doc>>({});
   const [busyPanes, setBusyPanes] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
@@ -287,6 +308,9 @@ export function Workspace() {
         openId={openId}
         account={account}
         locked={busy}
+        closed={sidebarClosed}
+        setClosed={setSidebarByHand}
+        afterChat={sidebarAfterChat}
         onOpen={go}
         onNewDoc={newDoc}
         onDeleteDoc={removeDoc}
@@ -328,6 +352,7 @@ export function Workspace() {
                       onOpen={go}
                       onClose={() => closePane(id)}
                       onBusy={(on) => paneBusy(id, on)}
+                      onChatRoom={chatRoom}
                     />
                   )}
                 </section>
