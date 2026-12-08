@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronDown } from "lucide-react";
-import { PERSONAS } from "../UseCasesPage";
+import { PERSONAS } from "../personas";
 
 const APP = "/app";
 

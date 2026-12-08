@@ -27,7 +27,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { siClaude, siCursor, siGithubcopilot, siGooglegemini, siMistralai, siPerplexity } from "simple-icons";
 import { AsciiField } from "./components/AsciiField";
 import { Faq } from "./components/Faq";
-import { ForPage, PERSONAS } from "./UseCasesPage";
+import { PERSONAS } from "./personas";
+import { ForPage } from "./UseCasesPage";
 import { NICHES } from "./niches";
 import { STORIES } from "./stories";
 import { LiveDemo, type Script } from "./components/LiveDemo";
@@ -303,12 +304,6 @@ const VISUALS = {
       </>
     ),
   },
-};
-
-const PAGE_TITLES = {
-  home: "Build documents in minutes, not hours",
-  pricing: "Pricing · asert",
-  for: "",
 };
 
 /** OpenAI's mark, from LobeHub's icon set (@lobehub/icons-static-svg, MIT); Simple Icons dropped it. */
@@ -773,16 +768,6 @@ export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pric
   const [heroTable, setHeroTable] = useState<Editor | null>(null);
   const niche = page === "for" ? NICHES[forSlug] : undefined;
   const overHero = useOverHero(page === "home" || (!!niche && !STORIES[forSlug] && forSlug !== "students"));
-
-  // The editor's chrome is Spanish (index.html); the landing speaks English.
-  useEffect(() => {
-    const previous = document.documentElement.lang;
-    document.documentElement.lang = "en";
-    if (PAGE_TITLES[page]) document.title = PAGE_TITLES[page];
-    return () => {
-      document.documentElement.lang = previous;
-    };
-  }, [page]);
 
   return (
     <div className="ld" id="top">

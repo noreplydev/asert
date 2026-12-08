@@ -8,6 +8,11 @@ import "./styles.css";
 
 /** The editor lives under /app; /pricing and /for/<audience> have their own pages; every other path is the landing. */
 const inApp = /^\/app(\/|$)/.test(location.pathname);
+// index.html carries the landing's English head; the editor's chrome is Spanish.
+if (inApp) {
+  document.documentElement.lang = "es";
+  document.title = "Editor";
+}
 const PAGES = { "/pricing": "pricing" } as const;
 const path = location.pathname.replace(/\/$/, "");
 const forSlug = path.match(/^\/for\/([\w-]+)$/)?.[1] ?? "";
