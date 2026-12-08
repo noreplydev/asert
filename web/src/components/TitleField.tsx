@@ -14,8 +14,8 @@ export function TitleField({ value, onChange, onDone }: Props) {
       autoFocus
       onFocus={(e) => e.currentTarget.select()}
       onBlur={onDone}
-      placeholder="Documento sin título"
-      aria-label="Título del documento"
+      placeholder="Untitled document"
+      aria-label="Document title"
       title={value || undefined}
       spellCheck={false}
       onChange={(e) => onChange(e.target.value)}

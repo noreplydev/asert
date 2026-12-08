@@ -1826,10 +1826,10 @@ figure.reviewing .fig-box.show-old > .fig-art {
 
 /* An empty line of page padding the AI proposes would read as nothing at all: it says what it does. */
 .doc-content .sg-new p[data-page-fill]:empty::before {
-  content: "Salto de página";
+  content: "Page break";
 }
 .doc-content .sg-new p[data-page-fill="top"]:empty::before {
-  content: "Espacio arriba";
+  content: "Space above";
 }
 /* Once per run. */
 .doc-content .sg-new p[data-page-fill=""] + p[data-page-fill=""]::before,
@@ -1838,7 +1838,7 @@ figure.reviewing .fig-box.show-old > .fig-art {
 }
 /* Doubled to outrank the once-per-run rule: a background is news even inside a run of padding. */
 .doc-content .sg-new p[data-page-bg][data-page-bg]:empty::before {
-  content: "Fondo de página";
+  content: "Page background";
 }
 .doc-content .sg-new p[data-page-fill]:empty::before,
 .doc-content .sg-new p[data-page-bg]:empty::before {

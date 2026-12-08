@@ -187,33 +187,33 @@ export function TableBubble({ editor, onAsk }: { editor: Editor; onAsk: () => vo
       className="table-anchor pointer-events-none right-(--m-right) left-(--m-left) flex justify-center"
     >
       <div className="fig-bar table-bar" ref={ref}>
-        <button type="button" className="fig-edit" title="Editar la tabla con IA (⌘J)" onMouseDown={keep} onClick={ask}>
+        <button type="button" className="fig-edit" title="Edit the table with AI (⌘J)" onMouseDown={keep} onClick={ask}>
           <Sparkle size={13} fill="currentColor" strokeWidth={0} />
-          <span>Editar</span>
+          <span>Edit</span>
         </button>
         <span className="fig-sep" />
         <BarMenu
-          label="Fila"
+          label="Row"
           open={menu === "row"}
           onToggle={() => setMenu(menu === "row" ? null : "row")}
           items={[
-            { icon: ArrowUp, label: "Insertar fila encima", run: act(() => run().addRowBefore().run()) },
-            { icon: ArrowDown, label: "Insertar fila debajo", run: act(() => run().addRowAfter().run()) },
-            { icon: Minus, label: "Eliminar fila", del: true, disabled: t.rows < 2, run: act(() => run().deleteRow().run()) },
+            { icon: ArrowUp, label: "Insert row above", run: act(() => run().addRowBefore().run()) },
+            { icon: ArrowDown, label: "Insert row below", run: act(() => run().addRowAfter().run()) },
+            { icon: Minus, label: "Delete row", del: true, disabled: t.rows < 2, run: act(() => run().deleteRow().run()) },
           ]}
         />
         <BarMenu
-          label="Columna"
+          label="Column"
           open={menu === "col"}
           onToggle={() => setMenu(menu === "col" ? null : "col")}
           items={[
-            { icon: ArrowLeft, label: "Insertar columna a la izquierda", run: act(() => run().addColumnBefore().run()) },
-            { icon: ArrowRight, label: "Insertar columna a la derecha", run: act(() => run().addColumnAfter().run()) },
-            { icon: Minus, label: "Eliminar columna", del: true, disabled: t.cols < 2, run: act(() => run().deleteColumn().run()) },
+            { icon: ArrowLeft, label: "Insert column left", run: act(() => run().addColumnBefore().run()) },
+            { icon: ArrowRight, label: "Insert column right", run: act(() => run().addColumnAfter().run()) },
+            { icon: Minus, label: "Delete column", del: true, disabled: t.cols < 2, run: act(() => run().deleteColumn().run()) },
           ]}
         />
         <span className="fig-sep" />
-        <button type="button" className={DEL} title="Eliminar tabla" aria-label="Eliminar tabla" onMouseDown={keep} onClick={() => run().deleteTable().run()}>
+        <button type="button" className={DEL} title="Delete table" aria-label="Delete table" onMouseDown={keep} onClick={() => run().deleteTable().run()}>
           <Trash2 size={14} strokeWidth={1.75} />
         </button>
       </div>
@@ -231,26 +231,26 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** The panel's words; Spanish as the editor, replaced wholesale where it's shown in another language. */
+/** The panel's words, kept apart so a page can show it in another language by replacing them wholesale. */
 export const tablePanelText = {
-  label: "Propiedades de la tabla",
-  table: "Tabla",
-  reset: "Quitar fondo y bordes de la tabla",
-  rows: "Filas",
-  cols: "Columnas",
-  header: "Encabezado",
-  yes: "Sí",
+  label: "Table properties",
+  table: "Table",
+  reset: "Clear the table's fill and borders",
+  rows: "Rows",
+  cols: "Columns",
+  header: "Header",
+  yes: "Yes",
   no: "No",
-  border: "Borde",
-  borderColor: "Color del borde",
-  outline: "Contorno",
-  lines: "Líneas",
-  linesAll: "Todas las líneas",
-  linesHorizontal: "Solo líneas horizontales",
-  linesVertical: "Solo líneas verticales",
-  linesNone: "Sin líneas interiores",
-  tableBackground: "Fondo de la tabla",
-  cellBackground: (cells: number) => (cells > 1 ? `Fondo de ${cells} celdas` : "Fondo de la celda"),
+  border: "Border",
+  borderColor: "Border color",
+  outline: "Outline",
+  lines: "Lines",
+  linesAll: "All lines",
+  linesHorizontal: "Horizontal lines only",
+  linesVertical: "Vertical lines only",
+  linesNone: "No inner lines",
+  tableBackground: "Table fill",
+  cellBackground: (cells: number) => (cells > 1 ? `Fill of ${cells} cells` : "Cell fill"),
 };
 
 /** Inspector for the table holding the cursor, in the right gutter like a drawing's. */

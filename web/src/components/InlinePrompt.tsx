@@ -9,11 +9,11 @@ export interface Quick {
 }
 
 const EDIT_QUICK: Quick[] = [
-  { label: "Corregir", instruction: "Corrige ortografía y gramática" },
-  { label: "Acortar", instruction: "Hazlo más conciso" },
-  { label: "Profesional", instruction: "Usa un tono más profesional" },
-  { label: "Inglés", instruction: "Traduce al inglés" },
-  { label: "Tabla", instruction: "Convierte esto en una tabla" },
+  { label: "Fix", instruction: "Fix spelling and grammar" },
+  { label: "Shorten", instruction: "Make it more concise" },
+  { label: "Professional", instruction: "Use a more professional tone" },
+  { label: "Spanish", instruction: "Translate into Spanish" },
+  { label: "Table", instruction: "Turn this into a table" },
 ];
 
 const MAX_HEIGHT = 140;
@@ -106,7 +106,7 @@ export function InlinePrompt({ top, scope, targeted, placeholder, quick = EDIT_Q
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={
-            placeholder ?? (targeted ? "¿Qué cambio quieres en la selección?" : "Pide un cambio en el documento…")
+            placeholder ?? (targeted ? "What should change in the selection?" : "Ask for a change to the document…")
           }
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -121,7 +121,7 @@ export function InlinePrompt({ top, scope, targeted, placeholder, quick = EDIT_Q
         <button
           type="button"
           className={`grid size-6 place-items-center rounded-full border-none bg-transparent ${DIM}`}
-          onClick={onClose} title="Cerrar (Esc)">
+          onClick={onClose} title="Close (Esc)">
           <X size={14} />
         </button>
       </div>
@@ -149,7 +149,7 @@ export function InlinePrompt({ top, scope, targeted, placeholder, quick = EDIT_Q
         )}
         <span className={PROMPT.spacer} />
         <AttachButton onFiles={(files) => void attach(files)} />
-        <button type="submit" className={PROMPT.send} disabled={!value.trim() || reading > 0} title="Enviar (↵)">
+        <button type="submit" className={PROMPT.send} disabled={!value.trim() || reading > 0} title="Send (↵)">
           <ArrowUp size={16} strokeWidth={2} />
         </button>
       </div>

@@ -45,4 +45,4 @@ export const marginVars = (m: Margins) =>
     "--m-left": `${m.left}mm`,
   }) as CSSProperties;
 
-export const formatCm = (mm: number) => `${(mm / 10).toLocaleString("es", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} cm`;
+export const formatCm = (mm: number) => `${(mm / 10).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} cm`;

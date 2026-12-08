@@ -138,8 +138,8 @@ function More({ items, disabled }: { items: (MoreItem | "sep")[]; disabled?: boo
       <button
         type="button"
         className={`${TB.btn} w-[30px] ${open ? OPEN : TB.idle} ${anyActive ? "after:absolute after:top-[5px] after:right-[5px] after:size-[5px] after:rounded-full after:bg-blue" : ""}`}
-        title="Más"
-        aria-label="Más herramientas"
+        title="More"
+        aria-label="More tools"
         aria-expanded={open}
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
@@ -228,7 +228,7 @@ export function Toolbar({
 
   const setLink = () => {
     if (s?.link) return run().extendMarkRange("link").unsetLink().run();
-    const url = prompt("URL del enlace");
+    const url = prompt("Link URL");
     if (url) run().extendMarkRange("link").setLink({ href: url }).run();
   };
 
@@ -239,8 +239,8 @@ export function Toolbar({
     <div className="toolbar @container relative z-50 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-bg px-3 py-1.5">
       <div className="flex items-center justify-self-start">{start}</div>
       <div className={`${TB.tools} min-w-0 ${off ? "opacity-45" : ""} ${tools ? "" : "invisible"}`}>
-        <Btn icon={Undo2} label="Deshacer (⌘Z)" disabled={off || !s?.canUndo} onClick={() => run().undo().run()} />
-        <Btn icon={Redo2} label="Rehacer (⌘⇧Z)" disabled={off || !s?.canRedo} onClick={() => run().redo().run()} />
+        <Btn icon={Undo2} label="Undo (⌘Z)" disabled={off || !s?.canUndo} onClick={() => run().undo().run()} />
+        <Btn icon={Redo2} label="Redo (⌘⇧Z)" disabled={off || !s?.canRedo} onClick={() => run().redo().run()} />
         {/* The first tool to go in a narrow bar: the font is set least often. */}
         <Sep className="@max-[820px]:hidden" />
         <select
@@ -262,18 +262,18 @@ export function Toolbar({
           onChange={(pt) => run().setFontSize(`${pt}pt`).run()}
         />
         <Sep />
-        <Btn icon={Bold} label="Negrita (⌘B)" active={s?.bold} disabled={off} onClick={() => run().toggleBold().run()} />
-        <Btn icon={Italic} label="Cursiva (⌘I)" active={s?.italic} disabled={off} onClick={() => run().toggleItalic().run()} />
+        <Btn icon={Bold} label="Bold (⌘B)" active={s?.bold} disabled={off} onClick={() => run().toggleBold().run()} />
+        <Btn icon={Italic} label="Italic (⌘I)" active={s?.italic} disabled={off} onClick={() => run().toggleItalic().run()} />
         <Btn
           icon={Underline}
-          label="Subrayado (⌘U)"
+          label="Underline (⌘U)"
           active={s?.underline}
           disabled={off}
           onClick={() => run().toggleUnderline().run()}
         />
         <Btn
           icon={Strikethrough}
-          label="Tachado"
+          label="Strikethrough"
           active={s?.strike}
           disabled={off}
           onClick={() => run().toggleStrike().run()}
@@ -281,7 +281,7 @@ export function Toolbar({
         <ColorMenu
           value={s?.color ?? null}
           presets={TEXT_COLORS}
-          noneLabel="Automático"
+          noneLabel="Automatic"
           onChange={(c) => (c ? run().setColor(c).run() : run().unsetColor().run())}
         >
           {({ ref, open, toggle }) => (
@@ -289,8 +289,8 @@ export function Toolbar({
               ref={ref}
               type="button"
               className={`${TB.btn} ${COLOR} w-[30px] ${open ? OPEN : TB.idle}`}
-              title="Color del texto"
-              aria-label="Color del texto"
+              title="Text color"
+              aria-label="Text color"
               aria-expanded={open}
               disabled={off}
               onMouseDown={(e) => e.preventDefault()}
@@ -305,8 +305,8 @@ export function Toolbar({
           <button
             type="button"
             className={`${TB.btn} ${COLOR} w-[30px] rounded-r-none ${s?.highlight ? TB.on : TB.idle}`}
-            title="Resaltar"
-            aria-label="Resaltar"
+            title="Highlight"
+            aria-label="Highlight"
             aria-pressed={s?.highlight}
             disabled={off}
             onMouseDown={(e) => e.preventDefault()}
@@ -318,7 +318,7 @@ export function Toolbar({
           <ColorMenu
             value={s?.highlight ? (s.highlightColor ?? ink) : null}
             presets={HIGHLIGHT_COLORS}
-            noneLabel="Sin resaltado"
+            noneLabel="No highlight"
             onChange={(c) => {
               if (!c) return run().unsetHighlight().run();
               setInk(c);
@@ -330,8 +330,8 @@ export function Toolbar({
                 ref={ref}
                 type="button"
                 className={`${TB.btn} w-4 cursor-pointer rounded-l-none ${open ? OPEN : TB.idle}`}
-                title="Color de resaltado"
-                aria-label="Color de resaltado"
+                title="Highlight color"
+                aria-label="Highlight color"
                 aria-expanded={open}
                 disabled={off}
                 onMouseDown={(e) => e.preventDefault()}
@@ -342,30 +342,30 @@ export function Toolbar({
             )}
           </ColorMenu>
         </span>
-        <Btn icon={Link} label="Enlace (⌘K)" active={s?.link} disabled={off} onClick={setLink} />
+        <Btn icon={Link} label="Link (⌘K)" active={s?.link} disabled={off} onClick={setLink} />
         <Sep />
         <Btn
           icon={RemoveFormatting}
-          label="Borrar formato"
+          label="Clear formatting"
           disabled={off}
           onClick={() => run().unsetAllMarks().clearNodes().run()}
         />
         <More
           disabled={off}
           items={[
-            { icon: TextAlignStart, label: "Alinear a la izquierda", active: s?.align === "left", run: () => run().setTextAlign("left").run() },
-            { icon: TextAlignCenter, label: "Centrar", active: s?.align === "center", run: () => run().setTextAlign("center").run() },
-            { icon: TextAlignEnd, label: "Alinear a la derecha", active: s?.align === "right", run: () => run().setTextAlign("right").run() },
-            { icon: TextAlignJustify, label: "Justificar", active: s?.align === "justify", run: () => run().setTextAlign("justify").run() },
+            { icon: TextAlignStart, label: "Align left", active: s?.align === "left", run: () => run().setTextAlign("left").run() },
+            { icon: TextAlignCenter, label: "Align center", active: s?.align === "center", run: () => run().setTextAlign("center").run() },
+            { icon: TextAlignEnd, label: "Align right", active: s?.align === "right", run: () => run().setTextAlign("right").run() },
+            { icon: TextAlignJustify, label: "Justify", active: s?.align === "justify", run: () => run().setTextAlign("justify").run() },
             "sep",
-            { icon: List, label: "Lista con viñetas", active: s?.bullet, run: () => run().toggleBulletList().run() },
-            { icon: ListOrdered, label: "Lista numerada", active: s?.ordered, run: () => run().toggleOrderedList().run() },
-            { icon: ListChecks, label: "Lista de tareas", active: s?.task, run: () => run().toggleTaskList().run() },
+            { icon: List, label: "Bulleted list", active: s?.bullet, run: () => run().toggleBulletList().run() },
+            { icon: ListOrdered, label: "Numbered list", active: s?.ordered, run: () => run().toggleOrderedList().run() },
+            { icon: ListChecks, label: "Task list", active: s?.task, run: () => run().toggleTaskList().run() },
             "sep",
-            { icon: TextQuote, label: "Cita", active: s?.quote, run: () => run().toggleBlockquote().run() },
-            { icon: CodeXml, label: "Bloque de código", active: s?.code, run: () => run().toggleCodeBlock().run() },
-            { icon: SeparatorHorizontal, label: "Línea horizontal", run: () => run().setHorizontalRule().run() },
-            { icon: Table, label: "Tabla", run: () => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+            { icon: TextQuote, label: "Quote", active: s?.quote, run: () => run().toggleBlockquote().run() },
+            { icon: CodeXml, label: "Code block", active: s?.code, run: () => run().toggleCodeBlock().run() },
+            { icon: SeparatorHorizontal, label: "Horizontal line", run: () => run().setHorizontalRule().run() },
+            { icon: Table, label: "Table", run: () => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
           ]}
         />
       </div>

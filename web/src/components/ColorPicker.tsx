@@ -89,7 +89,7 @@ interface PanelProps {
 }
 
 /** Presets, then a saturation/brightness field, a hue strip, hex entry and recent custom colours. */
-export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onChange, settle = false }: PanelProps) {
+export function ColorPanel({ value, presets = [], noneLabel = "No color", onChange, settle = false }: PanelProps) {
   const current = value ? normalizeHex(value) : null;
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(current ?? "#0d5bff"));
   const [draft, setDraft] = useState(current ?? "");
@@ -161,7 +161,7 @@ export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onCha
           placeholder="#000000"
           spellCheck={false}
           maxLength={7}
-          aria-label="Color en hexadecimal"
+          aria-label="Hex color"
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commitDraft}
           onKeyDown={(e) => {
@@ -175,7 +175,7 @@ export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onCha
           <button
             type="button"
             className="grid size-[26px] shrink-0 place-items-center rounded-[7px] border-none bg-transparent text-[#4a4a4a] hover:bg-hover hover:text-ink"
-            title="Tomar un color de la pantalla"
+            title="Pick a color from the screen"
             onClick={async () => {
               try {
                 const { sRGBHex } = await new (window as unknown as { EyeDropper: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper().open();
@@ -195,7 +195,7 @@ export function ColorPanel({ value, presets = [], noneLabel = "Sin color", onCha
       </div>
       {recent.length > 0 && (
         <div className="flex flex-col gap-1.5 border-t border-line pt-2">
-          <span className="font-mono text-[9.5px] tracking-[0.12em] text-muted uppercase">Recientes</span>
+          <span className="font-mono text-[9.5px] tracking-[0.12em] text-muted uppercase">Recent</span>
           <div className={GRID}>
             {recent.map((c) => (
               <Chip key={c} color={c} on={current === c} label={c} onPick={() => onChange(c, true)} />
@@ -264,7 +264,7 @@ export function ColorPopover({ anchor, onClose, ...panel }: PanelProps & { ancho
     <div
       ref={box}
       className="fixed z-60 animate-[bubble-in_140ms_ease-out] rounded-[14px] border border-line-strong bg-bg p-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.14)]"
-      style={pos ?? { visibility: "hidden", top: 0, left: 0 }} role="dialog" aria-label="Elegir color">
+      style={pos ?? { visibility: "hidden", top: 0, left: 0 }} role="dialog" aria-label="Choose color">
       <ColorPanel
         {...panel}
         onChange={(c, done) => {

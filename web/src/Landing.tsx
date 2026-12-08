@@ -36,9 +36,8 @@ import { LiveDemo, type Script } from "./components/LiveDemo";
 import { Rulers } from "./components/Rulers";
 import { SideAnchor } from "./components/SideAnchor";
 import { SiteBar } from "./components/SiteBar";
-import { TablePanel, tablePanelText } from "./components/TablePanel";
+import { TablePanel } from "./components/TablePanel";
 import { DEFAULT_MARGINS, type Margins } from "./lib/margins";
-import { suggestionText } from "./lib/suggestions";
 import "./landing.css";
 
 const APP = "/app";
@@ -554,44 +553,6 @@ function AgentProposal() {
   );
 }
 
-/** The editor's suggestion UI and table panel are Spanish; the live demos here speak the landing's English. */
-function englishSuggestions() {
-  Object.assign(tablePanelText, {
-    label: "Table properties",
-    table: "Table",
-    reset: "Clear the table's fill and borders",
-    rows: "Rows",
-    cols: "Columns",
-    header: "Header",
-    yes: "Yes",
-    no: "No",
-    border: "Border",
-    borderColor: "Border colour",
-    outline: "Outline",
-    lines: "Lines",
-    linesAll: "All lines",
-    linesHorizontal: "Horizontal lines only",
-    linesVertical: "Vertical lines only",
-    linesNone: "No inner lines",
-    tableBackground: "Table fill",
-    cellBackground: (cells: number) => (cells > 1 ? `Fill of ${cells} cells` : "Cell fill"),
-  });
-  Object.assign(suggestionText, {
-    hide: "Hide",
-    hideTitle: "Fold the suggestion: it stays pending",
-    reject: "Reject",
-    rejectTitle: "Discard this suggestion",
-    // Shown for the full picture; the demos only let the visitor fold.
-    refine: "Edit",
-    accept: "Accept",
-    acceptTitle: "Apply this suggestion",
-    changes: (n: number) => (n === 1 ? "Change" : "Changes"),
-    chipTitle: "Pending change: show the suggestion",
-    writing: "Writing",
-  });
-}
-
-// Decoration that answers hover like the editor's chrome, but clicks do nothing.
 const Tool = ({ icon: Icon, on }: { icon: LucideIcon; on?: boolean }) => (
   <span className={`${TB.btn} w-[30px] cursor-pointer ${on ? TB.on : TB.idle}`}>
     <Icon size={16} strokeWidth={1.75} />
@@ -770,7 +731,6 @@ function useOverHero(hasHero: boolean): boolean {
 }
 
 export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pricing" | "for"; forSlug?: string }) {
-  englishSuggestions();
   const [heroTable, setHeroTable] = useState<Editor | null>(null);
   const niche = page === "for" ? NICHES[forSlug] : undefined;
   const overHero = useOverHero(page === "home" || (!!niche && !STORIES[forSlug] && forSlug !== "students"));

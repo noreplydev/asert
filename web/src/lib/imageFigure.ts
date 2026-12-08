@@ -131,7 +131,7 @@ async function prepare(file: File): Promise<{ src: string; width: number; height
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    throw new Error("No se pudo leer la imagen pegada.");
+    throw new Error("Couldn't read the pasted image.");
   }
   try {
     const { width, height } = bitmap;
@@ -144,7 +144,7 @@ async function prepare(file: File): Promise<{ src: string; width: number; height
       const src = imageSrc(encode(bitmap, edge));
       if (src) return { src, width, height };
     }
-    throw new Error("La imagen es demasiado grande para guardarla en el documento.");
+    throw new Error("The image is too large to save in the document.");
   } finally {
     bitmap.close();
   }

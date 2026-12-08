@@ -59,12 +59,12 @@ interface Props {
   onReady: (editor: TiptapEditor | null) => void;
   onSuggestions: (state: SuggestionState) => void;
   onAskAi: () => void;
-  /** "Generar" on the selection: draw it as a figure. */
+  /** "Generate" on the selection: draw it as a figure. */
   onGenerate: () => void;
   onRefine: (hunkId: string) => void;
   /** An empty block was double-clicked: generate new content there. */
   onWrite: (block: number) => void;
-  /** A drawing's "Editar": revise it with Claude; the argument is its position. */
+  /** A figure's "Edit": revise it with the AI; the argument is its position. */
   onEditFigure: (pos: number) => void;
   onError: (message: string) => void;
 }

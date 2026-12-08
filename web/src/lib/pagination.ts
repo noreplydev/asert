@@ -376,7 +376,7 @@ function drawStrips(dom: HTMLElement, pages: number) {
       label.type = "button";
       label.className = "page-label";
       label.dataset.page = String(k + 1);
-      label.textContent = `Página ${k + 1}`;
+      label.textContent = `Page ${k + 1}`;
       band.append(label);
       layer.append(band);
     }

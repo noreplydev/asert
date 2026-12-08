@@ -258,21 +258,21 @@ const ICONS = {
 };
 
 /**
- * Words on the suggestion UI. The editor speaks Spanish; the English landing swaps them before it
- * mounts its live demo (they never share a page). `refine: null` drops the button where no prompt answers it.
+ * Words on the suggestion UI, kept apart so a page can replace them. `refine: null` drops the button where no
+ * prompt answers it.
  */
 export const suggestionText = {
-  hide: "Ocultar",
-  hideTitle: "Plegar la sugerencia: sigue pendiente",
-  reject: "Rechazar",
-  rejectTitle: "Descartar esta sugerencia",
-  refine: "Editar" as string | null,
-  refineTitle: "Pedir otro ajuste a esta sugerencia",
-  accept: "Aceptar",
-  acceptTitle: "Aplicar esta sugerencia",
-  changes: (n: number) => (n === 1 ? "Cambio" : "Cambios"),
-  chipTitle: "Cambio pendiente: ver la sugerencia",
-  writing: "Escribiendo",
+  hide: "Hide",
+  hideTitle: "Fold the suggestion: it stays pending",
+  reject: "Reject",
+  rejectTitle: "Discard this suggestion",
+  refine: "Edit" as string | null,
+  refineTitle: "Ask for another change to this suggestion",
+  accept: "Accept",
+  acceptTitle: "Apply this suggestion",
+  changes: (n: number) => (n === 1 ? "Change" : "Changes"),
+  chipTitle: "Pending change: show the suggestion",
+  writing: "Writing",
 };
 
 /**

@@ -303,7 +303,7 @@ export function Workspace() {
             {panes.map((id) => (
               <div key={id} className="tab-slot" ref={tabSlot(id)} />
             ))}
-            <button className="tab-new" onClick={() => newDoc("", docs?.find((d) => d.id === openId)?.folderId ?? null)} disabled={busy} aria-label="Nuevo documento" title="Nuevo documento">
+            <button className="tab-new" onClick={() => newDoc("", docs?.find((d) => d.id === openId)?.folderId ?? null)} disabled={busy} aria-label="New document" title="New document">
               <Plus size={15} strokeWidth={1.75} />
             </button>
           </div>

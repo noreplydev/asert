@@ -9,11 +9,7 @@ import "./styles.css";
 
 /** The editor lives under /app; every other path is a landing. */
 const inApp = /^\/app(\/|$)/.test(location.pathname);
-// index.html carries the landing's English head; the editor's chrome is Spanish.
-if (inApp) {
-  document.documentElement.lang = "es";
-  document.title = "Editor";
-}
+if (inApp) document.title = "Editor";
 const route = routeOf(location.pathname);
 const root = document.getElementById("root")!;
 

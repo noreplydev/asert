@@ -145,7 +145,7 @@ export function Rulers({ margins, onChange, children }: Props) {
   const marker = (side: Side, sheet: number) => (
     <div
       className={`pointer-events-auto absolute z-1 flex touch-none transition-colors duration-120 ease-[ease] hover:text-blue ${MARKER[side]} ${shown?.side === side && (onX(side) || shown.sheet === sheet) ? "text-blue" : "text-muted"}`}
-      aria-label={`Margen ${{ top: "superior", bottom: "inferior", left: "izquierdo", right: "derecho" }[side]}: ${formatCm(value(side))}`}
+      aria-label={`${{ top: "Top", bottom: "Bottom", left: "Left", right: "Right" }[side]} margin: ${formatCm(value(side))}`}
       onPointerDown={(e) => start(e, side, sheet)}
       onPointerEnter={() => setHot({ side, sheet })}
       onPointerLeave={() => setHot(null)}

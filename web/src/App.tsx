@@ -74,22 +74,22 @@ const EMPTY: SuggestionState = { hunks: [], requests: [], decks: [] };
 const WRITE_LINE_OFFSET = 22;
 
 const WRITE_QUICK: Quick[] = [
-  { label: "Continuar", instruction: "Continúa el texto desde aquí" },
-  { label: "Resumir lo anterior", instruction: "Escribe un resumen breve de lo anterior" },
-  { label: "Lista de ideas", instruction: "Escribe una lista de ideas relacionadas con el tema" },
-  { label: "Tabla", instruction: "Escribe una tabla que organice la información de lo anterior" },
+  { label: "Continue", instruction: "Continue the text from here" },
+  { label: "Summarize the above", instruction: "Write a short summary of the above" },
+  { label: "List of ideas", instruction: "Write a list of ideas related to the topic" },
+  { label: "Table", instruction: "Write a table that organizes the information above" },
 ];
 
 const FIGURE_QUICK: Quick[] = [
-  { label: "Diagrama", instruction: "Un diagrama que muestre cómo se relacionan las ideas" },
-  { label: "Pasos", instruction: "Un esquema con los pasos en orden" },
-  { label: "Gráfico", instruction: "Un gráfico con los datos del texto" },
+  { label: "Diagram", instruction: "A diagram showing how the ideas relate" },
+  { label: "Steps", instruction: "An outline of the steps in order" },
+  { label: "Chart", instruction: "A chart of the data in the text" },
 ];
 
 const FIGURE_EDIT_QUICK: Quick[] = [
-  { label: "Simplificar", instruction: "Simplifica el dibujo: menos elementos y más aire" },
-  { label: "Traducir al inglés", instruction: "Traduce todos los textos del dibujo al inglés" },
-  { label: "Más color", instruction: "Usa más el color de acento para destacar lo importante" },
+  { label: "Simplify", instruction: "Simplify the figure: fewer elements and more white space" },
+  { label: "Translate to Spanish", instruction: "Translate all the text in the figure to Spanish" },
+  { label: "More color", instruction: "Use the accent color more to highlight what matters" },
 ];
 
 const escapeAttr = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -131,7 +131,7 @@ function download(name: string, type: string, data: string) {
 }
 
 function fileName(title: string): string {
-  return (title.trim() || "documento").replace(/[\\/:*?"<>|]+/g, "-");
+  return (title.trim() || "document").replace(/[\\/:*?"<>|]+/g, "-");
 }
 
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -139,10 +139,10 @@ const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 type SaveState = "saved" | "saving" | "unsaved" | "failed";
 
 const SAVE_LABEL: Record<SaveState, string> = {
-  saved: "Guardado",
-  saving: "Guardando…",
-  unsaved: "Sin guardar",
-  failed: "No se pudo guardar",
+  saved: "Saved",
+  saving: "Saving…",
+  unsaved: "Unsaved",
+  failed: "Couldn't save",
 };
 
 /** How long the chat takes to open or close: its own fade, then the sheet's 260ms slide. */
@@ -232,7 +232,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
         (err: unknown) => {
           dirty.current = true;
           setSave("failed");
-          setError(`No se pudo guardar el documento: ${err instanceof Error ? err.message : String(err)}`);
+          setError(`Couldn't save the document: ${err instanceof Error ? err.message : String(err)}`);
         },
       ),
     );
@@ -310,7 +310,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   }, [active, chatOpen]);
 
   /**
-   * Registers a request (for IA → Detener and the running count), or refuses it when Claude is
+   * Registers a request (for AI → Stop and the running count), or refuses it when Claude is
    * already working on any of these blocks: two requests never touch the same ones.
    */
   function claim(editor: TiptapEditor, blocks: BlockRange | null): { controller: AbortController; done: () => void } | null {
@@ -326,8 +326,8 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     if (busyWith(editor.state, from, to)) {
       setError(
         blocks
-          ? "La IA ya está trabajando en esta parte: espera a que termine o detenla (IA → Detener)."
-          : "Para pedir un cambio en todo el documento, espera a que terminen las otras peticiones.",
+          ? "The AI is already working on this part: wait for it to finish or stop it (AI → Stop)."
+          : "To ask for a change to the whole document, wait for the other requests to finish.",
       );
       return null;
     }
@@ -351,7 +351,8 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
 
   const live = editorRef.current;
   const blockCount = range && live && !live.isDestroyed && range.end < live.state.doc.childCount ? countBlocks(live.state.doc, range) : 0;
-  const scope = range ? `${blockCount} ${blockCount === 1 ? "bloque" : "bloques"}` : "Documento";
+  const words = wordCount(doc.content);
+  const scope = range ? `${blockCount} ${blockCount === 1 ? "block" : "blocks"}` : "Document";
 
   async function requestEdit(instruction: string, refineId: string | null = null, write?: number, references: Reference[] = []) {
     const editor = editorRef.current;
@@ -497,7 +498,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       const changes = suggestionsKey.getState(view.state)?.hunks.filter((h) => h.requestId === id).length ?? 0;
       endRequest(view, id, changes > 0);
       if (edits.length && !proposal) {
-        setReply({ role: "assistant", text: prose, note: { text: "No pude aplicar los cambios al documento. Pídelo otra vez.", error: true } });
+        setReply({ role: "assistant", text: prose, note: { text: "I couldn't apply the changes to the document. Ask again.", error: true } });
       } else if (edits.length && !changes) {
         // Either the text they fell on was edited meanwhile, or they only moved empty lines, which the review treats as spacing.
         const edited = serializeDoc(editor.state.doc) !== blocks.join("\n");
@@ -505,8 +506,8 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
           role: "assistant",
           text: prose,
           note: edited
-            ? { text: "El documento cambió mientras respondía y los cambios ya no encajan. Pídelo otra vez.", error: true }
-            : { text: "Sin cambios que revisar: solo movía líneas vacías.", error: false },
+            ? { text: "The document changed while I was replying, and the changes no longer fit. Ask again.", error: true }
+            : { text: "No changes to review: it only moved empty lines.", error: false },
         });
       } else {
         setReply({ role: "assistant", text: prose, changes, requestId: id });
@@ -514,7 +515,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     } catch (err) {
       if (live()) endRequest(view, id, false);
       const stopped = job.controller.signal.aborted;
-      setReply({ role: "assistant", text: stopped ? "Detenido." : err instanceof Error ? err.message : String(err), failed: !stopped });
+      setReply({ role: "assistant", text: stopped ? "Stopped." : err instanceof Error ? err.message : String(err), failed: !stopped });
     } finally {
       job.done();
     }
@@ -557,14 +558,14 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     const { controller } = job;
 
     if (!editor.state.selection.empty) editor.commands.setTextSelection(editor.state.selection.to);
-    const id = beginRequest(view, blocks, sel, { rewrite: false, label: "Dibujando", kind: "figure" });
+    const id = beginRequest(view, blocks, sel, { rewrite: false, label: "Drawing", kind: "figure" });
 
     try {
       const out = await streamFigure({ text: hideFigures(blocks).lines.join("\n"), instruction, selection: sel, references }, () => {}, controller.signal);
       if (!live()) return;
       const html = extractHtml(out);
       const figure = html ? toBlocks(`<figure data-figure data-prompt="${escapeAttr(instruction)}" data-html="${escapeAttr(html)}"></figure>`) : [];
-      if (figure.length !== 1) throw new Error("La IA no devolvió un dibujo válido. Prueba a pedirlo de otra forma.");
+      if (figure.length !== 1) throw new Error("The AI didn't return a valid figure. Try asking another way.");
       updateProposal(view, id, [...blocks.slice(0, sel.end + 1), figure[0], ...blocks.slice(sel.end + 1)], true);
       endRequest(view, id, true);
       setCursor(0);
@@ -595,10 +596,10 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     if (!editor || editor.isDestroyed) return;
     const node = editor.state.doc.nodeAt(pos);
     if (node?.type.name !== "figure") return;
-    if (node.attrs.src) return void setError("La IA no edita imágenes pegadas: selecciona texto para editarlo.");
-    if (busyWith(editor.state, pos, pos + node.nodeSize)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (IA → Detener).");
+    if (node.attrs.src) return void setError("The AI doesn't edit pasted images: select text to edit it.");
+    if (busyWith(editor.state, pos, pos + node.nodeSize)) return void setError("The AI is already working on this part: wait for it to finish or stop it (AI → Stop).");
     if (inReview(editor.state, pos, pos + node.nodeSize)) {
-      setError("Este dibujo ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otra.");
+      setError("This figure already has a pending suggestion: accept or reject it before asking for another.");
       return;
     }
     const page = editor.view.dom.closest(".page");
@@ -634,7 +635,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     // Off the drawing, so its bar and inspector don't sit over the proposal.
     const after = view.state.doc.resolve(pos + node.nodeSize);
     view.dispatch(view.state.tr.setSelection(Selection.near(after)));
-    const id = beginRequest(view, blocks, sel, { label: "Redibujando" });
+    const id = beginRequest(view, blocks, sel, { label: "Redrawing" });
 
     try {
       const out = await streamFigure(
@@ -646,7 +647,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       const html = extractHtml(out);
       // Same figure (layout, styling, prompt), new drawing; older SVG figures become HTML here.
       const revised = html ? toBlocks(withHtml(old, html)) : [];
-      if (revised.length !== 1 || !isFigureLine(revised[0])) throw new Error("La IA no devolvió un dibujo válido. Prueba a pedirlo de otra forma.");
+      if (revised.length !== 1 || !isFigureLine(revised[0])) throw new Error("The AI didn't return a valid figure. Try asking another way.");
       updateProposal(view, id, [...blocks.slice(0, index), revised[0], ...blocks.slice(index + 1)], true);
       endRequest(view, id, true);
       setCursor(0);
@@ -665,12 +666,12 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     if (!editor || editor.isDestroyed) return;
     const { from, to, empty } = editor.state.selection;
     if (empty || !range) {
-      setError("Selecciona el texto que quieres convertir en dibujo.");
+      setError("Select the text you want to turn into a figure.");
       return;
     }
-    if (busyWith(editor.state, from, to)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (IA → Detener).");
+    if (busyWith(editor.state, from, to)) return void setError("The AI is already working on this part: wait for it to finish or stop it (AI → Stop).");
     if (inReview(editor.state, from, to)) {
-      setError("Este bloque ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otra.");
+      setError("This block already has a pending suggestion: accept or reject it before asking for another.");
       return;
     }
     const page = editor.view.dom.closest(".page");
@@ -688,9 +689,9 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     const { from, to, empty, $from } = editor.state.selection;
     // On an empty line ⌘J writes there, as a double click on it does.
     if (empty && $from.depth === 1 && $from.parent.isTextblock && $from.parent.content.size === 0) return openWrite($from.index(0));
-    if (!empty && busyWith(editor.state, from, to)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (IA → Detener).");
+    if (!empty && busyWith(editor.state, from, to)) return void setError("The AI is already working on this part: wait for it to finish or stop it (AI → Stop).");
     if (!empty && inReview(editor.state, from, to)) {
-      setError("Este bloque ya tiene una sugerencia pendiente: acéptala o recházala antes de pedir otro cambio.");
+      setError("This block already has a pending suggestion: accept or reject it before asking for another change.");
       return;
     }
     const page = editor.view.dom.closest(".page");
@@ -708,7 +709,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     let pos = 0;
     for (let i = 0; i < block; i++) pos += doc.child(i).nodeSize;
     if (inReview(editor.state, pos, pos + doc.child(block).nodeSize)) return;
-    if (busyWith(editor.state, pos, pos + doc.child(block).nodeSize)) return void setError("La IA ya está trabajando en esta parte: espera a que termine o detenla (IA → Detener).");
+    if (busyWith(editor.state, pos, pos + doc.child(block).nodeSize)) return void setError("The AI is already working on this part: wait for it to finish or stop it (AI → Stop).");
     // By position, not DOM index: suggestion and page-gap widgets sit between the blocks.
     const node = editor.view.nodeDOM(pos);
     const page = editor.view.dom.closest(".page");
@@ -762,7 +763,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       );
       printDocument(doc.title, lines, pageBreaks(editor.view.dom), margins);
     } catch (err) {
-      setError(`No se pudo preparar la impresión: ${err instanceof Error ? err.message : String(err)}`);
+      setError(`Couldn't prepare the document for printing: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -774,12 +775,12 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       const { exportPdf } = await import("./lib/pdf");
       await exportPdf(doc.title, serializeDoc(editor.state.doc), margins);
     } catch (err) {
-      setError(`No se pudo exportar el PDF: ${err instanceof Error ? err.message : String(err)}`);
+      setError(`Couldn't export the PDF: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
   function insertLink() {
-    const url = prompt("URL del enlace");
+    const url = prompt("Link URL");
     if (url) run((c) => c.extendMarkRange("link").setLink({ href: url }))();
   }
 
@@ -790,108 +791,108 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
 
   const menus: Menu[] = [
     {
-      label: "Archivo",
+      label: "File",
       items: [
-        { label: "Nuevo documento", disabled: busy, onSelect: onNew },
+        { label: "New document", disabled: busy, onSelect: onNew },
         {
-          label: "Abrir reciente",
+          label: "Open recent",
           disabled: busy,
-          empty: "No hay otros documentos",
+          empty: "No other documents",
           items: recent.map((d) => ({
-            label: d.title || "Sin título",
+            label: d.title || "Untitled document",
             onSelect: () => onOpen(d.id),
           })),
         },
-        { label: "Cerrar documento", disabled: busy, onSelect: onClose },
+        { label: "Close document", disabled: busy, onSelect: onClose },
         "sep",
         {
-          label: "Descargar",
+          label: "Download",
           items: [
             {
-              label: "Página web (.html)",
+              label: "Web page (.html)",
               onSelect: () =>
                 download(
                   `${fileName(doc.title)}.html`,
                   "text/html",
-                  `<!doctype html>\n<meta charset="utf-8">\n<title>${escapeHtml(doc.title || "Documento")}</title>\n${doc.content}\n`,
+                  `<!doctype html>\n<meta charset="utf-8">\n<title>${escapeHtml(doc.title || "Document")}</title>\n${doc.content}\n`,
                 ),
             },
             { label: "PDF (.pdf)", onSelect: downloadPdf },
             {
-              label: "Texto sin formato (.txt)",
+              label: "Plain text (.txt)",
               onSelect: () => download(`${fileName(doc.title)}.txt`, "text/plain", plainText(doc.content)),
             },
           ],
         },
-        { label: "Exportar a PDF", onSelect: downloadPdf },
-        { label: "Imprimir", shortcut: "⌘P", onSelect: print },
+        { label: "Export to PDF", onSelect: downloadPdf },
+        { label: "Print", shortcut: "⌘P", onSelect: print },
       ],
     },
     {
-      label: "Editar",
+      label: "Edit",
       items: [
-        { label: "Deshacer", shortcut: "⌘Z", onSelect: run((c) => c.undo()) },
-        { label: "Rehacer", shortcut: "⇧⌘Z", onSelect: run((c) => c.redo()) },
+        { label: "Undo", shortcut: "⌘Z", onSelect: run((c) => c.undo()) },
+        { label: "Redo", shortcut: "⇧⌘Z", onSelect: run((c) => c.redo()) },
         "sep",
-        { label: "Seleccionar todo", shortcut: "⌘A", onSelect: run((c) => c.selectAll()) },
-        { label: "Borrar formato", onSelect: run((c) => c.unsetAllMarks().clearNodes()) },
+        { label: "Select all", shortcut: "⌘A", onSelect: run((c) => c.selectAll()) },
+        { label: "Clear formatting", onSelect: run((c) => c.unsetAllMarks().clearNodes()) },
       ],
     },
     {
-      label: "Ver",
+      label: "View",
       items: [
-        { label: "Barra de herramientas", checked: showToolbar, onSelect: () => setShowToolbar((v) => !v) },
-        { label: "Textura de fondo", checked: showAscii, onSelect: () => setShowAscii((v) => !v) },
+        { label: "Toolbar", checked: showToolbar, onSelect: () => setShowToolbar((v) => !v) },
+        { label: "Background texture", checked: showAscii, onSelect: () => setShowAscii((v) => !v) },
       ],
     },
     {
-      label: "Insertar",
+      label: "Insert",
       items: [
-        { label: "Enlace", shortcut: "⌘K", onSelect: insertLink },
-        { label: "Línea horizontal", onSelect: run((c) => c.setHorizontalRule()) },
+        { label: "Link", shortcut: "⌘K", onSelect: insertLink },
+        { label: "Horizontal line", onSelect: run((c) => c.setHorizontalRule()) },
         "sep",
-        { label: "Lista con viñetas", onSelect: run((c) => c.toggleBulletList()) },
-        { label: "Lista numerada", onSelect: run((c) => c.toggleOrderedList()) },
-        { label: "Lista de tareas", onSelect: run((c) => c.toggleTaskList()) },
+        { label: "Bulleted list", onSelect: run((c) => c.toggleBulletList()) },
+        { label: "Numbered list", onSelect: run((c) => c.toggleOrderedList()) },
+        { label: "Checklist", onSelect: run((c) => c.toggleTaskList()) },
         "sep",
-        { label: "Cita", onSelect: run((c) => c.toggleBlockquote()) },
-        { label: "Bloque de código", onSelect: run((c) => c.toggleCodeBlock()) },
-        { label: "Tabla", onSelect: run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })) },
+        { label: "Quote", onSelect: run((c) => c.toggleBlockquote()) },
+        { label: "Code block", onSelect: run((c) => c.toggleCodeBlock()) },
+        { label: "Table", onSelect: run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })) },
       ],
     },
     {
-      label: "Formato",
+      label: "Format",
       items: [
-        { label: "Texto normal", onSelect: run((c) => c.setParagraph()) },
-        { label: "Título 1", onSelect: run((c) => c.setHeading({ level: 1 })) },
-        { label: "Título 2", onSelect: run((c) => c.setHeading({ level: 2 })) },
-        { label: "Título 3", onSelect: run((c) => c.setHeading({ level: 3 })) },
+        { label: "Normal text", onSelect: run((c) => c.setParagraph()) },
+        { label: "Heading 1", onSelect: run((c) => c.setHeading({ level: 1 })) },
+        { label: "Heading 2", onSelect: run((c) => c.setHeading({ level: 2 })) },
+        { label: "Heading 3", onSelect: run((c) => c.setHeading({ level: 3 })) },
         "sep",
         {
-          label: "Alinear",
+          label: "Align",
           items: [
-            { label: "Izquierda", onSelect: run((c) => c.setTextAlign("left")) },
-            { label: "Centro", onSelect: run((c) => c.setTextAlign("center")) },
-            { label: "Derecha", onSelect: run((c) => c.setTextAlign("right")) },
-            { label: "Justificado", onSelect: run((c) => c.setTextAlign("justify")) },
+            { label: "Left", onSelect: run((c) => c.setTextAlign("left")) },
+            { label: "Center", onSelect: run((c) => c.setTextAlign("center")) },
+            { label: "Right", onSelect: run((c) => c.setTextAlign("right")) },
+            { label: "Justify", onSelect: run((c) => c.setTextAlign("justify")) },
           ],
         },
       ],
     },
     {
-      label: "IA",
+      label: "AI",
       items: [
-        { label: "Pedir un cambio", shortcut: "⌘J", onSelect: askAi },
-        { label: chatOpen ? "Cerrar el chat" : "Chat con el documento", shortcut: "Esc Esc", onSelect: () => setChatOpen((o) => !o) },
-        { label: "Generar dibujo", disabled: !range, onSelect: openFigure },
-        { label: "Corregir ortografía", onSelect: () => requestEdit("Corrige ortografía y gramática") },
+        { label: "Ask for a change", shortcut: "⌘J", onSelect: askAi },
+        { label: chatOpen ? "Close chat" : "Chat with the document", shortcut: "Esc Esc", onSelect: () => setChatOpen((o) => !o) },
+        { label: "Generate figure", disabled: !range, onSelect: openFigure },
+        { label: "Fix spelling", onSelect: () => requestEdit("Fix spelling and grammar") },
         "sep",
-        { label: "Revisión anterior", disabled: !revisions.length, onSelect: () => navigate(-1) },
-        { label: "Siguiente revisión", disabled: !revisions.length, onSelect: () => navigate(1) },
-        { label: "Aceptar todas", disabled: !pending.length, onSelect: withView((v) => acceptSuggestions(v)) },
-        { label: "Rechazar todas", disabled: !pending.length, onSelect: withView((v) => rejectSuggestions(v)) },
+        { label: "Previous revision", disabled: !revisions.length, onSelect: () => navigate(-1) },
+        { label: "Next revision", disabled: !revisions.length, onSelect: () => navigate(1) },
+        { label: "Accept all", disabled: !pending.length, onSelect: withView((v) => acceptSuggestions(v)) },
+        { label: "Reject all", disabled: !pending.length, onSelect: withView((v) => rejectSuggestions(v)) },
         "sep",
-        { label: running > 1 ? `Detener las ${running} peticiones` : "Detener", disabled: !busy, onSelect: stopAll },
+        { label: running > 1 ? `Stop all ${running} requests` : "Stop", disabled: !busy, onSelect: stopAll },
       ],
     },
   ];
@@ -939,7 +940,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
               <div className="doc-head">
                 <div className="doc-left">
                   <div className="doc-meta">
-                    <span>{wordCount(doc.content)} palabras</span>
+                    <span>{words} {words === 1 ? "word" : "words"}</span>
                     <span className="dot" />
                     <span className={`save-${save}`}>{SAVE_LABEL[save]}</span>
                   </div>
@@ -1041,17 +1042,17 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
                   <InlinePrompt
                     key={inline.id}
                     top={inline.top}
-                    scope={inline.figure || inline.edit !== undefined ? "Dibujo" : inline.refine ? "Sugerencia" : inline.write !== undefined ? "Texto nuevo" : scope}
+                    scope={inline.figure || inline.edit !== undefined ? "Figure" : inline.refine ? "Suggestion" : inline.write !== undefined ? "New text" : scope}
                     targeted={inline.figure || inline.edit !== undefined || inline.refine !== null || inline.write !== undefined || range !== null}
                     placeholder={
                       inline.edit !== undefined
-                        ? "¿Qué cambio en el dibujo?"
+                        ? "What should I change in the figure?"
                         : inline.figure
-                          ? "¿Qué dibujo genero con este texto?"
+                          ? "What figure should I make from this text?"
                           : inline.refine
-                            ? "¿Cómo la ajusto?"
+                            ? "How should I adjust it?"
                             : inline.write !== undefined
-                              ? "¿Qué escribo aquí?"
+                              ? "What should I write here?"
                               : undefined
                     }
                     quick={inline.edit !== undefined ? FIGURE_EDIT_QUICK : inline.figure ? FIGURE_QUICK : inline.write !== undefined ? WRITE_QUICK : undefined}
@@ -1070,7 +1071,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
                   <Anchored editor={editorRef.current} find={(e) => (error.at?.isConnected ? error.at : statusAnchor(e))} className="right-[calc(var(--m-right)-10px)] transition-[top] duration-180 ease-[cubic-bezier(0.2,0.7,0.2,1)] max-[900px]:right-2">
                     <div className="ai-error" role="alert">
                       <span>{error.text}</span>
-                      <button onMouseDown={(e) => e.preventDefault()} onClick={() => setError(null)} aria-label="Cerrar">
+                      <button onMouseDown={(e) => e.preventDefault()} onClick={() => setError(null)} aria-label="Dismiss">
                         ✕
                       </button>
                     </div>

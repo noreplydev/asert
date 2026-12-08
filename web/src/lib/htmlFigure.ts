@@ -221,7 +221,7 @@ export function htmlReady(host: Element, ms = 4000): Promise<void> {
  */
 export async function snapshotHtml(host: Element, pxWidth: number): Promise<{ url: string; width: number; height: number }> {
   const frame = byElement.get(host);
-  if (!frame?.iframe.contentWindow) throw new Error("El dibujo aún no se ha cargado.");
+  if (!frame?.iframe.contentWindow) throw new Error("The figure hasn't loaded yet.");
   await htmlReady(host);
   const { t, r, b, l } = frame.crop;
   const fw = 1 - l - r;
@@ -233,7 +233,7 @@ export async function snapshotHtml(host: Element, pxWidth: number): Promise<{ ur
     frame.iframe.contentWindow!.postMessage({ __figure: true, type: "snapshot", id, scale }, "*");
     setTimeout(() => resolve({ error: "timeout" }), 8000);
   });
-  if (!result.url) throw new Error(`No se pudo capturar un dibujo (${result.error ?? "sin respuesta"}).`);
+  if (!result.url) throw new Error(`Couldn't capture a figure (${result.error ?? "no response"}).`);
   if (!l && !r && !t && !b) return { url: result.url, width: DESIGN_WIDTH, height: frame.height };
   const full = new Image();
   full.src = result.url;

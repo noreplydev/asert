@@ -34,9 +34,9 @@ export function useAttachments(usedBytes = 0, onRead?: () => void) {
     const fits = pdfs.filter((f) => (used += f.size) <= MAX_REFERENCE_BYTES);
     setNote(
       pdfs.length < files.length
-        ? "Solo se pueden adjuntar PDF."
+        ? "Only PDFs can be attached."
         : fits.length < pdfs.length
-          ? `Los PDF no pueden sumar más de ${MAX_REFERENCE_BYTES / 1024 / 1024} MB.`
+          ? `PDFs can total at most ${MAX_REFERENCE_BYTES / 1024 / 1024} MB.`
           : null,
     );
     if (!fits.length) return;
@@ -45,7 +45,7 @@ export function useAttachments(usedBytes = 0, onRead?: () => void) {
       const read = await Promise.all(fits.map(async (f) => ({ name: f.name, size: f.size, data: await readBase64(f) })));
       setRefs((prev) => [...prev, ...read]);
     } catch {
-      setNote("No se pudo leer el PDF.");
+      setNote("Couldn't read the PDF.");
     } finally {
       setReading((n) => n - 1);
       onRead?.();
@@ -98,7 +98,7 @@ export function AttachmentRow({ refs, reading, note, onRemove }: { refs: Attache
           <button
             type="button"
             className={`grid size-[18px] shrink-0 place-items-center rounded-[5px] border-none bg-transparent ${DIM}`}
-            title="Quitar"
+            title="Remove"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onRemove(i)}
           >
@@ -106,7 +106,7 @@ export function AttachmentRow({ refs, reading, note, onRemove }: { refs: Attache
           </button>
         </span>
       ))}
-      {reading > 0 && <span className={`${REF} pr-2 text-[#8a8a8a]`}>Leyendo…</span>}
+      {reading > 0 && <span className={`${REF} pr-2 text-[#8a8a8a]`}>Reading…</span>}
       {note && <span className="text-[12px] text-(--p-ink)">{note}</span>}
     </div>
   );
@@ -130,7 +130,7 @@ export function AttachButton({ onFiles }: { onFiles: (files: File[]) => void }) 
       <button
         type="button"
         className={`grid size-[30px] shrink-0 place-items-center rounded-full border-none bg-transparent ${DIM}`}
-        title="Adjuntar PDF de referencia"
+        title="Attach a reference PDF"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => picker.current?.click()}
       >

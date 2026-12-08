@@ -142,7 +142,7 @@ function slug(text: string): string {
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "")
-      .slice(0, 48) || "dibujo"
+      .slice(0, 48) || "figure"
   );
 }
 
@@ -342,14 +342,14 @@ export const Figure = Node.create({
       const sep = () => bar.appendChild(Object.assign(document.createElement("span"), { className: "fig-sep" }));
 
       // Same AI edit as for text: the app owns the prompt, the figure only says which one.
-      const edit = button(`${ICONS.edit}<span>Editar</span>`, "Editar el dibujo con IA (⌘J)", () => {
+      const edit = button(`${ICONS.edit}<span>Edit</span>`, "Edit the figure with AI (⌘J)", () => {
         const pos = getPos();
         if (typeof pos === "number") view.dom.dispatchEvent(new CustomEvent(FIGURE_EDIT_EVENT, { detail: pos }));
       });
       edit.classList.add("fig-edit");
       const editSep = sep();
       const aligns = (["left", "center", "right"] as const).map((a) =>
-        button(ICONS[a], { left: "Alinear a la izquierda", center: "Centrar", right: "Alinear a la derecha" }[a], () => {
+        button(ICONS[a], { left: "Align left", center: "Center", right: "Align right" }[a], () => {
           if (node.attrs.wrap && a === "center") return;
           if (!node.attrs.free) return set({ align: a });
           // Free: snap to that edge of the column, keeping the height it floats at.
@@ -360,14 +360,14 @@ export const Figure = Node.create({
       );
       sep();
       const modes = {
-        inline: button(ICONS.inline, "En línea con el texto", () => set({ free: false, wrap: false, x: 0, y: 0 })),
-        wrap: button(ICONS.wrap, "Ajustar texto", () => {
+        inline: button(ICONS.inline, "In line with text", () => set({ free: false, wrap: false, x: 0, y: 0 })),
+        wrap: button(ICONS.wrap, "Wrap text", () => {
           if (node.attrs.wrap) return;
           // A float as wide as the column leaves no room to wrap into.
           const width = Math.min((node.attrs.width as number | null) ?? 100, 50);
           set({ free: false, wrap: true, x: 0, y: 0, width, align: node.attrs.align === "right" ? "right" : "left" });
         }),
-        free: button(ICONS.free, "Delante del texto (posición libre)", () => {
+        free: button(ICONS.free, "In front of text (free position)", () => {
           if (node.attrs.free) return;
           // Start free exactly where it sits now, so switching doesn't move anything.
           const x = box.getBoundingClientRect().left - column().left;
@@ -375,18 +375,18 @@ export const Figure = Node.create({
         }),
       };
       sep();
-      const cropButton = button(ICONS.crop, "Recortar", () => setCropping(!fig.classList.contains("cropping")));
+      const cropButton = button(ICONS.crop, "Crop", () => setCropping(!fig.classList.contains("cropping")));
       function setCropping(on: boolean) {
         fig.classList.toggle("cropping", on);
         cropButton.classList.toggle("on", on);
       }
-      const download = button(ICONS.download, "Descargar SVG", () => {
+      const download = button(ICONS.download, "Download SVG", () => {
         const html = node.attrs.html as string | null;
         const src = node.attrs.src as string | null;
         if (src) {
           const a = document.createElement("a");
           a.href = src;
-          a.download = `imagen.${imageExtension(src)}`;
+          a.download = `image.${imageExtension(src)}`;
           return a.click();
         }
         const file = html
@@ -399,7 +399,7 @@ export const Figure = Node.create({
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       });
-      const remove = button(ICONS.trash, "Eliminar dibujo", () => {
+      const remove = button(ICONS.trash, "Delete figure", () => {
         const pos = getPos();
         if (typeof pos === "number") view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
         view.focus();
@@ -419,8 +419,8 @@ export const Figure = Node.create({
         edit.style.display = image ? "none" : "";
         editSep.style.display = image ? "none" : "";
         for (const [b, title] of [
-          [download, image ? "Descargar imagen" : "Descargar SVG"],
-          [remove, image ? "Eliminar imagen" : "Eliminar dibujo"],
+          [download, image ? "Download image" : "Download SVG"],
+          [remove, image ? "Delete image" : "Delete figure"],
         ] as const) {
           b.title = title;
           b.setAttribute("aria-label", title);
@@ -713,11 +713,11 @@ export const Figure = Node.create({
           });
           toggle.appendChild(b);
         };
-        side("Anterior", true);
-        side("Nueva", false);
+        side("Previous", true);
+        side("New", false);
         rbar.appendChild(Object.assign(document.createElement("span"), { className: "fig-sep" }));
-        rbutton(`${ICONS.x}<span>Rechazar</span>`, "fig-reject", "Descartar el nuevo dibujo", () => rejectSuggestions(view, [next.id]));
-        rbutton(`${ICONS.check}<span>Aceptar</span>`, "fig-accept", "Quedarse con el nuevo dibujo", () => acceptSuggestions(view, [next.id]));
+        rbutton(`${ICONS.x}<span>Reject</span>`, "fig-reject", "Discard the new figure", () => rejectSuggestions(view, [next.id]));
+        rbutton(`${ICONS.check}<span>Accept</span>`, "fig-accept", "Keep the new figure", () => acceptSuggestions(view, [next.id]));
         box.appendChild(rbar);
         reviewNodes = [proposed, rbar];
       };

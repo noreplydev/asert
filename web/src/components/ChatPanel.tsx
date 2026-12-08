@@ -20,7 +20,7 @@ export interface ChatTurn {
   note?: { text: string; error: boolean };
 }
 
-const STARTERS = ["Resume el documento", "¿Qué le falta?", "Corrige la ortografía de todo"];
+const STARTERS = ["Summarize the document", "What is missing?", "Fix the spelling throughout"];
 
 const MAX_HEIGHT = 160;
 
@@ -90,7 +90,7 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
         onClick={onOpen}
         tabIndex={open ? -1 : 0}
         aria-hidden={open}
-        aria-label="Chat con el documento (Esc Esc)"
+        aria-label="Chat with the document (Esc Esc)"
       >
         <span className="h-3 w-[7px] bg-brand" aria-hidden="true" />
         <span
@@ -105,7 +105,7 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
       <aside
         inert={!open}
         className={`absolute inset-y-0 right-8 flex w-[420px] origin-bottom flex-col transition-[opacity,scale] ease-[cubic-bezier(0.2,0.7,0.2,1)] motion-reduce:transition-none max-[900px]:w-[300px] ${open ? "scale-100 opacity-100 duration-260" : "pointer-events-none scale-95 opacity-0 duration-140"}`}
-        aria-label="Chat con el documento"
+        aria-label="Chat with the document"
         {...drop}
         onKeyDown={(e) => {
           if (e.key !== "Escape") return;
@@ -124,7 +124,7 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
           {turns.length === 0 ? (
             <div className="mt-auto flex flex-col items-start gap-2">
               <p className="m-0 mb-1 text-[13.5px] leading-[20px] text-muted">
-                Pregunta sobre el documento o pide cambios en todo él. Los cambios llegan como sugerencias que aceptas o rechazas.
+                Ask about the document or request changes across it. Changes arrive as suggestions you accept or reject.
               </p>
               {STARTERS.map((s) => (
                 <button
@@ -157,7 +157,7 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
                   {t.note && <p className={`m-0 text-[12.5px] leading-[19px] ${t.note.error ? "text-[#c8261a]" : "text-muted"}`}>{t.note.text}</p>}
                   {t.pending && (
                     <span className="animate-pulse font-mono text-[10px] tracking-[0.14em] text-muted uppercase">
-                      {t.editing ? "Preparando cambios" : "Pensando"}
+                      {t.editing ? "Preparing changes" : "Thinking"}
                     </span>
                   )}
                   {!!t.changes && t.requestId !== undefined && <ChangesChip left={pending.get(t.requestId) ?? 0} onShow={() => onShowChanges(t.requestId!)} />}
@@ -180,8 +180,8 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
               className={PROMPT.textarea}
               rows={1}
               value={text}
-              placeholder="Pregunta o pide un cambio…"
-              aria-label="Mensaje para la IA"
+              placeholder="Ask or request a change…"
+              aria-label="Message to the AI"
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -196,7 +196,7 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
             <span className={PROMPT.scope(targeted)}>{scope}</span>
             <span className={PROMPT.spacer} />
             <AttachButton onFiles={(picked) => void files.attach(picked)} />
-            <button className={PROMPT.send} type="submit" disabled={!text.trim() || busy || files.reading > 0} aria-label="Enviar">
+            <button className={PROMPT.send} type="submit" disabled={!text.trim() || busy || files.reading > 0} aria-label="Send">
               <ArrowUp size={16} strokeWidth={2} />
             </button>
           </div>
@@ -214,7 +214,7 @@ function ChangesChip({ left, onShow }: { left: number; onShow: () => void }) {
         <span className="inline-grid size-[18px] place-items-center rounded-full bg-hover text-muted">
           <Check size={11} strokeWidth={2.5} />
         </span>
-        Revisado
+        Reviewed
       </span>
     );
   }
@@ -224,7 +224,7 @@ function ChangesChip({ left, onShow }: { left: number; onShow: () => void }) {
       onClick={onShow}
     >
       <span className="inline-grid size-[18px] place-items-center rounded-full bg-blue text-[11.5px] leading-none font-bold">{left}</span>
-      {left === 1 ? "Cambio por revisar" : "Cambios por revisar"}
+      {left === 1 ? "Change to review" : "Changes to review"}
     </button>
   );
 }

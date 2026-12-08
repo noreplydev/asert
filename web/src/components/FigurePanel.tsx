@@ -15,9 +15,9 @@ interface Props {
 const BORDER_COLORS = ["#0a0a0a", "#a6a6a6", "#e9e9e9", "#0d5bff"];
 const BACKGROUNDS = [null, "#ffffff", "#fafafa", "#eaf0ff"];
 const SHADOW_OPTIONS: { value: FigureShadow; label: string }[] = [
-  { value: "none", label: "No" },
-  { value: "soft", label: "Suave" },
-  { value: "strong", label: "Marcada" },
+  { value: "none", label: "None" },
+  { value: "soft", label: "Soft" },
+  { value: "strong", label: "Strong" },
 ];
 /** Pointer travel per unit when scrubbing a field's label. */
 const SCRUB_PX = 2;
@@ -96,7 +96,7 @@ export function NumberField({ label, value, min, max, unit, onChange, deferred }
       {deferred ? (
         <span className={STATIC}>{label}</span>
       ) : (
-        <span className={`${FP.label} cursor-ew-resize group-disabled/fields:cursor-default`} onPointerDown={scrub} title="Arrastra para ajustar">
+        <span className={`${FP.label} cursor-ew-resize group-disabled/fields:cursor-default`} onPointerDown={scrub} title="Drag to adjust">
           {label}
         </span>
       )}
@@ -162,8 +162,8 @@ export function Swatches({
           type="button"
           className={`${SWATCH(value === c)} ${c === null ? NONE : "bg-bg"}`}
           style={c ? { background: c } : undefined}
-          title={c ?? "Sin fondo"}
-          aria-label={c ?? "Sin fondo"}
+          title={c ?? "No background"}
+          aria-label={c ?? "No background"}
           onClick={() => onChange(c)}
         />
       ))}
@@ -173,8 +173,8 @@ export function Swatches({
             ref={ref}
             type="button"
             className={`${SWATCH(custom || open)} bg-[conic-gradient(from_90deg,#ff4133,#f59100,#19c25c,#0d5bff,#7a45f0,#ff4133)]`}
-            title="Otro color"
-            aria-label="Otro color"
+            title="Other color"
+            aria-label="Other color"
             aria-expanded={open}
             style={custom ? { background: value } : undefined}
             onClick={toggle}
@@ -195,44 +195,44 @@ export function FigurePanel({ attrs, locked, onChange }: Props) {
   return (
     <section
       className={FP.root}
-      aria-label={attrs.src ? "Propiedades de la imagen" : "Propiedades del dibujo"}
+      aria-label={attrs.src ? "Image properties" : "Figure properties"}
       // Keep the editor's focus (and node selection) unless a field is being typed into.
       onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}
     >
       <header className={FP.head}>
-        <span>{attrs.src ? "Imagen" : "Dibujo"}</span>
-        <button type="button" className={FP.reset} disabled={!styled || !!locked} onClick={() => onChange({ ...STYLE_DEFAULTS })} title="Quitar borde, fondo y efectos">
+        <span>{attrs.src ? "Image" : "Figure"}</span>
+        <button type="button" className={FP.reset} disabled={!styled || !!locked} onClick={() => onChange({ ...STYLE_DEFAULTS })} title="Remove border, background and effects">
           <RotateCcw size={12} strokeWidth={1.75} />
         </button>
       </header>
 
       {locked && (
         <p className="m-0 border-b border-line bg-blue-soft px-4 py-2.5 text-[12px] leading-[1.4] text-blue" role="status">
-          {locked === "request" ? "Redibujando: los estilos se editan al terminar." : "Acepta o rechaza el nuevo dibujo para editar sus estilos."}
+          {locked === "request" ? "Redrawing: styles can be edited when it finishes." : "Accept or reject the new figure to edit its styles."}
         </p>
       )}
       <fieldset className="group/fields m-0 min-w-0 border-none p-0 transition-opacity duration-150 disabled:opacity-40" disabled={!!locked}>
         <div className={FP.section}>
-          <NumberField label="Ancho" value={width} min={15} max={100} unit="%" onChange={(w) => onChange({ width: inFlow && w >= 100 ? null : w })} />
-          <NumberField label="Opacidad" value={n("opacity")} min={10} max={100} unit="%" onChange={(v) => onChange({ opacity: v })} />
+          <NumberField label="Width" value={width} min={15} max={100} unit="%" onChange={(w) => onChange({ width: inFlow && w >= 100 ? null : w })} />
+          <NumberField label="Opacity" value={n("opacity")} min={10} max={100} unit="%" onChange={(v) => onChange({ opacity: v })} />
         </div>
 
         <div className={FP.section}>
-          <NumberField label="Borde" value={n("borderWidth")} min={0} max={24} unit="px" onChange={(v) => onChange({ borderWidth: v })} />
-          <NumberField label="Redondeo" value={n("radius")} min={0} max={120} unit="px" onChange={(v) => onChange({ radius: v })} />
+          <NumberField label="Border" value={n("borderWidth")} min={0} max={24} unit="px" onChange={(v) => onChange({ borderWidth: v })} />
+          <NumberField label="Radius" value={n("radius")} min={0} max={120} unit="px" onChange={(v) => onChange({ radius: v })} />
           {n("borderWidth") > 0 && (
-            <Wide label="Color del borde">
+            <Wide label="Border color">
               <Swatches colors={BORDER_COLORS} value={attrs.borderColor as string} onChange={(c) => onChange({ borderColor: c ?? STYLE_DEFAULTS.borderColor })} />
             </Wide>
           )}
         </div>
 
         <div className={FP.section}>
-          <NumberField label="Relleno" value={n("padding")} min={0} max={120} unit="px" onChange={(v) => onChange({ padding: v })} />
-          <Wide label="Fondo">
+          <NumberField label="Padding" value={n("padding")} min={0} max={120} unit="px" onChange={(v) => onChange({ padding: v })} />
+          <Wide label="Background">
             <Swatches colors={BACKGROUNDS} value={attrs.background as string | null} onChange={(c) => onChange({ background: c })} />
           </Wide>
-          <Wide label="Sombra">
+          <Wide label="Shadow">
             <div className={FP.segmented}>
               {SHADOW_OPTIONS.map((o) => (
                 <button key={o.value} type="button" className={FP.option(attrs.shadow === o.value)} onClick={() => onChange({ shadow: o.value })}>

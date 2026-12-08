@@ -60,10 +60,10 @@ export function printDocument(title: string, blocks: string[], breaks: Set<numbe
   Object.assign(frame.style, { position: "fixed", right: "0", bottom: "0", width: "0", height: "0", border: "0" });
 
   frame.srcdoc = `<!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${escapeHtml(title.trim() || "Documento")}</title>
+<title>${escapeHtml(title.trim() || "Document")}</title>
 <link rel="stylesheet" href="${FONTS}">
 <style>
 ${documentCss()}

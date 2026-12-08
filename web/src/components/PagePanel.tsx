@@ -7,8 +7,8 @@ import { FP, Swatches, Wide } from "./FigurePanel";
 const BACKGROUNDS = [null, "#f7f5f0", "#eaf0ff", "#effcf3", "#fff8d6", "#0a0a0a", "#0d5bff"];
 
 export const pagePanelText = {
-  page: (n: number) => `Página ${n}`,
-  background: "Fondo",
+  page: (n: number) => `Page ${n}`,
+  background: "Background",
 };
 
 /** Settings for the sheet whose number was clicked (the labels pagination.ts draws). */

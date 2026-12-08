@@ -28,7 +28,7 @@ const TRIGGER = "h-7 rounded-[7px] border-none px-2.5 text-[13px] tracking-[-0.0
 function Items({ items, empty, close }: { items: MenuItem[]; empty?: string; close: () => void }) {
   const [sub, setSub] = useState<number | null>(null);
 
-  if (!items.length) return <div className="px-3 py-2 text-[13px] text-faint">{empty ?? "Nada aquí"}</div>;
+  if (!items.length) return <div className="px-3 py-2 text-[13px] text-faint">{empty ?? "Nothing here"}</div>;
   // The tick column only where something in this list can be ticked.
   const ticks = items.some((i) => i !== "sep" && i.checked !== undefined);
 
@@ -100,12 +100,12 @@ export function MenuBar({ menus }: { menus: Menu[] }) {
         <MenuButton
           className={`${TRIGGER} grid w-8 place-items-center bg-transparent px-0 text-text hover:bg-hover hover:text-ink aria-expanded:bg-hover aria-expanded:text-ink`}
           label={<MenuIcon size={16} strokeWidth={1.75} aria-hidden="true" />}
-          title="Menú"
+          title="Menu"
           align="start"
           items={menus.map((m) => ({ label: m.label, items: m.items }))}
         />
       </div>
-      <nav className="flex items-center gap-px @max-[1300px]:hidden" ref={ref} aria-label="Menús">
+      <nav className="flex items-center gap-px @max-[1300px]:hidden" ref={ref} aria-label="Menus">
       {menus.map((menu, i) => (
         <div key={menu.label} className="relative">
           <button

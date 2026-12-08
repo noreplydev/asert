@@ -21,7 +21,7 @@ interface Props {
 }
 
 export function SuggestionNav({ at, total, onPrev, onNext, onAcceptAll, onRejectAll }: Props) {
-  const noun = total === 1 ? "revisión" : "revisiones";
+  const noun = total === 1 ? "revision" : "revisions";
   const label = `${total} ${noun}`;
 
   return (
@@ -32,9 +32,9 @@ export function SuggestionNav({ at, total, onPrev, onNext, onAcceptAll, onReject
           ? `${BUTTON} cursor-default bg-transparent pr-2 pl-2.5 text-white tabular-nums`
           : `${BUTTON} cursor-pointer bg-transparent pr-3 pl-2.5 text-[#cfcfcf] tabular-nums`
       }
-      label={`Revisiones pendientes: ${label}`}
+      label={`Pending revisions: ${label}`}
       count={total}
-      headLabel={(open) => (open ? `${at + 1} de ${total}` : `${label}: mostrar controles`)}
+      headLabel={(open) => (open ? `${at + 1} of ${total}` : `${label}: show controls`)}
       head={(open) =>
         open ? (
           <>
@@ -51,30 +51,30 @@ export function SuggestionNav({ at, total, onPrev, onNext, onAcceptAll, onReject
     >
       {(steer) => (
         <>
-          <button className={ARROW} onClick={steer(onNext)} aria-label="Revisión siguiente" title="Siguiente">
+          <button className={ARROW} onClick={steer(onNext)} aria-label="Next revision" title="Next">
             <ChevronDown size={14} />
           </button>
-          <button className={ARROW} onClick={steer(onPrev)} aria-label="Revisión anterior" title="Anterior">
+          <button className={ARROW} onClick={steer(onPrev)} aria-label="Previous revision" title="Previous">
             <ChevronUp size={14} />
           </button>
           <span className="mx-[3px] h-3.5 w-px bg-[#3a3a3a]" />
           <button
             className={`${BUTTON} ${NARROW} cursor-pointer bg-transparent px-[11px] text-[#cfcfcf] hover:bg-[#2a1614] hover:text-[#ff8f84]`}
             onClick={onRejectAll}
-            aria-label="Rechazar todo"
-            title="Rechazar todo"
+            aria-label="Reject all"
+            title="Reject all"
           >
             <X size={13} />
-            <span className={LABEL}>Rechazar todo</span>
+            <span className={LABEL}>Reject all</span>
           </button>
           <button
             className={`${BUTTON} ${NARROW} cursor-pointer bg-blue px-[11px] text-white hover:bg-blue-hover`}
             onClick={onAcceptAll}
-            aria-label="Aceptar todo"
-            title="Aceptar todo"
+            aria-label="Accept all"
+            title="Accept all"
           >
             <Check size={13} />
-            <span className={LABEL}>Aceptar todo</span>
+            <span className={LABEL}>Accept all</span>
           </button>
         </>
       )}

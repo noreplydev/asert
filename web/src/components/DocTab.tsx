@@ -29,7 +29,7 @@ export function DocTab({ slot, title, active, pending, startRenaming, closeDisab
 
   return createPortal(
     // pr-[9px] mirrors the title's inset once the ×'s own padding is counted.
-    <div className={`tab group pr-[9px] ${active ? "active" : ""}`} title={title || "Sin título"}>
+    <div className={`tab group pr-[9px] ${active ? "active" : ""}`} title={title || "Untitled document"}>
       {renaming ? (
         <TitleField
           value={title}
@@ -44,14 +44,14 @@ export function DocTab({ slot, title, active, pending, startRenaming, closeDisab
           className={`h-full min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left font-sans text-[13.5px] font-normal tracking-[-0.005em] ${title ? "text-inherit" : "text-faint"}`}
           onDoubleClick={() => setRenaming(true)}
         >
-          {title || "Sin título"}
+          {title || "Untitled document"}
         </button>
       )}
       {pending > 0 && (
         // Changes waiting for review, so a tab behind the one in front still says it needs a look.
         <span
           className="h-[18px] min-w-[18px] shrink-0 rounded-full bg-blue px-[5px] text-center font-sans text-[11px] leading-[18px] font-medium text-white"
-          title={`${pending} ${pending === 1 ? "cambio propuesto" : "cambios propuestos"}`}
+          title={`${pending} ${pending === 1 ? "proposed change" : "proposed changes"}`}
         >
           {pending}
         </span>
@@ -60,8 +60,8 @@ export function DocTab({ slot, title, active, pending, startRenaming, closeDisab
         className={`flex size-5 shrink-0 items-center justify-center rounded-[5px] border-none bg-transparent p-0 text-faint transition-[opacity,background-color,color] duration-[120ms] group-hover:opacity-100 focus-visible:opacity-100 enabled:hover:bg-hover enabled:hover:text-ink ${active ? "opacity-100" : "opacity-0"}`}
         onClick={onClose}
         disabled={closeDisabled}
-        aria-label="Cerrar documento"
-        title="Cerrar documento"
+        aria-label="Close document"
+        title="Close document"
       >
         <X size={14} strokeWidth={1.75} />
       </button>

@@ -91,7 +91,7 @@ export const extensions = [
   PageFill,
   PageBackground,
   PasteImage,
-  Placeholder.configure({ placeholder: "Doble clic para generar con IA…" }),
+  Placeholder.configure({ placeholder: "Double-click to generate with AI…" }),
   // Keeps the selection painted while focus is in the AI bar, so the user sees what Claude will edit.
   Selection.configure({ className: "ai-target" }),
   AiSuggestions,

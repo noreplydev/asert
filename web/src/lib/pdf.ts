@@ -491,7 +491,7 @@ async function rasterize(art: Element, width: number, height: number): Promise<{
   }
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("No se pudo convertir un dibujo a imagen.");
+  if (!blob) throw new Error("Couldn't convert a figure to an image.");
   return { png: new Uint8Array(await blob.arrayBuffer()), bleed };
 }
 
@@ -531,8 +531,8 @@ export async function exportPdf(title: string, html: string, margins: Margins): 
 
     const pdf = await PDFDocument.create();
     pdf.registerFontkit(fontkit);
-    pdf.setTitle(title.trim() || "Documento");
-    pdf.setCreator("Notes");
+    pdf.setTitle(title.trim() || "Document");
+    pdf.setCreator("asert");
     const fonts = new Fonts(pdf);
     const p = painter(pdf, origin, pages, pageMargins(root));
     sheetBackgrounds(editor.view, pages).forEach((bg, i) => {
@@ -549,7 +549,7 @@ export async function exportPdf(title: string, html: string, margins: Margins): 
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${(title.trim() || "documento").replace(/[\\/:*?"<>|]+/g, "-")}.pdf`;
+    a.download = `${(title.trim() || "document").replace(/[\\/:*?"<>|]+/g, "-")}.pdf`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   } finally {

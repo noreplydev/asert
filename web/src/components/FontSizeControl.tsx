@@ -39,7 +39,7 @@ export function FontSizeControl({ value, disabled, onChange }: Props) {
       <button
         type="button"
         className={FS.step}
-        title="Reducir tamaño de fuente"
+        title="Decrease font size"
         disabled={disabled || value <= MIN}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => step(-1)}
@@ -49,8 +49,8 @@ export function FontSizeControl({ value, disabled, onChange }: Props) {
       <input
         className={FS.input}
         inputMode="decimal"
-        aria-label="Tamaño de fuente (pt)"
-        title="Tamaño de fuente (pt)"
+        aria-label="Font size (pt)"
+        title="Font size (pt)"
         value={draft}
         disabled={disabled}
         onChange={(e) => setDraft(e.target.value)}
@@ -74,7 +74,7 @@ export function FontSizeControl({ value, disabled, onChange }: Props) {
       <button
         type="button"
         className={FS.step}
-        title="Aumentar tamaño de fuente"
+        title="Increase font size"
         disabled={disabled || value >= MAX}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => step(1)}
