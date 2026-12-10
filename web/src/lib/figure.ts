@@ -18,8 +18,8 @@ import { SHEET, pageMargins } from "./pagination";
 
 export type FigureAlign = "left" | "center" | "right";
 
-/** Narrowest a figure can be dragged, as a share of the text column. */
-const MIN_WIDTH = 15;
+/** Narrowest a figure can be, as a share of the text column: the precision widths are kept in, so it never vanishes. */
+const MIN_WIDTH = 0.1;
 /** Pointer travel before a press on a free figure becomes a move. */
 const DRAG_SLOP = 3;
 
@@ -99,6 +99,7 @@ function applyLayout(fig: HTMLElement, attrs: Record<string, unknown>) {
   toggle("data-align", !free && align !== "center" ? align : null);
   toggle("data-free", free ? "" : null);
   toggle("data-crop", attrs.crop ? formatCrop(attrs.crop as Crop) : null);
+  toggle("data-flip", attrs.flip ? "" : null);
   toggle("data-wrap", wrap ? "" : null);
   toggle("data-x", free ? String(attrs.x) : null);
   toggle("data-y", free ? String(attrs.y) : null);
@@ -183,8 +184,8 @@ export const Figure = Node.create({
         rendered: false,
         parseHTML: (el) => {
           const n = parseFloat(el.getAttribute("data-width") ?? "");
-          // Cropping narrows a figure below the resize minimum, and in tenths so its scale holds.
-          return n >= 5 && n < 100 ? Math.round(n * 10) / 10 : null;
+          // In tenths: cropping narrows a figure by fractions, and its scale must hold.
+          return n >= MIN_WIDTH && n < 100 ? Math.round(n * 10) / 10 : null;
         },
       },
       align: {
@@ -196,7 +197,9 @@ export const Figure = Node.create({
         },
       },
       free: { default: false, rendered: false, parseHTML: (el) => el.hasAttribute("data-free") },
-      /** Edges trimmed off the drawing; the drawing keeps its scale, so the figure shrinks. */
+      /** Mirrored left to right: a figure resized past its opposite edge turns over. */
+      flip: { default: false, rendered: false, parseHTML: (el) => el.hasAttribute("data-flip") },
+      /** Edges trimmed off the drawing, in its own unmirrored frame; the drawing keeps its scale, so the figure shrinks. */
       crop: { default: null, rendered: false, parseHTML: (el) => parseCrop(el.getAttribute("data-crop")) },
       /** Floats beside the text (left or right, from `align`) so the following text wraps around it. */
       wrap: { default: false, rendered: false, parseHTML: (el) => el.hasAttribute("data-wrap") && !el.hasAttribute("data-free") },
@@ -530,6 +533,7 @@ export const Figure = Node.create({
       /**
        * Drags one edge. In flow, a centred figure grows on both sides, so the pointer moves half the
        * change; free, the opposite edge stays put and the left handle moves the figure's x with it.
+       * Dragged past the opposite edge (the centre, in flow), the figure turns over and grows the other way.
        */
       function resize(e: PointerEvent, side: "left" | "right") {
         if (e.button !== 0) return;
@@ -541,23 +545,30 @@ export const Figure = Node.create({
         const start = box.getBoundingClientRect().width;
         const x0 = e.clientX;
         const free = node.attrs.free as boolean;
+        const flip0 = node.attrs.flip as boolean;
         const startX = node.attrs.x as number;
         const factor = !free && node.attrs.align === "center" ? 2 : 1;
         const dir = side === "right" ? 1 : -1;
-        let width = Math.round((start / col.width) * 100);
+        // Free: the edge that stays, in column px.
+        const fixed = side === "right" ? startX : startX + start;
+        let width = (start / col.width) * 100;
         let x = startX;
+        let flip = flip0;
         // The page never grows: a drawing can't get taller than a sheet's text area, so its width stops there.
         const rect = box.getBoundingClientRect();
         const margins = pageMargins(view.dom as HTMLElement);
         const body = SHEET - margins.top - margins.bottom;
-        const maxWidth = rect.height > 0 ? Math.min(100, Math.floor(((body * rect.width) / rect.height / col.width) * 100)) : 100;
+        const maxWidth = rect.height > 0 ? Math.min(100, ((body * rect.width) / rect.height / col.width) * 100) : 100;
         fig.classList.add("resizing");
 
         const move = (ev: PointerEvent) => {
-          const target = start + dir * (ev.clientX - x0) * factor;
-          width = Math.min(maxWidth, 100, Math.max(MIN_WIDTH, Math.round((target / col.width) * 100)));
-          if (free && side === "left") x = startX + start - (width / 100) * col.width;
-          live = { width, x: Math.round(x) };
+          const signed = start + dir * (ev.clientX - x0) * factor;
+          flip = signed < 0 ? !flip0 : flip0;
+          width = Math.round(Math.min(maxWidth, Math.max(MIN_WIDTH, (Math.abs(signed) / col.width) * 100)) * 10) / 10;
+          const px = (width / 100) * col.width;
+          // Grows away from the fixed edge on whichever side of it the pointer is.
+          if (free) x = (side === "right") === signed >= 0 ? fixed : fixed - px;
+          live = { width, x: Math.round(x), flip };
           layoutNow();
           // An empty transaction: pagination re-lays the sheets as the drawing grows, before release.
           if (!free) view.dispatch(view.state.tr.setMeta("addToHistory", false));
@@ -569,7 +580,7 @@ export const Figure = Node.create({
           fig.classList.remove("resizing");
           live = {};
           // A free figure keeps an explicit width; only one in flow goes back to "fill the column".
-          set({ width: !free && width >= 100 ? null : width, x: Math.round(x) });
+          set({ width: !free && width >= 99.5 ? null : width, x: Math.round(x), flip });
         };
         handle.addEventListener("pointermove", move);
         handle.addEventListener("pointerup", end);
@@ -606,16 +617,20 @@ export const Figure = Node.create({
         let x = x0;
         fig.classList.add("resizing");
 
+        // Mirrored, the edge on screen is the drawing's other side, and moves the other way.
+        const flipped = node.attrs.flip as boolean;
+        const side = flipped && (edge === "l" || edge === "r") ? (edge === "l" ? "r" : "l") : edge;
+
         const move = (ev: PointerEvent) => {
-          const dx = ev.clientX - px0;
+          const dx = (ev.clientX - px0) * (flipped ? -1 : 1);
           const dy = ev.clientY - py0;
           crop = { ...c0 };
-          if (edge === "l") crop.l = clamp(c0.l + dx / fullW, 0.9 - c0.r);
-          if (edge === "r") crop.r = clamp(c0.r - dx / fullW, 0.9 - c0.l);
-          if (edge === "t") crop.t = clamp(c0.t + dy / fullH, 0.9 - c0.b);
-          if (edge === "b") crop.b = clamp(c0.b - dy / fullH, 0.9 - c0.t);
-          width = Math.min(100, Math.max(5, (width0 * (1 - crop.l - crop.r)) / fw0));
-          if (free && edge === "l") x = x0 + (crop.l - c0.l) * fullW;
+          if (side === "l") crop.l = clamp(c0.l + dx / fullW, 0.9 - c0.r);
+          if (side === "r") crop.r = clamp(c0.r - dx / fullW, 0.9 - c0.l);
+          if (side === "t") crop.t = clamp(c0.t + dy / fullH, 0.9 - c0.b);
+          if (side === "b") crop.b = clamp(c0.b - dy / fullH, 0.9 - c0.t);
+          width = Math.min(100, Math.max(MIN_WIDTH, (width0 * (1 - crop.l - crop.r)) / fw0));
+          if (free && edge === "l") x = x0 + (crop[side] - c0[side]) * fullW;
           const kept = crop.t + crop.r + crop.b + crop.l > 0 ? crop : null;
           live = { crop: kept, width: Math.round(width * 10) / 10, x: Math.round(x) };
           layoutNow();

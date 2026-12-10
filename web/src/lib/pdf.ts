@@ -515,6 +515,10 @@ async function rasterize(art: Element, width: number, height: number): Promise<{
     ctx.save();
     box(border, radius - border);
     ctx.clip();
+    if (art.closest("figure[data-flip]")) {
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(await drawing(art, w, h, scale), inset, inset, w, h);
     ctx.restore();
   }

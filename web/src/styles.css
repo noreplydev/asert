@@ -496,6 +496,14 @@ button:disabled {
   opacity: var(--fig-op, 1);
 }
 
+/* Only the drawing turns over: the box around it stays put, and so does the editor chrome beside it. */
+.doc-content figure[data-flip] > svg,
+.doc-content figure[data-flip] > img,
+.doc-content figure[data-flip] > .fig-art,
+.doc-content figure[data-flip] .fig-box > .fig-art {
+  transform: scaleX(-1);
+}
+
 /* Wrapped: floated to one side, the following text flows around it. */
 .doc-content figure[data-figure][data-wrap] {
   float: left;
