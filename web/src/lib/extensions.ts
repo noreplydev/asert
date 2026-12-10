@@ -10,6 +10,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { BlockGap } from "./blockGap";
 import { DragSelect } from "./dragSelect";
+import { GoogleFonts } from "./fonts";
 import { Figure } from "./figure";
 import { PasteImage } from "./imageFigure";
 import { Pagination } from "./pagination";
@@ -65,6 +66,7 @@ export const extensions = [
   TextStyle,
   Color,
   FontFamily,
+  GoogleFonts,
   FontSize,
   TaskList,
   TaskItem.configure({ nested: true }),

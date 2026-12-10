@@ -12,6 +12,7 @@ import geistSemiBoldItalic from "../assets/fonts/Geist-SemiBoldItalic.ttf?url";
 import monoMedium from "../assets/fonts/GeistMono-Medium.ttf?url";
 import monoRegular from "../assets/fonts/GeistMono-Regular.ttf?url";
 import { extensions } from "./extensions";
+import { firstFamily, fontFile, fontsReady } from "./fonts";
 import { SHADOWS } from "./figure";
 import { htmlReady, snapshotHtml } from "./htmlFigure";
 import { croppedImage, mountedImage } from "./imageFigure";
@@ -57,21 +58,56 @@ const FILES = {
 };
 type FontKey = keyof typeof FILES;
 
+/** Which face a style draws with, as far as a Google font is concerned. */
+function faceKey(style: CSSStyleDeclaration) {
+  const weight = parseInt(style.fontWeight, 10) || 400;
+  const italic = style.fontStyle === "italic" || style.fontStyle.startsWith("oblique");
+  return { family: firstFamily(style.fontFamily), weight, italic, key: `${firstFamily(style.fontFamily)}:${weight}:${italic}` };
+}
+
+const NO_SUBSTITUTIONS = { liga: false, clig: false, dlig: false, hlig: false, calt: false, rlig: false, salt: false, swsh: false };
+
+// List numbers and whatever else is drawn without being a text node of its own.
+const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join("");
+
 class Fonts {
-  private cache = new Map<string, Promise<PDFFont>>();
+  private cache = new Map<string, Promise<unknown>>();
+  /** Per face, the characters the document sets in it. */
+  private chars = new Map<string, Set<string>>();
   constructor(private pdf: PDFDocument) {}
 
-  private embed(key: string, load: () => Promise<PDFFont>) {
+  private embed<T>(key: string, load: () => Promise<T>): Promise<T> {
     if (!this.cache.has(key)) this.cache.set(key, load());
-    return this.cache.get(key)!;
+    return this.cache.get(key) as Promise<T>;
   }
 
-  /** Picks the embedded face for a computed style; fonts the app doesn't ship map to the PDF base 14. */
+  /** Before any pick: Google fonts arrive cut down to these characters. */
+  collect(root: HTMLElement) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.parentElement || !node.textContent?.trim()) continue;
+      const { key } = faceKey(getComputedStyle(node.parentElement));
+      const set = this.chars.get(key) ?? this.chars.set(key, new Set()).get(key)!;
+      for (const ch of node.textContent) set.add(ch);
+    }
+  }
+
+  /** Picks the embedded face for a computed style: Google fonts as they are, system ones mapped to the PDF base 14. */
   async pick(style: CSSStyleDeclaration): Promise<{ font: PDFFont; skew: boolean }> {
     const family = style.fontFamily.toLowerCase();
-    const weight = parseInt(style.fontWeight, 10) || 400;
-    const italic = style.fontStyle === "italic" || style.fontStyle.startsWith("oblique");
+    const { family: google, weight, italic, key: face } = faceKey(style);
     const bold = weight >= 600;
+
+    // Already cut to the document's characters by Google: pdf-lib's own subsetting drops glyphs from many of them.
+    // That cut keeps no ligatures or contextual forms, so they stay off; each word is fitted to its screen width anyway.
+    // Unreachable or unknown: the faces below stand in, as for any font the app doesn't ship.
+    const text = ASCII + [...(this.chars.get(face) ?? [])].filter((ch) => ch > "~").join("");
+    const embedded = await this.embed(face, () =>
+      fontFile(google, weight, italic, text)
+        .then(async (file) => file && { font: await this.pdf.embedFont(file.bytes, { features: NO_SUBSTITUTIONS }), skew: file.synthetic })
+        .catch(() => null),
+    );
+    if (embedded) return embedded;
 
     const std = (name: StandardFonts) => this.embed(name, () => this.pdf.embedFont(name));
     if (family.startsWith('"courier') || family.startsWith("courier")) {
@@ -146,7 +182,7 @@ async function layout(html: string, margins: Margins): Promise<{ editor: Editor;
     editable: false,
     editorProps: { attributes: { class: "doc-content" } },
   });
-  await document.fonts.ready;
+  await fontsReady();
   // Pagination measures after mount (rAF or a 200 ms fallback); wait until it has written the height.
   const dom = editor.view.dom as HTMLElement;
   for (let waited = 0; waited < 3000 && !dom.style.minHeight; waited += 50) await new Promise((r) => setTimeout(r, 50));
@@ -534,6 +570,7 @@ export async function exportPdf(title: string, html: string, margins: Margins): 
     pdf.setTitle(title.trim() || "Document");
     pdf.setCreator("asert");
     const fonts = new Fonts(pdf);
+    fonts.collect(root);
     const p = painter(pdf, origin, pages, pageMargins(root));
     sheetBackgrounds(editor.view, pages).forEach((bg, i) => {
       if (!bg) return;

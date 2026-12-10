@@ -2,6 +2,10 @@ import type { Margins } from "./margins";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap";
 
+/** The Google fonts the editor has loaded, the document's among them. */
+const googleFontLinks = () =>
+  Array.from(document.querySelectorAll<HTMLLinkElement>("link[data-google-font]"), (l) => `<link rel="stylesheet" href="${escapeHtml(l.href)}">`).join("\n");
+
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** The app's document typography (`.doc-content` rules and the colour tokens they use), so the PDF matches the page. */
@@ -65,6 +69,7 @@ export function printDocument(title: string, blocks: string[], breaks: Set<numbe
 <meta charset="utf-8">
 <title>${escapeHtml(title.trim() || "Document")}</title>
 <link rel="stylesheet" href="${FONTS}">
+${googleFontLinks()}
 <style>
 ${documentCss()}
 @page { size: A4; margin: ${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm; }

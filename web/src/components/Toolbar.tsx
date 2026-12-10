@@ -1,6 +1,7 @@
 import { type Editor, useEditorState } from "@tiptap/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ColorMenu } from "./ColorPicker";
+import { FontPicker } from "./FontPicker";
 import { FontSizeControl } from "./FontSizeControl";
 import {
   Baseline,
@@ -28,15 +29,6 @@ import {
   Undo2,
   type LucideIcon,
 } from "lucide-react";
-
-const FONTS = [
-  { label: "Geist", value: "" },
-  { label: "Arial", value: "Arial, sans-serif" },
-  { label: "Georgia", value: "Georgia, serif" },
-  { label: "Times New Roman", value: '"Times New Roman", serif' },
-  { label: "Courier New", value: '"Courier New", monospace' },
-  { label: "Verdana", value: "Verdana, sans-serif" },
-];
 
 const HIGHLIGHT = "#fff475";
 
@@ -243,18 +235,13 @@ export function Toolbar({
         <Btn icon={Redo2} label="Redo (⌘⇧Z)" disabled={off || !s?.canRedo} onClick={() => run().redo().run()} />
         {/* The first tool to go in a narrow bar: the font is set least often. */}
         <Sep className="@max-[820px]:hidden" />
-        <select
-          className={`${TB.select} @max-[820px]:hidden`}
+        <FontPicker
+          className="@max-[820px]:hidden"
+          buttonClassName={TB.select}
           value={s?.font ?? ""}
           disabled={off}
-          onChange={(e) => (e.target.value ? run().setFontFamily(e.target.value).run() : run().unsetFontFamily().run())}
-        >
-          {FONTS.map((f) => (
-            <option key={f.label} value={f.value} style={{ fontFamily: f.value || "Geist" }}>
-              {f.label}
-            </option>
-          ))}
-        </select>
+          onChange={(font) => (font ? run().setFontFamily(font).run() : run().unsetFontFamily().run())}
+        />
         <Sep />
         <FontSizeControl
           value={s?.size ?? BLOCK_PT[(s?.block ?? "p") as keyof typeof BLOCK_PT]}

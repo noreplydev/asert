@@ -510,6 +510,8 @@ export const Pagination = Extension.create({
           if (owner) restyle.observe(owner, { attributes: true, attributeFilter: ["style"] });
           window.addEventListener("resize", schedule);
           document.fonts?.ready.then(schedule);
+          // `ready` settles once; a Google font the document picks up later still changes every line it sets.
+          document.fonts?.addEventListener("loadingdone", schedule);
           schedule();
 
           return {
@@ -522,6 +524,7 @@ export const Pagination = Extension.create({
               resize.disconnect();
               restyle.disconnect();
               window.removeEventListener("resize", schedule);
+              document.fonts?.removeEventListener("loadingdone", schedule);
               dom.closest(".page")?.querySelector(":scope > .page-strips")?.remove();
             },
           };
