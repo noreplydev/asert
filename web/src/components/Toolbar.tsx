@@ -229,7 +229,11 @@ export function Toolbar({
         font: (e.getAttributes("textStyle").fontFamily as string | undefined) ?? "",
         weight: (e.getAttributes("textStyle").fontWeight as number | undefined) ?? null,
         size: toPt(e.getAttributes("textStyle").fontSize as string | undefined),
-        lineHeight: ((e.getAttributes("paragraph").lineHeight ?? e.getAttributes("heading").lineHeight) as number | null) ?? null,
+        // A divider's spacing is its gap (lineHeight.ts), its default a paragraph's.
+        divider: e.isActive("horizontalRule"),
+        lineHeight:
+          ((e.getAttributes("paragraph").lineHeight ?? e.getAttributes("heading").lineHeight ?? e.getAttributes("horizontalRule").lineHeight) as number | null) ??
+          null,
         color: e.getAttributes("textStyle").color as string | undefined,
         bold: e.isActive("bold"),
         italic: e.isActive("italic"),
@@ -294,9 +298,11 @@ export function Toolbar({
           onChange={(pt) => run().setFontSize(`${pt}pt`).run()}
         />
         <LineSpacing
-          value={s?.lineHeight ?? blockLineHeight(s?.block ?? "p")}
+          value={s?.lineHeight ?? blockLineHeight(s?.divider ? "p" : (s?.block ?? "p"))}
           disabled={off}
-          onChange={(v) => (v === blockLineHeight(s?.block ?? "p") ? run().unsetBlockLineHeight().run() : run().setBlockLineHeight(v).run())}
+          onChange={(v) =>
+            v === blockLineHeight(s?.divider ? "p" : (s?.block ?? "p")) ? run().unsetBlockLineHeight().run() : run().setBlockLineHeight(v).run()
+          }
         />
         <Sep />
         <Btn icon={Bold} label="Bold (⌘B)" active={s?.bold} disabled={off} onClick={() => run().toggleBold().run()} />

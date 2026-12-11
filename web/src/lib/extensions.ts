@@ -1,11 +1,11 @@
-import { getSchema } from "@tiptap/core";
+import { Extension, getSchema } from "@tiptap/core";
 import Highlight from "@tiptap/extension-highlight";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
 import { Color, FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import { Placeholder, Selection } from "@tiptap/extensions";
-import { Plugin, type EditorState } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { BlockGap } from "./blockGap";
@@ -59,12 +59,40 @@ function activeTable(state: EditorState): DecorationSet {
   return DecorationSet.empty;
 }
 
+/** ProseMirror selects a leaf only when the click lands inside its box, and a divider's is 1px: the hit area drawn around it (styles.css) must select it too. */
+const DividerClick = Extension.create({
+  name: "dividerClick",
+  addProseMirrorPlugins: () => [
+    new Plugin({
+      props: {
+        handleDOMEvents: {
+          mousedown(view, e) {
+            const hr = e.button === 0 && (e.target as HTMLElement).closest?.("hr");
+            if (!hr || !view.dom.contains(hr)) return false;
+            let at = -1;
+            view.state.doc.descendants((_, pos) => {
+              if (at < 0 && view.nodeDOM(pos) === hr) at = pos;
+              return at < 0;
+            });
+            if (at < 0) return false;
+            e.preventDefault();
+            view.focus();
+            view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, at)));
+            return true;
+          },
+        },
+      },
+    }),
+  ],
+});
+
 export const extensions = [
   StarterKit.configure({
     bold: false,
     heading: { levels: [1, 2, 3] },
     link: { openOnClick: false, autolink: true },
   }),
+  DividerClick,
   TextAlign.configure({ types: ["heading", "paragraph"] }),
   Highlight.configure({ multicolor: true }),
   TextStyle,
