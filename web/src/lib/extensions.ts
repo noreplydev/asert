@@ -19,7 +19,7 @@ import { AiSuggestions } from "./suggestions";
 import { BlockLineHeight } from "./lineHeight";
 import { PageSettings } from "./pageSettings";
 import { PageFill } from "./pageBreak";
-import { TableResize, columnCount, parseCols } from "./tableResize";
+import { TableResize, columnCount, parseCols, tableWidth } from "./tableResize";
 
 /** The DOM serializes colours as rgb(); the panel's swatches compare hex. */
 function toHex(value: string): string {
@@ -87,6 +87,7 @@ export const extensions = [
       outline: dataAttr("outline", ["none"]),
       lines: dataAttr("lines", ["horizontal", "vertical", "none"]),
       cols: { default: null, parseHTML: (el: HTMLElement) => parseCols(el), renderHTML: () => ({}) },
+      width: tableWidth,
     }),
     // A <colgroup> only once columns are sized: fixed layout takes their shares from it.
     renderHTML: ({ node, HTMLAttributes }) => {

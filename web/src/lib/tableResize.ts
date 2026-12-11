@@ -3,6 +3,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { TableMap } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { pageSides } from "./pagination";
 
 /** How close to a cell's edge, px, the pointer grabs the line there. */
 const GRAB = 4;
@@ -21,13 +22,28 @@ export const columnCount = (table: PMNode) => {
   return n;
 };
 
-type Line = { kind: "col"; table: number; index: number } | { kind: "row"; table: number; row: number };
+/** A table narrower than its column, as `data-width` (% of the column); null fills it. */
+export const tableWidth = {
+  default: null,
+  parseHTML: (el: HTMLElement) => {
+    const n = parseFloat(el.getAttribute("data-width") ?? "");
+    return n > 0 && n < 100 ? n : null;
+  },
+  renderHTML: (attrs: Record<string, unknown>) =>
+    attrs.width ? { "data-width": String(attrs.width), style: `--table-k: ${(attrs.width as number) / 100}` } : {},
+};
+
+type Line =
+  | { kind: "col"; table: number; index: number }
+  | { kind: "row"; table: number; row: number }
+  /** The table's right edge: its own width. */
+  | { kind: "width"; table: number };
 
 /**
  * What a drag shows before release, as decorations: the DOM is the document's, and ProseMirror would read a hand-made
  * change to it back in as an edit.
  */
-type Preview = { table: number; cols: number[] } | { row: number; height: number };
+type Preview = { table: number; cols: number[] } | { row: number; height: number } | { table: number; width: number };
 const key = new PluginKey<Preview | null>("tableResize");
 const preview = (view: EditorView, p: Preview | null) => view.dispatch(view.state.tr.setMeta(key, p));
 
@@ -42,6 +58,7 @@ function previewDecorations(state: EditorState): DecorationSet {
   const table = doc.nodeAt(p.table);
   const first = table?.firstChild;
   if (!table || !first) return DecorationSet.empty;
+  if ("width" in p) return DecorationSet.create(doc, [Decoration.node(p.table, p.table + table.nodeSize, { style: `--table-k: ${p.width / 100}` })]);
   // Fixed layout sizes columns from the first row once the <colgroup> is out of the way (`.table-sizing` hides it).
   const decos = [Decoration.node(p.table, p.table + table.nodeSize, { class: "table-sizing" })];
   let col = 0;
@@ -78,8 +95,8 @@ function lineAt(view: EditorView, e: MouseEvent): Line | null {
   const rect = TableMap.get(table).findCell($pos.before(cellDepth) - start);
   const tablePos = $pos.before(depth);
   const width = columnCount(table);
-  // Only the lines between columns: the outer edges keep the table as wide as its column.
-  if (Math.abs(e.clientX - r.right) <= GRAB && rect.right < width) return { kind: "col", table: tablePos, index: rect.right - 1 };
+  // The right edge sizes the whole table; the left one stays on the column's edge.
+  if (Math.abs(e.clientX - r.right) <= GRAB) return rect.right < width ? { kind: "col", table: tablePos, index: rect.right - 1 } : { kind: "width", table: tablePos };
   if (Math.abs(e.clientX - r.left) <= GRAB && rect.left > 0) return { kind: "col", table: tablePos, index: rect.left - 1 };
   if (Math.abs(e.clientY - r.bottom) <= GRAB) return { kind: "row", table: tablePos, row: rect.bottom - 1 };
   if (Math.abs(e.clientY - r.top) <= GRAB && rect.top > 0) return { kind: "row", table: tablePos, row: rect.top - 1 };
@@ -153,6 +170,18 @@ function drag(view: EditorView, line: Line, e: MouseEvent) {
       preview(view, { table: line.table, cols: shares });
     };
     commit = () => view.dispatch(view.state.tr.setNodeAttribute(line.table, "cols", shares.map(round)).setMeta(key, null));
+  } else if (line.kind === "width") {
+    const dom = view.dom as HTMLElement;
+    const side = pageSides(el);
+    const column = dom.clientWidth - (side ? side.left + side.right : 0);
+    const w0 = el.getBoundingClientRect().width;
+    const min = (columnCount(table) * MIN_COL * 100) / column;
+    let width = (w0 / column) * 100;
+    move = (ev) => {
+      width = Math.min(100, Math.max(min, ((w0 + ev.clientX - x0) / column) * 100));
+      preview(view, { table: line.table, width });
+    };
+    commit = () => view.dispatch(view.state.tr.setNodeAttribute(line.table, "width", width >= 99.5 ? null : round(width)).setMeta(key, null));
   } else {
     const row = rowEl(view, line.table, table, line.row);
     if (!row) return;
@@ -187,18 +216,19 @@ function drag(view: EditorView, line: Line, e: MouseEvent) {
   document.addEventListener("mouseup", up);
 }
 
-/** Resets a line on double-click: columns back to even, a row back to its content's height. */
+/** Resets a line on double-click: columns back to even, a row back to its content's height, the table to its column's width. */
 function reset(view: EditorView, line: Line) {
   const table = view.state.doc.nodeAt(line.table);
   if (!table) return;
   if (line.kind === "col") return void view.dispatch(view.state.tr.setNodeAttribute(line.table, "cols", null));
+  if (line.kind === "width") return void view.dispatch(view.state.tr.setNodeAttribute(line.table, "width", null));
   const row = rowEl(view, line.table, table, line.row);
   if (row) view.dispatch(view.state.tr.setNodeAttribute(row.pos, "height", null));
 }
 
 /**
- * Drags the lines between a table's columns and below its rows. Column widths are shares of the table, so they
- * hold on any sheet's column; rows store a height their content can still exceed.
+ * Drags the lines between a table's columns and below its rows, and its right edge. Column widths are shares of the
+ * table and its width a share of the column, so both hold on any sheet; rows store a height their content can exceed.
  */
 export const TableResize = Extension.create({
   name: "tableResize",
@@ -208,7 +238,7 @@ export const TableResize = Extension.create({
     let hover: Line | null = null;
     const cursor = (view: EditorView, line: Line | null) => {
       hover = line;
-      view.dom.classList.toggle("table-col-line", line?.kind === "col");
+      view.dom.classList.toggle("table-col-line", line?.kind === "col" || line?.kind === "width");
       view.dom.classList.toggle("table-row-line", line?.kind === "row");
     };
     return [

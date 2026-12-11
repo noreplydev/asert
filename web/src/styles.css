@@ -942,7 +942,8 @@ figure[data-align="right"] .fig-handle.right {
 }
 
 .doc-content table {
-  width: calc(100% - var(--page-l, 0px) - var(--page-r, 0px));
+  /* A share of its sheet's column (`--table-k`, tableResize.ts), sitting on its left edge. */
+  width: calc((100% - var(--page-l, 0px) - var(--page-r, 0px)) * var(--table-k, 1));
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
