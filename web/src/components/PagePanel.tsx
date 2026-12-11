@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { defaultMargins, previewSheetBackground, setSheetBackground, setSheetMargins, sheetBackgrounds, sheetMargins } from "../lib/pagination";
+import { defaultMargins, pageConfigs, previewSheetBackground, setSheetBackground, setSheetMargins } from "../lib/pagination";
 import { FP, Swatches, Wide } from "./FigurePanel";
 
 const BACKGROUNDS = [null, "#f7f5f0", "#eaf0ff", "#effcf3", "#fff8d6", "#0a0a0a", "#0d5bff"];
@@ -80,8 +80,9 @@ export function PagePanel({ editor }: { editor: Editor }) {
 
   if (page === null) return null;
   const sheet = page - 1;
-  const bg = sheetBackgrounds(editor.view, page)[sheet] ?? null;
-  const custom = !!sheetMargins(editor.view)[sheet];
+  const config = pageConfigs(editor.view)[sheet];
+  const bg = config?.bg ?? null;
+  const custom = !!config?.custom;
 
   return createPortal(
     <div

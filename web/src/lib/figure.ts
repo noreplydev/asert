@@ -14,13 +14,13 @@ export { cleanSvg, isFigureLine } from "./figureLine";
 import { cleanSvg, cropSvg, formatCrop, parseCrop, parseFigureLine, renderArt } from "./figureLine";
 import { type Crop, DESIGN_WIDTH, MAX_HTML, NO_CROP, setHtmlCrop } from "./htmlFigure";
 import { imageExtension, imageRatio, imageSrc, setImageCrop } from "./imageFigure";
-import { clipToSheet, placeOnSheet, sheetOf } from "./pagination";
+import { clipToSheet, pageSides, placeOnSheet, sheetOf } from "./pagination";
 
 export type FigureAlign = "left" | "center" | "right";
 
 /** Narrowest a figure can be, as a share of the text column: the precision widths are kept in, so it never vanishes. */
 const MIN_WIDTH = 0.1;
-/** Widest, ten columns: past the sheet on purpose, short of a slip of the pointer making it unusable. */
+/** Widest a free figure can be, ten sheets: past it on purpose, short of a slip of the pointer making it unusable. One in flow stops at its sheet's column. */
 const MAX_WIDTH = 1000;
 const within = (v: number, a: number, b: number) => Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b));
 
@@ -100,6 +100,7 @@ function applyLayout(fig: HTMLElement, attrs: Record<string, unknown>) {
 
   toggle("data-width", width ? String(width) : null);
   prop("--fig-w", width ? `${width}%` : null);
+  prop("--fig-k", width ? String(width / 100) : null);
   toggle("data-align", !free && align !== "center" ? align : null);
   toggle("data-free", free ? "" : null);
   toggle("data-on-sheet", free && attrs.onSheet ? "" : null);
@@ -336,12 +337,16 @@ export const Figure = Node.create({
         const dom = view.dom as HTMLElement;
         const page = dom.closest<HTMLElement>(".page");
         if (sheet && page) return { left: page.getBoundingClientRect().left, width: page.offsetWidth, marginLeft: 0, marginRight: 0 };
+        // In sheets the editor spans the sheet and its config's margins bound the column; without, the page's padding.
+        const side = pageSides(fig);
         const style = page ? getComputedStyle(page) : null;
+        const l = side?.left ?? 0;
+        const r = side?.right ?? 0;
         return {
-          left: dom.getBoundingClientRect().left,
-          width: dom.clientWidth,
-          marginLeft: parseFloat(style?.paddingLeft ?? "") || 0,
-          marginRight: parseFloat(style?.paddingRight ?? "") || 0,
+          left: dom.getBoundingClientRect().left + l,
+          width: dom.clientWidth - l - r,
+          marginLeft: side ? l : parseFloat(style?.paddingLeft ?? "") || 0,
+          marginRight: side ? r : parseFloat(style?.paddingRight ?? "") || 0,
         };
       };
       /** A width in % of the text column as % of the sheet, or back. */
@@ -605,7 +610,7 @@ export const Figure = Node.create({
         const move = (ev: PointerEvent) => {
           const signed = start + dir * (ev.clientX - x0) * factor;
           flip = signed < 0 ? !flip0 : flip0;
-          width = Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, (Math.abs(signed) / col.width) * 100)) * 10) / 10;
+          width = Math.round(Math.min(free ? MAX_WIDTH : 100, Math.max(MIN_WIDTH, (Math.abs(signed) / col.width) * 100)) * 10) / 10;
           const px = (width / 100) * col.width;
           // Grows away from the fixed edge on whichever side of it the pointer is.
           if (free) x = (side === "right") === signed >= 0 ? fixed : fixed - px;
@@ -670,7 +675,7 @@ export const Figure = Node.create({
           if (side === "r") crop.r = clamp(c0.r - dx / fullW, 0.9 - c0.l);
           if (side === "t") crop.t = clamp(c0.t + dy / fullH, 0.9 - c0.b);
           if (side === "b") crop.b = clamp(c0.b - dy / fullH, 0.9 - c0.t);
-          width = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, (width0 * (1 - crop.l - crop.r)) / fw0));
+          width = Math.min(free ? MAX_WIDTH : 100, Math.max(MIN_WIDTH, (width0 * (1 - crop.l - crop.r)) / fw0));
           if (free && edge === "l") x = x0 + (crop[side] - c0[side]) * fullW;
           const kept = crop.t + crop.r + crop.b + crop.l > 0 ? crop : null;
           live = { crop: kept, width: Math.round(width * 10) / 10, x: Math.round(x) };

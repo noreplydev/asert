@@ -2,7 +2,7 @@ import { Extension } from "@tiptap/core";
 import { NodeSelection, Plugin } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { type Crop, NO_CROP } from "./htmlFigure";
-import { SHEET, pageMargins } from "./pagination";
+import { SHEET, columnAt, pageMargins } from "./pagination";
 
 /**
  * Pasted images live in the document as figures carrying a data URL: the document is a single
@@ -167,7 +167,7 @@ function insertImage(view: EditorView, src: string, ratio: number, naturalWidth:
   const { state } = view;
   const type = state.schema.nodes.figure;
   const dom = view.dom as HTMLElement;
-  const column = dom.clientWidth;
+  const column = columnAt(view, state.selection.from);
   const margins = pageMargins(dom);
   // Screenshots come at device pixels; show them at the size they had on screen, never taller than a sheet.
   const shown = Math.min(naturalWidth / (window.devicePixelRatio || 1), (SHEET - margins.top - margins.bottom) * ratio);

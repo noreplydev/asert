@@ -339,6 +339,23 @@ button:disabled {
   isolation: isolate;
 }
 
+/*
+ * Laid out in sheets (pagination.ts), the editor spans the whole sheet and each block sits within its sheet's
+ * margins, `--page-l`/`--page-r` from that sheet's config. What has none yet (widgets, a block just typed) takes the
+ * document's.
+ */
+.page[data-sheets] {
+  --page-l: var(--m-left);
+  --page-r: var(--m-right);
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.page[data-sheets] .doc-content > :not(figure, .page-gap) {
+  margin-left: var(--page-l);
+  margin-right: var(--page-r);
+}
+
 .page-bgs > div {
   position: absolute;
   left: 0;
@@ -386,8 +403,8 @@ button:disabled {
 .page-strips .page-gap-strip,
 .page-strips .page-first {
   position: absolute;
-  left: calc(-1 * var(--m-left) - 1px);
-  right: calc(-1 * var(--m-right) - 1px);
+  left: -1px;
+  right: -1px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -460,29 +477,26 @@ button:disabled {
   margin-top: 0;
 }
 
-/* A block on a sheet with its own side margins (pagination.ts): its column moves in, or out, by the difference. */
-.doc-content > [data-sheet-x]:not(figure) {
-  margin-left: var(--sheet-l);
-  margin-right: var(--sheet-r);
-}
-
 /* Generated drawings: the SVG's viewBox sets the shape; width, alignment and position come from the figure. */
+/* In flow its width is a share of its sheet's column, never past it. */
 .doc-content figure[data-figure] {
+  --fig-col: calc(100% - var(--page-l, 0px) - var(--page-r, 0px));
+  --fig-size: min(var(--fig-col), var(--fig-col) * var(--fig-k, 1));
   position: relative;
-  width: var(--fig-w, 100%);
-  /* Not auto: a figure wider than the column must still centre, spilling evenly past both edges. Its sheet's own side margins move that column. */
-  margin: 1.2em 0 1.2em calc(var(--sheet-l, 0px) + (100% - var(--sheet-l, 0px) - var(--sheet-r, 0px) - var(--fig-w, 100%)) / 2);
+  width: var(--fig-size);
+  /* Not auto: a figure wider than the column must still centre, spilling evenly past both edges. */
+  margin: 1.2em 0 1.2em calc(var(--page-l, 0px) + (var(--fig-col) - var(--fig-size)) / 2);
   padding: 0;
   /* A drawing is one object: a text selection running across it shouldn't light up its labels. */
   user-select: none;
 }
 
 .doc-content figure[data-figure][data-align="left"] {
-  margin-left: var(--sheet-l, 0px);
+  margin-left: var(--page-l, 0px);
 }
 
 .doc-content figure[data-figure][data-align="right"] {
-  margin-left: calc(100% - var(--sheet-r, 0px) - var(--fig-w, 100%));
+  margin-left: calc(100% - var(--page-r, 0px) - var(--fig-size));
 }
 
 /* Box styling from the inspector sits on the SVG itself, so the editor, print and export share one box. */
@@ -513,12 +527,12 @@ button:disabled {
 /* Wrapped: floated to one side, the following text flows around it. */
 .doc-content figure[data-figure][data-wrap] {
   float: left;
-  margin: 0.35em 1.6em 0.8em var(--sheet-l, 0px);
+  margin: 0.35em 1.6em 0.8em var(--page-l, 0px);
 }
 
 .doc-content figure[data-figure][data-wrap][data-align="right"] {
   float: right;
-  margin: 0.35em var(--sheet-r, 0px) 0.8em 1.6em;
+  margin: 0.35em var(--page-r, 0px) 0.8em 1.6em;
 }
 
 /* Free: a zero-height anchor in the text, the drawing floating over it at its offset. */
@@ -528,10 +542,14 @@ button:disabled {
   margin: 0;
 }
 
-/* Its box is the whole sheet, out over the margins: as on paper, margins never move or resize it. */
+/* Its box is the whole sheet: as on paper, margins never move or resize it. Without sheets it reaches out over them. */
 .doc-content figure[data-figure][data-free][data-on-sheet] {
   width: auto;
   margin: 0 calc(-1 * var(--m-right)) 0 calc(-1 * var(--m-left));
+}
+
+.page[data-sheets] .doc-content figure[data-figure][data-free][data-on-sheet] {
+  margin: 0;
 }
 
 .doc-content figure[data-free] > svg,
@@ -902,7 +920,7 @@ figure[data-align="right"] .fig-handle.right {
  * Borders and fill live on the cells, not the <table>, so a page-break row leaves the sheet margins clean.
  */
 .doc-content table {
-  width: 100%;
+  width: calc(100% - var(--page-l, 0px) - var(--page-r, 0px));
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;

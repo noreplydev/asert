@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DEFAULT_MARGINS, MIN_BODY_MM, type Margins, PAGE_MM, type Side, formatCm, marginVars } from "../lib/margins";
-import { MM, SHEET, STRIDE, previewSheetMargins, setSheetMargins, sheetMargins } from "../lib/pagination";
+import { MM, type PageConfig, SHEET, STRIDE, pageConfigs, previewSheetMargins, setSheetMargins } from "../lib/pagination";
 
 const OPPOSITE: Record<Side, Side> = { top: "bottom", bottom: "top", left: "right", right: "left" };
 const onX = (side: Side) => side === "left" || side === "right";
@@ -250,7 +250,7 @@ export function Rulers({ margins, onChange, children }: Props) {
 function SheetRulers({ page, defaults }: { page: HTMLElement; defaults: Margins }) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [sheets, setSheets] = useState(1);
-  const [own, setOwn] = useState<(Margins | null)[]>([]);
+  const [pages, setPages] = useState<PageConfig[]>([]);
   const [hot, setHot] = useState<Mark | null>(null);
   const [drag, setDrag] = useState<(Mark & { value: number }) | null>(null);
 
@@ -259,9 +259,9 @@ function SheetRulers({ page, defaults }: { page: HTMLElement; defaults: Margins 
     let editor: Editor | null = null;
     let retry = 0;
     const read = () => {
-      const own = editor ? sheetMargins(editor.view) : [];
-      setOwn(own);
-      setSheets(Math.max(1, own.length));
+      const pages = editor ? pageConfigs(editor.view) : [];
+      setPages(pages);
+      setSheets(Math.max(1, pages.length));
     };
     const find = () => {
       editor = (page.querySelector(".ProseMirror") as (HTMLElement & { editor?: Editor }) | null)?.editor ?? null;
@@ -277,7 +277,7 @@ function SheetRulers({ page, defaults }: { page: HTMLElement; defaults: Margins 
     };
   }, [page]);
 
-  const at = (sheet: number) => own[sheet] ?? defaults;
+  const at = (sheet: number) => pages[sheet].margins;
   const apply = (sheet: number, m: Margins) => editor && setSheetMargins(editor.view, sheet, m);
 
   function measure(side: Side, sheet: number, x: number, y: number): number {
@@ -374,7 +374,7 @@ function SheetRulers({ page, defaults }: { page: HTMLElement; defaults: Margins 
   return (
     <div className="page-rulers pointer-events-none absolute inset-0 z-3 max-[900px]:hidden print:hidden" aria-hidden={!editor}>
       {Array.from({ length: sheets }, (_, i) => {
-        if (!own[i]) return null;
+        if (!pages[i]?.custom) return null;
         const showX = shown?.sheet === i && onX(shown.side);
         const showY = shown?.sheet === i && !onX(shown.side);
         return (
