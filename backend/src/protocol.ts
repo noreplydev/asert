@@ -1,8 +1,14 @@
 // Mirror of web/src/lib/protocol.ts: change both or the editor and the API drift apart.
 
-/** A PDF the user attached to the prompt as source material. */
+/** What can be attached as source material. */
+export const REFERENCE_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+export type ReferenceType = (typeof REFERENCE_TYPES)[number];
+
+/** A file the user attached to the prompt as source material: a PDF or an image. */
 export interface Reference {
   name: string;
+  /** Absent is a PDF, as every reference was before images. */
+  type?: ReferenceType;
   /** Base64 of the file, without the data: prefix. */
   data: string;
 }

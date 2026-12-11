@@ -1,13 +1,13 @@
 import { ArrowUp, Check, FileText } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Reference } from "../lib/protocol";
-import { AttachButton, AttachmentRow, useAttachments, useFileDrop } from "./attachments";
+import { AttachButton, AttachmentRow, pasteFiles, useAttachments, useFileDrop } from "./attachments";
 import { PROMPT } from "./InlinePrompt";
 
 export interface ChatTurn {
   role: "user" | "assistant";
   text: string;
-  /** Names of the PDFs sent with this message. */
+  /** Names of the files sent with this message. */
   files?: string[];
   /** The reply is still streaming; `editing` once it has started writing changes to the document. */
   pending?: boolean;
@@ -34,7 +34,7 @@ interface Props {
   scope: string;
   targeted: boolean;
   busy: boolean;
-  /** Bytes of the PDFs already in the conversation: new ones share the same cap. */
+  /** Bytes of the files already in the conversation: new ones share the same cap. */
   usedBytes: number;
   onSend: (text: string, references: Reference[]) => void;
   /** Suggestions still waiting for review, by the request that placed them. */
@@ -70,7 +70,7 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
 
   const send = (message = text) => {
     if (!message.trim() || busy || files.reading) return;
-    onSend(message.trim(), files.refs.map(({ name, data }) => ({ name, data })));
+    onSend(message.trim(), files.refs.map(({ size: _, ...ref }) => ref));
     setText("");
     files.clear();
   };
@@ -183,6 +183,7 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
               placeholder="Ask or request a change…"
               aria-label="Message to the AI"
               onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => pasteFiles(e, (pasted) => void files.attach(pasted))}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();

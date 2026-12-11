@@ -195,7 +195,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   const [chat, setChat] = useState<ChatTurn[]>([]);
   const chatRef = useRef(chat);
   chatRef.current = chat;
-  /** Every PDF dropped into this conversation: each turn sends them all, so later questions can still read them. */
+  /** Every file attached in this conversation: each turn sends them all, so later questions can still read them. */
   const chatRefs = useRef<Reference[]>([]);
 
   const pending = suggestions.hunks.filter((h) => !h.streaming);

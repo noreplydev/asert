@@ -2,7 +2,7 @@ import type { IncomingMessage } from "node:http";
 import type { Request, Response } from "express";
 import type { User } from "./db/storage.ts";
 import { type Model, ReplyError } from "./model.ts";
-import type { EditRequest, Reference, StreamEvent } from "./protocol.ts";
+import { type EditRequest, REFERENCE_TYPES, type Reference, type StreamEvent } from "./protocol.ts";
 import type { Quota } from "./quota.ts";
 
 export const BLOCK_FORMAT = `The document is HTML with exactly one top-level block element per line: <p>, <h1>-<h3>, <ul>, <ol>, <ul data-type="taskList">, <blockquote>, <pre><code>, <hr>, <table>. Empty <p data-page-fill=""></p> lines are page padding, not spacing: the run of them after a page's content is the blank rest of that page, one line per line of space left, and what follows starts on a new page; one is enough to start a new page and the editor sizes it. Empty <p data-page-fill="top"></p> lines are space above a page's content, pushing it down. To centre a page's content vertically, put a single data-page-fill="top" line just before it, in place of any top lines already there, and leave the padding after it alone: the editor grows that line until the content sits in the middle. To move content down or up, add or remove top lines. A block may carry data-page-bg="#rrggbb": the page it starts on has that background colour. To colour a page, put it on that page's first block (padding lines count) and on no other block of the page. Tables are written as <table><tbody><tr><th><p>…</p></th>…</tr><tr><td><p>…</p></td>…</tr></tbody></table>: a first row of <th> header cells when the columns have names, every row with the same number of cells, each cell's content inside <p>, the whole table on one line. A cell may carry style="background-color: …"; the <table> may carry style with --table-bg, --table-border (colour) and --table-border-width, data-outline="none" to drop its outer edge, and data-lines="horizontal", "vertical" or "none" to draw only those lines between cells. Use a table when the instruction asks for one or the content is a comparison or a set of items sharing the same fields. Inline formatting uses <strong>, <em>, <u>, <s>, <code>, <a href>, <mark>, and <span style> for color, font family and font size (pt). Any Google Fonts family works, written with a generic fallback: font-family: "Playfair Display", serif. Write your output in the same format: one top-level block per line, never split a block across lines, no other tags.`;
@@ -66,12 +66,18 @@ function isEditRequest(v: unknown): v is EditRequest {
   return typeof s.start === "number" && typeof s.end === "number" && s.start <= s.end;
 }
 
-/** Absent is valid; anything else must be a list of named base64 strings. */
+/** Absent is valid; anything else must be a list of named base64 strings of a type that can be attached. */
 function readReferences(body: unknown): Reference[] | null {
   const refs = (body as { references?: unknown }).references;
   if (refs === undefined) return [];
   if (!Array.isArray(refs)) return null;
-  const ok = refs.every((r) => typeof r?.name === "string" && typeof r?.data === "string" && /^[A-Za-z0-9+/]+=*$/.test(r.data));
+  const ok = refs.every(
+    (r) =>
+      typeof r?.name === "string" &&
+      typeof r?.data === "string" &&
+      /^[A-Za-z0-9+/]+=*$/.test(r.data) &&
+      (r.type === undefined || (REFERENCE_TYPES as readonly unknown[]).includes(r.type)),
+  );
   return ok ? (refs as Reference[]) : null;
 }
 

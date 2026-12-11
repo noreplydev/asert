@@ -1,7 +1,7 @@
 import { ArrowUp, TextSelect, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Reference } from "../lib/protocol";
-import { AttachButton, AttachmentRow, DIM, useAttachments, useFileDrop } from "./attachments";
+import { AttachButton, AttachmentRow, DIM, pasteFiles, useAttachments, useFileDrop } from "./attachments";
 
 export interface Quick {
   label: string;
@@ -84,7 +84,7 @@ export function InlinePrompt({ top, scope, targeted, placeholder, quick = EDIT_Q
 
   const submit = (text: string) => {
     const instruction = text.trim();
-    if (instruction && !reading) onSubmit(instruction, refs.map(({ name, data }) => ({ name, data })));
+    if (instruction && !reading) onSubmit(instruction, refs.map(({ size: _, ...ref }) => ref));
   };
 
   return (
@@ -105,6 +105,7 @@ export function InlinePrompt({ top, scope, targeted, placeholder, quick = EDIT_Q
           rows={1}
           value={value}
           onChange={(e) => setValue(e.target.value)}
+          onPaste={(e) => pasteFiles(e, (files) => void attach(files))}
           placeholder={
             placeholder ?? (targeted ? "What should change in the selection?" : "Ask for a change to the document…")
           }

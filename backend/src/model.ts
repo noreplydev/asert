@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import Anthropic from "@anthropic-ai/sdk";
-import type { Reference } from "./protocol.ts";
+import type { Reference, ReferenceType } from "./protocol.ts";
 
 const MODEL = "claude-opus-5-5";
 
@@ -23,7 +23,15 @@ export interface Model {
 }
 
 const REFERENCE_NOTE =
-  "The attached PDFs are reference material the user gave with this instruction. Draw facts, data, wording or style from them as the instruction asks; the document's format rules still apply, so never copy their layout or page furniture, and never mention them unless asked.";
+  "The attached files (PDFs, images) are reference material the user gave with this instruction. Draw facts, data, wording or style from them as the instruction asks; the document's format rules still apply, so never copy their layout or page furniture, and never mention them unless asked.";
+
+const EXTENSION: Record<ReferenceType, string> = {
+  "application/pdf": "pdf",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+};
 
 /** A failure that is about the reply itself, so the person can act on it; anything else is ours to log, not theirs to read. */
 export class ReplyError extends Error {}
@@ -34,18 +42,16 @@ const DECLINED = "The AI declined the request.";
 export function createApiModel(apiKey: string | undefined): Model {
   let client: Anthropic | undefined;
 
-  /** References go before the prompt, the last one cached: asking again with the same PDFs reuses them. */
+  /** References go before the prompt, the last one cached: asking again with the same files reuses them. */
   const userContent = (prompt: string, refs: Reference[]): string | Anthropic.Beta.BetaContentBlockParam[] =>
     refs.length
       ? [
-          ...refs.map(
-            (r, i): Anthropic.Beta.BetaRequestDocumentBlock => ({
-              type: "document",
-              source: { type: "base64", media_type: "application/pdf", data: r.data },
-              title: r.name,
-              ...(i === refs.length - 1 && { cache_control: { type: "ephemeral" } }),
-            }),
-          ),
+          ...refs.map((r, i): Anthropic.Beta.BetaContentBlockParam => {
+            const cache = i === refs.length - 1 ? { cache_control: { type: "ephemeral" as const } } : {};
+            return r.type && r.type !== "application/pdf"
+              ? { type: "image", source: { type: "base64", media_type: r.type, data: r.data }, ...cache }
+              : { type: "document", source: { type: "base64", media_type: "application/pdf", data: r.data }, title: r.name, ...cache };
+          }),
           { type: "text", text: `${REFERENCE_NOTE}\n\n${prompt}` },
         ]
       : prompt;
@@ -108,10 +114,10 @@ export function createCliModel(command: string): Model {
 
   return {
     async generate({ system, prompt, references, maxTokens, onText, signal }) {
-      // Its own empty folder: the CLI reads its working directory, and the PDFs are handed over there.
+      // Its own empty folder: the CLI reads its working directory, and the files are handed over there.
       const dir = await mkdtemp(join(tmpdir(), "asert-ai-"));
       try {
-        const names = references.map((_r, i) => `reference-${i + 1}.pdf`);
+        const names = references.map((r, i) => `reference-${i + 1}.${EXTENSION[r.type ?? "application/pdf"]}`);
         await Promise.all(references.map((r, i) => writeFile(join(dir, names[i]), Buffer.from(r.data, "base64"))));
         const input = references.length
           ? `${REFERENCE_NOTE} They are in the working directory: ${names.map((n, i) => `${n} ("${references[i].name}")`).join(", ")}. Read them before answering.\n\n${prompt}`
@@ -169,7 +175,7 @@ export function createCliModel(command: string): Model {
             continue;
           }
           if (e.type === "system" && e.subtype === "init" && e.model) model = e.model;
-          // With PDFs it may talk before reading them; only the final answer (in `result`) is the reply.
+          // With files it may talk before reading them; only the final answer (in `result`) is the reply.
           else if (e.type === "stream_event" && !references.length && e.event.delta?.type === "text_delta") onText(e.event.delta.text ?? "");
           else if (e.type === "result") result = e;
         }
