@@ -2,7 +2,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { type Margins, formatMargins, parseMargins, sameMargins } from "./margins";
-import { SETTING_META } from "./pageSettings";
+import { LOCK_META, SETTING_META } from "./pageSettings";
 import { suggestionsKey } from "./suggestions";
 
 /** Geometry in CSS px; must match `.page` (210 × 297 mm) in styles.css. */
@@ -47,6 +47,7 @@ export interface PageConfig {
   margins: Margins;
   bg: string | null;
   custom: boolean;
+  locked: boolean;
 }
 
 /** A top-level block and the side margins of the sheet it starts on, mm. */
@@ -103,6 +104,8 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
   const base = defaultMargins(dom);
   const own: (Margins | null)[] = [];
   const bgs: (string | null)[] = [];
+  const locks: boolean[] = [];
+  let prevLocked = false;
   const mm = (k: number) => (sheets[k]?.custom ? sheets[k].margins : base);
   /** Where the editor's own top sits: sheet 0's text, which the page's padding is set to. */
   const t0 = mm(0).top * MM;
@@ -219,10 +222,18 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
     const firstOnPage = top - textTop(page) < 1;
 
     const crosses = bottom > pageEnd + 0.5 || top >= pageEnd;
+    const node = side === AFTER_WIDGETS && pos !== undefined ? view.state.doc.nodeAt(pos) : null;
+    // A locked page is its own sheet: what comes before or after it never shares one, so nothing on it moves.
+    const lockEdge = !!node && !!node.attrs.pageLocked !== prevLocked;
+    if (node) prevLocked = !!node.attrs.pageLocked;
+    if (lockEdge) {
+      closePad();
+      afterFill = false;
+    }
     let fill = side === AFTER_WIDGETS && pos !== undefined && el.matches(FILL);
     // Padding opening a sheet that nothing padded before it is space above that sheet's content, however it is marked:
     // read as a break it would send the content on to the next sheet and leave this one empty.
-    if (fill && (leading || (!pad && firstOnPage && !afterFill))) {
+    if (fill && (leading || (!pad && (firstOnPage || lockEdge) && !afterFill))) {
       leading = true;
       fill = false;
     } else if (side === AFTER_WIDGETS) {
@@ -247,7 +258,7 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
       closePad();
     }
     const table = el.tagName === "TABLE" && side === AFTER_WIDGETS && pos !== undefined;
-    const broken = afterFill && !fill && side === AFTER_WIDGETS;
+    const broken = (afterFill && !fill && side === AFTER_WIDGETS) || lockEdge;
     if (broken) afterFill = false;
 
     const gapsBefore = gaps.length;
@@ -267,10 +278,10 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
     }
     if (side === AFTER_WIDGETS && pos !== undefined) {
       sides.push({ pos, page: start });
-      const node = view.state.doc.nodeAt(pos);
       const m = parseMargins(node?.attrs.pageMargins);
       if (m) own[start] ??= m;
       if (node?.attrs.pageBg) bgs[start] ??= node.attrs.pageBg;
+      if (node?.attrs.pageLocked) locks[start] = true;
     }
     prevBottom = rect.bottom - origin + shift;
     prevMarginBottom = mb;
@@ -300,7 +311,7 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
   }
   const count = pageAt(Math.max(end - 1, 0)) + 1;
   if (preview) own[preview.sheet] = preview.margins;
-  const pages = Array.from({ length: count }, (_, k): PageConfig => ({ margins: own[k] ?? base, bg: bgs[k] ?? null, custom: !!own[k] }));
+  const pages = Array.from({ length: count }, (_, k): PageConfig => ({ margins: own[k] ?? base, bg: bgs[k] ?? null, custom: !!own[k], locked: !!locks[k] }));
   return {
     gaps,
     folded,
@@ -334,7 +345,8 @@ function settle(view: EditorView, pages: PageConfig[], preview?: Preview) {
 }
 
 const samePages = (a: PageConfig[], b: PageConfig[]) =>
-  a.length === b.length && a.every((p, k) => p.custom === b[k].custom && p.bg === b[k].bg && sameMargins(p.margins, b[k].margins));
+  a.length === b.length &&
+  a.every((p, k) => p.custom === b[k].custom && p.locked === b[k].locked && p.bg === b[k].bg && sameMargins(p.margins, b[k].margins));
 
 const sameSides = (a: Side[], b: Side[]) =>
   a.length === b.length && a.every((s, k) => s.pos === b[k].pos && s.left === b[k].left && s.right === b[k].right);
@@ -433,6 +445,23 @@ function setSheetSetting(view: EditorView, sheet: number, attr: "pageBg" | "page
   if (tr.docChanged) view.dispatch(tr.setMeta(SETTING_META, true));
 }
 
+/**
+ * Locks or unlocks every block starting on a sheet. Locking also pins the margins it has now on it, so the document's
+ * changing can't reflow it; unlocking drops them again where they're the document's.
+ */
+export function setSheetLocked(view: EditorView, sheet: number, locked: boolean) {
+  const blocks = blocksBySheet(view).filter((b) => b.sheet === sheet);
+  const config = pageConfigs(view)[sheet];
+  if (!blocks.length || !config) return;
+  const tr = view.state.tr;
+  for (const b of blocks) tr.setNodeAttribute(b.pos, "pageLocked", locked);
+  const base = defaultMargins(view.dom as HTMLElement);
+  const carrier = blocks.find((b) => view.state.doc.nodeAt(b.pos)?.attrs.pageMargins)?.pos ?? blocks[0].pos;
+  if (locked && !config.custom) tr.setNodeAttribute(carrier, "pageMargins", formatMargins(config.margins));
+  if (!locked && config.custom && sameMargins(config.margins, base)) tr.setNodeAttribute(carrier, "pageMargins", null);
+  view.dispatch(tr.setMeta(LOCK_META, true).setMeta(SETTING_META, true));
+}
+
 /** Paints a sheet's background without touching the document, until the next layout redraws it from there. */
 export function previewSheetBackground(view: EditorView, sheet: number, color: string) {
   const layer = view.dom.closest(".page")?.querySelector<HTMLElement>(":scope > .page-bgs");
@@ -517,7 +546,11 @@ const clipFigures = (view: EditorView, sheets: boolean) => {
  * The bands between sheets, in a layer over the text column rather than inside the gaps: a block
  * taller than a sheet crosses a boundary with no gap there, and its sheets must still read as A4.
  */
-function drawStrips(dom: HTMLElement, pages: number) {
+const LOCK_ICON = (open: boolean) =>
+  `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="${open ? "M7 11V7a5 5 0 0 1 9.9-1" : "M7 11V7a5 5 0 0 1 10 0v4"}"/></svg>`;
+
+function drawStrips(dom: HTMLElement, configs: PageConfig[]) {
+  const pages = configs.length;
   const page = dom.closest<HTMLElement>(".page");
   if (!page) return;
   let layer = page.querySelector<HTMLElement>(":scope > .page-strips");
@@ -544,8 +577,23 @@ function drawStrips(dom: HTMLElement, pages: number) {
       label.className = "page-label";
       label.dataset.page = String(k + 1);
       label.textContent = `Page ${k + 1}`;
-      band.append(label);
+      const lock = document.createElement("button");
+      lock.type = "button";
+      lock.className = "page-lock";
+      lock.dataset.page = String(k + 1);
+      const tag = document.createElement("span");
+      tag.className = "page-tag";
+      tag.append(label, lock);
+      band.append(tag);
       layer.append(band);
+    }
+    const lock = band.querySelector<HTMLElement>(".page-lock")!;
+    const locked = configs[k].locked;
+    if (lock.getAttribute("aria-pressed") !== String(locked)) {
+      lock.setAttribute("aria-pressed", String(locked));
+      lock.title = locked ? `Unlock page ${k + 1}` : `Lock page ${k + 1}`;
+      lock.setAttribute("aria-label", lock.title);
+      lock.innerHTML = LOCK_ICON(!locked);
     }
     band.style.top = `${k ? (k - 1) * STRIDE + body + margin.bottom : -margin.top - GAP}px`;
     band.style.height = `${GAP}px`;
@@ -628,7 +676,7 @@ export const Pagination = Extension.create({
               page?.removeAttribute("data-sheets");
               // One column, no sheets: nobody's margins but the screen's.
               if (laidOut || current?.sides.length || sheets.length) view.dispatch(view.state.tr.setMeta(key, { gaps: [], folded: [], sides: [], pages: [] }));
-              drawStrips(dom, 0);
+              drawStrips(dom, []);
               drawBackgrounds(dom, []);
               clipFigures(view, false);
               return;
@@ -669,7 +717,7 @@ export const Pagination = Extension.create({
             if (page && page.style.paddingTop !== padding) page.style.paddingTop = padding;
             page?.setAttribute("data-sheets", "");
             dom.style.minHeight = `${height}px`;
-            drawStrips(dom, pages.length);
+            drawStrips(dom, pages);
             const changed = gaps.length || folded.length || !sameSides(sides, none.sides) || !samePages(pages, sheets);
             if (changed) view.dispatch(view.state.tr.setMeta(key, { gaps, folded, sides, pages }));
             drawBackgrounds(dom, pages.map((p) => p.bg));
@@ -705,6 +753,13 @@ export const Pagination = Extension.create({
             }
           }
           // Top and bottom margins are inline variables on an ancestor and don't resize the editor.
+          const toggleLock = (e: MouseEvent) => {
+            const lock = (e.target as Element).closest<HTMLElement>(".page-lock");
+            if (!lock || !view.editable) return;
+            setSheetLocked(view, Number(lock.dataset.page) - 1, lock.getAttribute("aria-pressed") !== "true");
+          };
+          const sheetHost = dom.closest<HTMLElement>(".page");
+          sheetHost?.addEventListener("click", toggleLock);
           const restyle = new MutationObserver(schedule);
           const owner = dom.closest("[data-margins]") ?? dom.closest(".page");
           if (owner) restyle.observe(owner, { attributes: true, attributeFilter: ["style"] });
@@ -727,6 +782,7 @@ export const Pagination = Extension.create({
               clearTimeout(fallback);
               resize.disconnect();
               restyle.disconnect();
+              sheetHost?.removeEventListener("click", toggleLock);
               window.removeEventListener("resize", schedule);
               document.fonts?.removeEventListener("loadingdone", schedule);
               dom.closest(".page")?.querySelector(":scope > .page-strips")?.remove();

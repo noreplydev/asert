@@ -263,9 +263,11 @@ export const Figure = Node.create({
     ];
   },
 
-  renderHTML({ node }) {
+  renderHTML({ node, HTMLAttributes }) {
     const fig = document.createElement("figure");
     fig.setAttribute("data-figure", "");
+    // The page's settings and lock (pageSettings.ts) ride on any block, a figure included.
+    for (const [k, v] of Object.entries(HTMLAttributes)) if (k.startsWith("data-page-")) fig.setAttribute(k, String(v));
     if (node.attrs.prompt) fig.setAttribute("data-prompt", node.attrs.prompt);
     applyLayout(fig, node.attrs);
     // HTML stays an inert attribute in the document; only the sandboxed frame ever runs it.

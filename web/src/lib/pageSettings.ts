@@ -1,13 +1,53 @@
 import { Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Mapping } from "@tiptap/pm/transform";
-import { Plugin, type Transaction } from "@tiptap/pm/state";
+import { type EditorState, Plugin, type Transaction } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { formatMargins, parseMargins } from "./margins";
 import { suggestionsKey } from "./suggestions";
 
 const SETTINGS = ["pageBg", "pageMargins"] as const;
 /** On a transaction that sets or clears page settings on purpose: nothing to carry over. */
 export const SETTING_META = "pageSetting";
+/** On the transaction locking or unlocking a page: the one change a locked block takes. */
+export const LOCK_META = "pageLock";
+
+/** Top-level blocks of a locked page, by position. */
+function lockedRanges(doc: PMNode): [number, number][] {
+  const out: [number, number][] = [];
+  doc.forEach((node, pos) => node.attrs.pageLocked && out.push([pos, pos + node.nodeSize]));
+  return out;
+}
+
+/** Whether a step touches a locked block: inside it, or the block itself. Edges stay open, so text can go beside it. */
+function touchesLock(tr: Transaction): boolean {
+  return tr.steps.some((step, i) => {
+    const locked = lockedRanges(tr.docs[i]);
+    if (!locked.length) return false;
+    // Mark and attribute steps map no positions: their own range says where they act.
+    const s = step as unknown as { from?: number; to?: number; pos?: number };
+    const from = s.from ?? s.pos;
+    const to = s.to ?? (s.pos === undefined ? undefined : s.pos + 1);
+    if (from === undefined || to === undefined) return false;
+    return locked.some(([a, b]) => (from === to ? from > a && from < b : from < b && to > a));
+  });
+}
+
+/**
+ * A locked page's blocks take no edit, from typing to the layout's own padding fixes, and no pointer: their drawings
+ * and tables can't be dragged either. Only locking or unlocking (`LOCK_META`) gets through.
+ */
+const lockPages = new Plugin({
+  filterTransaction: (tr) => !tr.docChanged || !!tr.getMeta(LOCK_META) || !touchesLock(tr),
+  props: {
+    decorations: (state: EditorState) => {
+      const ranges = lockedRanges(state.doc);
+      return ranges.length
+        ? DecorationSet.create(state.doc, ranges.map(([a, b]) => Decoration.node(a, b, { contenteditable: "false", class: "page-locked" })))
+        : DecorationSet.empty;
+    },
+  },
+});
 
 /** Whether a step rewrote the whole document, as loading one does: its old blocks have no successor. */
 const replacesAll = (tr: Transaction) =>
@@ -97,11 +137,18 @@ export const PageSettings = Extension.create({
             },
             renderHTML: (attrs) => (attrs.pageMargins ? { "data-page-margins": attrs.pageMargins } : {}),
           },
+          // On every block of the page, not one carrier: what is locked is that content, wherever it lands.
+          pageLocked: {
+            default: false,
+            keepOnSplit: false,
+            parseHTML: (el) => el.hasAttribute("data-page-locked"),
+            renderHTML: (attrs) => (attrs.pageLocked ? { "data-page-locked": "" } : {}),
+          },
         },
       },
     ];
   },
   addProseMirrorPlugins() {
-    return [keepSettings];
+    return [keepSettings, lockPages];
   },
 });

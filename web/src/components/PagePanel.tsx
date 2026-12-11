@@ -93,33 +93,36 @@ export function PagePanel({ editor }: { editor: Editor }) {
       style={pos ?? { visibility: "hidden", top: 0, left: 0 }}
     >
       <header className={FP.head}>{pagePanelText.page(page)}</header>
-      <div className={FP.section}>
-        <Wide label={pagePanelText.background}>
-          <Swatches
-            colors={BACKGROUNDS}
-            value={bg}
-            onPreview={(c) => previewSheetBackground(editor.view, sheet, c)}
-            onChange={(c) => setSheetBackground(editor.view, sheet, c)}
-          />
-        </Wide>
-      </div>
-      <div className={FP.section}>
-        {/* Custom starts from the document's margins; the sheet's own rulers then set it. */}
-        <Wide label={pagePanelText.margins}>
-          <div className={FP.segmented}>
-            {[false, true].map((on) => (
-              <button
-                key={String(on)}
-                type="button"
-                className={FP.option(custom === on)}
-                aria-pressed={custom === on}
-                onClick={() => custom !== on && setSheetMargins(editor.view, sheet, on ? defaultMargins(editor.view.dom) : null)}
-              >
-                {on ? pagePanelText.customMargins : pagePanelText.documentMargins}
-              </button>
-            ))}
-          </div>
-        </Wide>
+      {/* A locked page's settings are frozen with its content. */}
+      <div inert={!!config?.locked} className={config?.locked ? "opacity-40" : ""}>
+        <div className={FP.section}>
+          <Wide label={pagePanelText.background}>
+            <Swatches
+              colors={BACKGROUNDS}
+              value={bg}
+              onPreview={(c) => previewSheetBackground(editor.view, sheet, c)}
+              onChange={(c) => setSheetBackground(editor.view, sheet, c)}
+            />
+          </Wide>
+        </div>
+        <div className={FP.section}>
+          {/* Custom starts from the document's margins; the sheet's own rulers then set it. */}
+          <Wide label={pagePanelText.margins}>
+            <div className={FP.segmented}>
+              {[false, true].map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  className={FP.option(custom === on)}
+                  aria-pressed={custom === on}
+                  onClick={() => custom !== on && setSheetMargins(editor.view, sheet, on ? defaultMargins(editor.view.dom) : null)}
+                >
+                  {on ? pagePanelText.customMargins : pagePanelText.documentMargins}
+                </button>
+              ))}
+            </div>
+          </Wide>
+        </div>
       </div>
     </div>,
     document.body,

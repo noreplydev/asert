@@ -25,7 +25,7 @@ function isFill(html: string): boolean {
 }
 
 /** Attributes that make a line its page's settings. */
-const SETTINGS = /\bdata-page-(bg|margins)\b/;
+const SETTINGS = /\bdata-page-(bg|margins|locked)\b/;
 
 /** A text block with nothing in it (`<p></p>`, `<h2><br></h2>`). Rules, other void blocks, page padding and a line carrying its page's background aren't blank. */
 export function isBlank(html: string): boolean {

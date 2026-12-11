@@ -416,9 +416,20 @@ button:disabled {
   color: var(--faint);
 }
 
+/* Beside the sheet, not over it: a sheet's own rulers fill the band. */
+.page-strips .page-tag {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 10px);
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
 .page-strips .page-label {
   pointer-events: auto;
-  margin-right: -4px;
   padding: 3px 4px;
   border: 0;
   background: transparent;
@@ -428,6 +439,37 @@ button:disabled {
   color: inherit;
   cursor: pointer;
   transition: color 0.15s ease;
+}
+
+/* Faint until hovered, dark while the page is locked. */
+.page-strips .page-lock {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.page-strips .page-lock:hover {
+  background: var(--hover);
+}
+
+.page-strips .page-lock:hover,
+.page-strips .page-lock[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+/* A locked page's blocks (pageSettings.ts): no caret, no pointer, so its drawings and tables can't be dragged. */
+.doc-content > .page-locked {
+  pointer-events: none;
+  user-select: none;
 }
 
 .page-strips .page-label:hover,

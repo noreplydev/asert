@@ -374,7 +374,7 @@ function SheetRulers({ page, defaults }: { page: HTMLElement; defaults: Margins 
   return (
     <div className="page-rulers pointer-events-none absolute inset-0 z-3 max-[900px]:hidden print:hidden" aria-hidden={!editor}>
       {Array.from({ length: sheets }, (_, i) => {
-        if (!pages[i]?.custom) return null;
+        if (!pages[i]?.custom || pages[i].locked) return null;
         const showX = shown?.sheet === i && onX(shown.side);
         const showY = shown?.sheet === i && !onX(shown.side);
         return (
