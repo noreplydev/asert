@@ -109,6 +109,31 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Beside the word count, as the lock is beside a page number: faint until hovered, dark while zoomed out. */
+.doc-zoom {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.doc-zoom:hover {
+  background: var(--hover);
+}
+
+.doc-zoom:hover,
+.doc-zoom[aria-pressed="true"] {
+  color: var(--ink);
+}
+
 @keyframes panel-unroll {
   from {
     clip-path: inset(0 100% 0 0);
@@ -304,6 +329,18 @@ button:disabled {
 .canvas > .page {
   order: 1;
   flex: none;
+}
+
+/* Zoomed out to whole pages (Rulers.tsx): a scaled look at the sheets, not a place to edit; a click picks a page. */
+.ruled[data-zoomed] .canvas {
+  cursor: zoom-in;
+}
+
+.ruled[data-zoomed] .canvas > .page {
+  transform: scale(var(--zoom));
+  transform-origin: top center;
+  margin-bottom: calc(-1 * var(--zoom-shrink));
+  pointer-events: none;
 }
 
 /* Gutters either side of the sheet, equal so it stays centred: word count on the left, review on the right. */

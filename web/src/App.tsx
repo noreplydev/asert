@@ -1,4 +1,5 @@
 import type { ChainedCommands } from "@tiptap/core";
+import { ZoomIn, ZoomOut } from "lucide-react";
 import { type EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
@@ -185,6 +186,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
   const [cursor, setCursor] = useState(0);
   const [showToolbar, setShowToolbar] = useState(true);
   const [showAscii, setShowAscii] = useState(true);
+  const [zoomed, setZoomed] = useState(false);
   // A brand-new document opens with its name to fill in; a tab restored behind others must not steal focus.
   const [startRenaming] = useState(() => active && initial.title === "");
   const controllers = useRef(new Set<AbortController>());
@@ -880,6 +882,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
       items: [
         { label: "Toolbar", checked: showToolbar, onSelect: () => setShowToolbar((v) => !v) },
         { label: "Background texture", checked: showAscii, onSelect: () => setShowAscii((v) => !v) },
+        { label: "Whole pages", checked: zoomed, onSelect: () => setZoomed((v) => !v) },
       ],
     },
     {
@@ -979,6 +982,16 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
                 <div className="doc-left">
                   <div className="doc-meta">
                     <span>{words} {words === 1 ? "word" : "words"}</span>
+                    <button
+                      type="button"
+                      className="doc-zoom"
+                      aria-pressed={zoomed}
+                      aria-label={zoomed ? "Back to full size" : "See whole pages"}
+                      title={zoomed ? "Back to full size" : "See whole pages"}
+                      onClick={() => setZoomed((v) => !v)}
+                    >
+                      {zoomed ? <ZoomIn size={12} strokeWidth={2.2} /> : <ZoomOut size={12} strokeWidth={2.2} />}
+                    </button>
                   </div>
                 </div>
                 <div className="doc-side">
@@ -1009,6 +1022,8 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
             content={doc.content}
             margins={margins}
             onMargins={setMargins}
+            zoomed={zoomed}
+            onZoom={setZoomed}
             onChange={(content) => updateDoc({ content })}
             onSelection={setRange}
             onReady={(e) => {

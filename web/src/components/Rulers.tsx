@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DEFAULT_MARGINS, MIN_BODY_MM, type Margins, PAGE_MM, type Side, formatCm, marginVars } from "../lib/margins";
 import { MM, type PageConfig, SHEET, STRIDE, pageConfigs, previewSheetMargins, setSheetMargins } from "../lib/pagination";
@@ -47,6 +47,8 @@ const LABEL: Record<Side, string> = {
 
 /** A sheet's own rulers: in the band above it and the gutter to its left, at this distance from it. */
 const RL = 20;
+/** `.canvas`'s side padding (styles.css), kept above a sheet scrolled to. */
+const CANVAS_PAD = 24;
 const OFF = 4;
 const PAGE_RULER = "pointer-events-none absolute select-none transition-[background-color,box-shadow] duration-150 ease-[ease]";
 const PAGE_SHOWN = "bg-bg shadow-[0_0_0_1px_var(--line)]";
@@ -55,6 +57,9 @@ const CHIP = "pointer-events-none absolute z-1 rounded-md bg-ink px-[7px] py-[3p
 interface Props {
   margins: Margins;
   onChange: (margins: Margins) => void;
+  /** Sheets scaled down to one whole page at a time; a click on one asks to come back to full size there. */
+  zoomed?: boolean;
+  onZoom?: (zoomed: boolean) => void;
   /** Canvas content: the side panel and the sheet. */
   children: ReactNode;
 }
@@ -65,7 +70,7 @@ type Mark = { side: Side; sheet: number };
  * Rulers framing the canvas, aligned to the sheet. Margin markers drag the margins of every sheet that hasn't set its
  * own (SheetRulers, on each sheet); while one is hovered or dragged its line runs across the whole view.
  */
-export function Rulers({ margins, onChange, children }: Props) {
+export function Rulers({ margins, onChange, zoomed = false, onZoom, children }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const tracked = useRef<(HTMLDivElement | null)[]>([]);
@@ -73,6 +78,9 @@ export function Rulers({ margins, onChange, children }: Props) {
   const [hot, setHot] = useState<Mark | null>(null);
   const [drag, setDrag] = useState<(Mark & { value: number }) | null>(null);
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
+  const [zoom, setZoom] = useState<{ k: number; shrink: number } | null>(null);
+  /** Where the canvas scrolls to once the zoom lands: a sheet's top, in unscaled sheets. */
+  const land = useRef<number | null>(null);
 
   const page = () => canvas.current?.querySelector<HTMLElement>(":scope > .page") ?? null;
 
@@ -103,6 +111,49 @@ export function Rulers({ margins, onChange, children }: Props) {
       scroller.removeEventListener("scroll", sync);
     };
   }, []);
+
+  /** The sheet the canvas shows at the top of its view, at scale `k`. */
+  const sheetInView = (k: number) => {
+    const sheet = page();
+    const scroller = canvas.current;
+    if (!sheet || !scroller) return 0;
+    return Math.max(0, Math.round((scroller.scrollTop - sheet.offsetTop + CANVAS_PAD) / (STRIDE * k)));
+  };
+
+  function zoomOut() {
+    const sheet = page();
+    const scroller = canvas.current;
+    if (!sheet || !scroller) return;
+    land.current = sheetInView(1);
+    // Nothing on a scaled sheet is laid out or measured right: it's for looking at, so the text lets go of the caret.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    const k = Math.min(1, (scroller.clientHeight - 2 * CANVAS_PAD) / SHEET);
+    setZoom({ k, shrink: (1 - k) * sheet.offsetHeight });
+  }
+
+  useLayoutEffect(() => {
+    if (zoomed === !!zoom) return;
+    if (zoomed) return zoomOut();
+    land.current ??= sheetInView(zoom!.k);
+    setZoom(null);
+  }, [zoomed]);
+
+  useLayoutEffect(() => {
+    const sheet = page();
+    const scroller = canvas.current;
+    if (land.current === null || !sheet || !scroller) return;
+    scroller.scrollTop = sheet.offsetTop + land.current * STRIDE * (zoom?.k ?? 1) - CANVAS_PAD;
+    land.current = null;
+  }, [zoom]);
+
+  /** A click on a zoomed-out sheet zooms back in on it. */
+  function pick(e: ReactMouseEvent) {
+    const sheet = page();
+    if (!zoom || !sheet) return;
+    const y = e.clientY - sheet.getBoundingClientRect().top;
+    land.current = Math.max(0, Math.min(sheets - 1, Math.floor(y / (STRIDE * zoom.k))));
+    onZoom?.(false);
+  }
 
   function measure(side: Side, sheet: number, x: number, y: number): number {
     const r = page()!.getBoundingClientRect();
@@ -181,10 +232,11 @@ export function Rulers({ margins, onChange, children }: Props) {
       className={`ruled relative z-1 flex min-h-0 flex-1 overflow-hidden [--rl:20px] [--rl-peek:8px] print:block print:h-auto print:overflow-visible print:p-0 ${drag ? (onX(drag.side) ? "cursor-col-resize! **:cursor-col-resize!" : "cursor-row-resize! **:cursor-row-resize!") : ""}`}
       ref={root}
       data-margins=""
-      style={marginVars(margins)}
+      data-zoomed={zoom ? "" : undefined}
+      style={{ ...marginVars(margins), ...(zoom && ({ "--zoom": zoom.k, "--zoom-shrink": `${zoom.shrink}px` } as CSSProperties)) }}
     >
       <div
-        className={`${RULER} top-0 right-0 left-0 z-4 h-(--rl) border-b ${showX ? SHOWN : "border-transparent bg-transparent [transform:translateY(calc(var(--rl-peek)-var(--rl)))]"}`}
+        className={`${RULER} top-0 right-0 left-0 z-4 h-(--rl) border-b ${zoom ? "hidden" : ""} ${showX ? SHOWN : "border-transparent bg-transparent [transform:translateY(calc(var(--rl-peek)-var(--rl)))]"}`}
         ref={(el) => void (tracked.current[0] = el)}
       >
         <div className={`absolute top-0 bottom-0 left-[var(--px,0)] w-[var(--pw,210mm)] ${fade(true)} ${showX ? "bg-bg" : ""}`}>
@@ -201,7 +253,7 @@ export function Rulers({ margins, onChange, children }: Props) {
         </div>
       </div>
       <div
-        className={`${RULER} top-0 bottom-0 left-0 z-3 w-(--rl) border-r ${showY ? SHOWN : "border-transparent bg-transparent [transform:translateX(calc(var(--rl-peek)-var(--rl)))]"}`}
+        className={`${RULER} top-0 bottom-0 left-0 z-3 w-(--rl) border-r ${zoom ? "hidden" : ""} ${showY ? SHOWN : "border-transparent bg-transparent [transform:translateX(calc(var(--rl-peek)-var(--rl)))]"}`}
         ref={(el) => void (tracked.current[1] = el)}
       >
         <div className="absolute top-[var(--py,0)] right-0 left-0">
@@ -221,12 +273,12 @@ export function Rulers({ margins, onChange, children }: Props) {
           ))}
         </div>
       </div>
-      <div className="canvas" ref={canvas}>
+      <div className="canvas" ref={canvas} onClick={zoom ? pick : undefined}>
         {children}
       </div>
       {/* The hovered margin as a line over the whole canvas, through every sheet. */}
       <div
-        className="pointer-events-none absolute inset-0 z-2 overflow-hidden max-[900px]:hidden print:hidden"
+        className={`pointer-events-none absolute inset-0 z-2 overflow-hidden max-[900px]:hidden print:hidden ${zoom ? "hidden" : ""}`}
         ref={(el) => void (tracked.current[2] = el)}
         aria-hidden="true"
       >

@@ -54,6 +54,9 @@ interface Props {
   content: string;
   margins: Margins;
   onMargins: (margins: Margins) => void;
+  /** The sheets zoomed out to whole pages (Rulers.tsx). */
+  zoomed: boolean;
+  onZoom: (zoomed: boolean) => void;
   onChange: (html: string) => void;
   onSelection: (range: BlockRange | null) => void;
   onReady: (editor: TiptapEditor | null) => void;
@@ -69,7 +72,7 @@ interface Props {
   onError: (message: string) => void;
 }
 
-export function Editor({ showToolbar, toolbarStart, overlay, header, aside, content, margins, onMargins, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onRefine, onWrite, onEditFigure, onError }: Props) {
+export function Editor({ showToolbar, toolbarStart, overlay, header, aside, content, margins, onMargins, zoomed, onZoom, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onRefine, onWrite, onEditFigure, onError }: Props) {
   const editor = useEditor({
     extensions,
     content,
@@ -128,7 +131,7 @@ export function Editor({ showToolbar, toolbarStart, overlay, header, aside, cont
       <Toolbar editor={editor} tools={showToolbar} start={toolbarStart} />
       {/* Its own `doc` container, so the sheet's gutters follow the canvas left beside the aside, not the whole column. */}
       <div className="flex min-h-0 flex-1 [container:doc/inline-size] print:block [&>.ruled]:min-w-0">
-        <Rulers margins={margins} onChange={onMargins}>
+        <Rulers margins={margins} onChange={onMargins} zoomed={zoomed} onZoom={onZoom}>
           {header}
           <div className="page">
             <EditorContent editor={editor} />

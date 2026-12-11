@@ -688,8 +688,9 @@ export const Pagination = Extension.create({
           const run = () => {
             cancelAnimationFrame(frame);
             clearTimeout(fallback);
-            // Late callbacks (fonts, observers, HTML drawings sizing) can land after the editor is gone.
-            if (view.isDestroyed) return;
+            // Late callbacks (fonts, observers, HTML drawings sizing) can land after the editor is gone. Zoomed out
+            // (Rulers.tsx), every box measures scaled: the layout holds until the zoom's undone, which reruns it.
+            if (view.isDestroyed || dom.closest("[data-zoomed]")) return;
             const current = key.getState(view.state);
             const laidOut = !!(current?.gaps.length || current?.folded.length);
             const sheets = current?.pages ?? [];
@@ -798,7 +799,7 @@ export const Pagination = Extension.create({
           return {
             update(v) {
               // Now, not at the next layout: an Enter would otherwise carry free figures along for a frame.
-              placeFigures(view);
+              if (!dom.closest("[data-zoomed]")) placeFigures(view);
               if (key.getState(v.state)?.ours) return;
               churn = 0;
               schedule();
