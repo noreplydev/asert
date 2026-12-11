@@ -158,14 +158,14 @@ function drag(view: EditorView, line: Line, e: MouseEvent) {
     const widths = columnWidths(view, line.table, table, el);
     const total = widths.reduce((s, w) => s + w, 0);
     const a = widths[line.index];
-    const b = widths[line.index + 1];
+    const rest = widths.slice(line.index + 1);
     let shares = widths.map((w) => (w / total) * 100);
     move = (ev) => {
-      // Only the two columns either side change: the table stays as wide.
-      const d = Math.min(Math.max(ev.clientX - x0, MIN_COL - a), b - MIN_COL);
+      // The columns after the line take the change in equal parts, so the table stays as wide and even columns stay even.
+      const d = Math.min(Math.max(ev.clientX - x0, MIN_COL - a), (Math.min(...rest) - MIN_COL) * rest.length);
       const next = widths.slice();
       next[line.index] = a + d;
-      next[line.index + 1] = b - d;
+      rest.forEach((w, k) => (next[line.index + 1 + k] = w - d / rest.length));
       shares = next.map((w) => (w / total) * 100);
       preview(view, { table: line.table, cols: shares });
     };
