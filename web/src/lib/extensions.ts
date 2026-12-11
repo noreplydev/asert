@@ -19,6 +19,7 @@ import { AiSuggestions } from "./suggestions";
 import { BlockLineHeight } from "./lineHeight";
 import { PageSettings } from "./pageSettings";
 import { PageFill } from "./pageBreak";
+import { TableResize, columnCount, parseCols } from "./tableResize";
 
 /** The DOM serializes colours as rgb(); the panel's swatches compare hex. */
 function toHex(value: string): string {
@@ -85,13 +86,29 @@ export const extensions = [
       borderWidth: styleAttr("borderWidth", "--table-border-width"),
       outline: dataAttr("outline", ["none"]),
       lines: dataAttr("lines", ["horizontal", "vertical", "none"]),
+      cols: { default: null, parseHTML: (el: HTMLElement) => parseCols(el), renderHTML: () => ({}) },
     }),
-    renderHTML: ({ HTMLAttributes }) => ["table", HTMLAttributes, ["tbody", 0]],
+    // A <colgroup> only once columns are sized: fixed layout takes their shares from it.
+    renderHTML: ({ node, HTMLAttributes }) => {
+      const cols = node.attrs.cols as number[] | null;
+      return cols && cols.length === columnCount(node)
+        ? ["table", HTMLAttributes, ["colgroup", ...cols.map((w) => ["col", { style: `width: ${w}%` }])], ["tbody", 0]]
+        : ["table", HTMLAttributes, ["tbody", 0]];
+    },
     addProseMirrorPlugins() {
       return [...(this.parent?.() ?? []), new Plugin({ props: { decorations: activeTable } })];
     },
   }).configure({ View: null }),
-  TableRow,
+  TableRow.extend({
+    addAttributes: () => ({
+      height: {
+        default: null,
+        parseHTML: (el: HTMLElement) => parseFloat(el.style.height) || null,
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.height ? { style: `height: ${attrs.height}px` } : {}),
+      },
+    }),
+  }),
+  TableResize,
   TableHeader.extend({ addAttributes() { return { ...this.parent?.(), background: styleAttr("background", "background-color") }; } }),
   TableCell.extend({ addAttributes() { return { ...this.parent?.(), background: styleAttr("background", "background-color") }; } }),
   Figure,

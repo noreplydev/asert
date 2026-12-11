@@ -919,6 +919,28 @@ figure[data-align="right"] .fig-handle.right {
  * Separate borders, each drawn once by its own element: the PDF repaints every element's computed borders.
  * Borders and fill live on the cells, not the <table>, so a page-break row leaves the sheet margins clean.
  */
+/* Over a line between columns or below a row (tableResize.ts), and while one is dragged. */
+.ProseMirror.table-col-line,
+.ProseMirror.table-col-line td,
+.ProseMirror.table-col-line th {
+  cursor: col-resize;
+}
+
+.ProseMirror.table-row-line,
+.ProseMirror.table-row-line td,
+.ProseMirror.table-row-line th {
+  cursor: row-resize;
+}
+
+.ProseMirror.table-resizing {
+  user-select: none;
+}
+
+/* While columns are dragged their first row's cells carry the widths: fixed layout reads those once no <col> does. */
+.doc-content table.table-sizing > colgroup {
+  display: none;
+}
+
 .doc-content table {
   width: calc(100% - var(--page-l, 0px) - var(--page-r, 0px));
   table-layout: fixed;
