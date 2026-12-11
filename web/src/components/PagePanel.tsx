@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { previewSheetBackground, setSheetBackground, sheetBackgrounds } from "../lib/pagination";
+import { defaultMargins, previewSheetBackground, setSheetBackground, setSheetMargins, sheetBackgrounds, sheetMargins } from "../lib/pagination";
 import { FP, Swatches, Wide } from "./FigurePanel";
 
 const BACKGROUNDS = [null, "#f7f5f0", "#eaf0ff", "#effcf3", "#fff8d6", "#0a0a0a", "#0d5bff"];
@@ -9,6 +9,9 @@ const BACKGROUNDS = [null, "#f7f5f0", "#eaf0ff", "#effcf3", "#fff8d6", "#0a0a0a"
 export const pagePanelText = {
   page: (n: number) => `Page ${n}`,
   background: "Background",
+  margins: "Margins",
+  documentMargins: "Document",
+  customMargins: "Custom",
 };
 
 /** Settings for the sheet whose number was clicked (the labels pagination.ts draws). */
@@ -78,6 +81,7 @@ export function PagePanel({ editor }: { editor: Editor }) {
   if (page === null) return null;
   const sheet = page - 1;
   const bg = sheetBackgrounds(editor.view, page)[sheet] ?? null;
+  const custom = !!sheetMargins(editor.view)[sheet];
 
   return createPortal(
     <div
@@ -96,6 +100,24 @@ export function PagePanel({ editor }: { editor: Editor }) {
             onPreview={(c) => previewSheetBackground(editor.view, sheet, c)}
             onChange={(c) => setSheetBackground(editor.view, sheet, c)}
           />
+        </Wide>
+      </div>
+      <div className={FP.section}>
+        {/* Custom starts from the document's margins; the sheet's own rulers then set it. */}
+        <Wide label={pagePanelText.margins}>
+          <div className={FP.segmented}>
+            {[false, true].map((on) => (
+              <button
+                key={String(on)}
+                type="button"
+                className={FP.option(custom === on)}
+                aria-pressed={custom === on}
+                onClick={() => custom !== on && setSheetMargins(editor.view, sheet, on ? defaultMargins(editor.view.dom) : null)}
+              >
+                {on ? pagePanelText.customMargins : pagePanelText.documentMargins}
+              </button>
+            ))}
+          </div>
         </Wide>
       </div>
     </div>,

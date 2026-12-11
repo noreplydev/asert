@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { type Margins, formatMargins, parseMargins, sameMargins } from "./margins";
 import { suggestionsKey } from "./suggestions";
 
 /** Geometry in CSS px; must match `.page` (210 × 297 mm) in styles.css. */
@@ -37,10 +38,20 @@ interface PageGap {
   row?: number;
 }
 
+/** A block on a sheet whose side margins aren't the page's: how far each edge of its column moves in, px. */
+interface Side {
+  pos: number;
+  left: number;
+  right: number;
+}
+
 interface Layout {
   gaps: PageGap[];
   /** Padding lines folded away: they no longer fit the sheet they pad. */
   folded: number[];
+  sides: Side[];
+  /** Each sheet's own margins in mm, null where it keeps the page's. */
+  sheets: (Margins | null)[];
 }
 
 /** Padding that stops short of where it should reach, and how many empty lines of its kind would get it there. */
@@ -50,9 +61,18 @@ interface Short {
   kind: true | "top";
 }
 
+/** Margins a ruler is being dragged to, laid out in place of the sheet's own until release writes them. */
+interface Preview {
+  sheet: number;
+  margins: Margins | null;
+}
+
+const PREVIEW = "sheetMarginsPreview";
+
 interface State extends Layout {
   /** Whether the last transaction was a layout write, so it doesn't schedule another measure. */
   ours: boolean;
+  preview?: Preview;
 }
 
 const key = new PluginKey<State>("pagination");
@@ -67,11 +87,24 @@ const AFTER_WIDGETS = 10000;
  * margin to the next sheet, and whatever follows page padding. Elements are measured without gaps
  * (natural layout). Tables break between rows instead; any other block taller than a sheet overflows.
  */
-function layout(view: EditorView): Layout & { short: Short[]; height: number; pages: number } {
+function layout(view: EditorView, sheets: (Margins | null)[], preview?: Preview): Layout & { short: Short[]; height: number; pages: number } {
   const dom = view.dom as HTMLElement;
   const origin = dom.getBoundingClientRect().top;
-  const margin = pageMargins(dom);
-  const body = SHEET - margin.top - margin.bottom;
+  const base = defaultMargins(dom);
+  const own: (Margins | null)[] = [];
+  const mm = (k: number) => sheets[k] ?? base;
+  /** Where the editor's own top sits: sheet 0's text, which the page's padding is set to. */
+  const t0 = mm(0).top * MM;
+  // In editor coordinates, measured from sheet 0's text.
+  const textTop = (k: number) => k * STRIDE + mm(k).top * MM - t0;
+  const textEnd = (k: number) => k * STRIDE + SHEET - mm(k).bottom * MM - t0;
+  /** The sheet a block starting at `y` is laid out on: below its text's end, it crosses on to the next. */
+  const pageAt = (y: number) => {
+    let k = Math.max(0, Math.floor((y + t0) / STRIDE));
+    while (k > 0 && textTop(k) > y + 0.5) k--;
+    return k;
+  };
+  const sides: { pos: number; page: number }[] = [];
 
   const posOf = new Map<Node, number>();
   view.state.doc.forEach((_node, offset) => {
@@ -111,8 +144,8 @@ function layout(view: EditorView): Layout & { short: Short[]; height: number; pa
   /** Lands what starts at `top` on the next sheet's top edge, past anything above that overflowed its sheet. */
   const push = (pos: number, side: number, page: number, top: number, mt: number, gapTop: number, row?: number) => {
     let next = page + 1;
-    while (next * STRIDE - mt < gapTop) next++;
-    const target = next * STRIDE;
+    while (textTop(next) - mt < gapTop) next++;
+    const target = textTop(next);
     gaps.push({ pos, side, height: target - mt - gapTop, row });
     minPage = next;
     shift += target - top;
@@ -137,10 +170,10 @@ function layout(view: EditorView): Layout & { short: Short[]; height: number; pa
       const r = tr.getBoundingClientRect();
       const top = r.top - origin + shift;
       const bottom = r.bottom - origin + shift;
-      const page = Math.max(Math.floor(top / STRIDE), minPage);
+      const page = Math.max(pageAt(top), minPage);
       minPage = page;
-      const firstOnPage = top - page * STRIDE < 1;
-      if (!firstOnPage && (bottom > page * STRIDE + body + 0.5 || top >= page * STRIDE + body)) {
+      const firstOnPage = top - textTop(page) < 1;
+      if (!firstOnPage && (bottom > textEnd(page) + 0.5 || top >= textEnd(page))) {
         push(rowPos, AFTER_WIDGETS, page, top, border, prevRowBottom ?? top, cols);
         prevRowBottom = r.bottom - origin + shift;
       } else {
@@ -158,9 +191,9 @@ function layout(view: EditorView): Layout & { short: Short[]; height: number; pa
     const mb = parseFloat(style.marginBottom) || 0;
     const top = rect.top - origin + shift;
     const bottom = rect.bottom - origin + shift;
-    const page = Math.max(Math.floor(top / STRIDE), minPage);
+    const page = Math.max(pageAt(top), minPage);
     minPage = page;
-    const pageEnd = page * STRIDE + body;
+    const pageEnd = textEnd(page);
     let pos = posOf.get(el);
     let side = AFTER_WIDGETS;
     // A decoration widget has no node: it moves by a gap placed at its position, just before it.
@@ -172,7 +205,7 @@ function layout(view: EditorView): Layout & { short: Short[]; height: number; pa
         pos = undefined;
       }
     }
-    const firstOnPage = top - page * STRIDE < 1;
+    const firstOnPage = top - textTop(page) < 1;
 
     const crosses = bottom > pageEnd + 0.5 || top >= pageEnd;
     let fill = side === AFTER_WIDGETS && pos !== undefined && el.matches(FILL);
@@ -207,8 +240,11 @@ function layout(view: EditorView): Layout & { short: Short[]; height: number; pa
     if (broken) afterFill = false;
 
     const gapsBefore = gaps.length;
+    /** The sheet this block starts on once placed. */
+    let start = page;
     if (broken && pos !== undefined && !firstOnPage) {
       push(pos, side, page, top, mt, prevBottom + prevMarginBottom);
+      start = minPage;
       // Now at the top of its own sheet, a table longer than it still breaks between rows.
       if (table) splitRows(el, pos);
     } else if (crosses && table) {
@@ -216,6 +252,12 @@ function layout(view: EditorView): Layout & { short: Short[]; height: number; pa
     } else if (pos !== undefined && pos > 0 && !firstOnPage && crosses) {
       // The gap sits after the previous element's bottom margin and before this one's top margin.
       push(pos, side, page, top, mt, prevBottom + prevMarginBottom);
+      start = minPage;
+    }
+    if (side === AFTER_WIDGETS && pos !== undefined) {
+      sides.push({ pos, page: start });
+      const m = parseMargins(view.state.doc.nodeAt(pos)?.attrs.pageMargins);
+      if (m) own[start] ??= m;
     }
     prevBottom = rect.bottom - origin + shift;
     prevMarginBottom = mb;
@@ -240,12 +282,53 @@ function layout(view: EditorView): Layout & { short: Short[]; height: number; pa
   for (const t of tops) {
     const bottom = contentBottom.get(t.page);
     if (t.lines !== 1 || !t.line || bottom === undefined) continue;
-    const lines = Math.floor((t.page * STRIDE + body - bottom + t.line) / 2 / t.line) - 1;
+    const lines = Math.floor((textEnd(t.page) - bottom + t.line) / 2 / t.line) - 1;
     if (lines > 0) short.push({ pos: t.after, lines, kind: "top" });
   }
-  const pages = Math.floor(Math.max(end - 1, 0) / STRIDE) + 1;
-  return { gaps, folded, short, height: (pages - 1) * STRIDE + body, pages };
+  const pages = pageAt(Math.max(end - 1, 0)) + 1;
+  if (preview) own[preview.sheet] = preview.margins;
+  const shifts: Side[] = sides.flatMap(({ pos, page }) => {
+    const m = own[page];
+    return m && (m.left !== base.left || m.right !== base.right) ? [{ pos, left: (m.left - base.left) * MM, right: (m.right - base.right) * MM }] : [];
+  });
+  return {
+    gaps,
+    folded,
+    short,
+    sides: shifts,
+    sheets: Array.from({ length: pages }, (_, k) => own[k] ?? null),
+    // The page's padding below is the default bottom margin.
+    height: (pages - 1) * STRIDE + SHEET - t0 - base.bottom * MM,
+    pages,
+  };
 }
+
+/** The margins every sheet has unless it sets its own, in mm: the page's variables (Rulers, the PDF's layout). */
+export function defaultMargins(dom: HTMLElement): Margins {
+  const page = dom.closest<HTMLElement>(".page");
+  const style = page ? getComputedStyle(page) : null;
+  const mm = (side: keyof Margins) => {
+    const v = style?.getPropertyValue(`--m-${side}`).trim() ?? "";
+    return v.endsWith("mm") ? parseFloat(v) : pageMargins(dom)[side] / MM;
+  };
+  return { top: mm("top"), right: mm("right"), bottom: mm("bottom"), left: mm("left") };
+}
+
+/** Lays out until the sheets' own margins hold still: which block opens a sheet depends on them. */
+function settle(view: EditorView, sheets: (Margins | null)[], preview?: Preview) {
+  let result = layout(view, sheets, preview);
+  for (let pass = 0; pass < 3 && !sameSheets(result.sheets, sheets); pass++) {
+    sheets = result.sheets;
+    result = layout(view, sheets, preview);
+  }
+  return result;
+}
+
+const sameSheets = (a: (Margins | null)[], b: (Margins | null)[]) =>
+  a.length === b.length && a.every((m, k) => (m && b[k] ? sameMargins(m, b[k]!) : m === b[k]));
+
+const sameSides = (a: Side[], b: Side[]) =>
+  a.length === b.length && a.every((s, k) => s.pos === b[k].pos && s.left === b[k].left && s.right === b[k].right);
 
 function gapWidget(gap: PageGap): HTMLElement {
   if (gap.row) {
@@ -268,7 +351,8 @@ function gapWidget(gap: PageGap): HTMLElement {
 
 /** Each top-level block with the sheet it starts on (0-based), read from the laid-out DOM. */
 export function blocksBySheet(view: EditorView): { pos: number; sheet: number; bg: string | null }[] {
-  const origin = view.dom.getBoundingClientRect().top;
+  // From the sheet's edge, not the editor's: sheets with their own top margin start their text elsewhere.
+  const origin = (view.dom.closest(".page") ?? view.dom).getBoundingClientRect().top;
   const out: { pos: number; sheet: number; bg: string | null }[] = [];
   view.state.doc.forEach((node, pos) => {
     const el = view.nodeDOM(pos);
@@ -287,7 +371,7 @@ export function blockPages(view: EditorView): number[] | null {
   return pages;
 }
 
-/** The first background set on a block of each sheet (pageBackground.ts). */
+/** The first background set on a block of each sheet (pageSettings.ts). */
 export function sheetBackgrounds(view: EditorView, pages: number): (string | null)[] {
   const bgs: (string | null)[] = Array.from({ length: pages }, () => null);
   for (const { sheet, bg } of blocksBySheet(view)) if (bg && sheet < pages) bgs[sheet] ??= bg;
@@ -295,14 +379,33 @@ export function sheetBackgrounds(view: EditorView, pages: number): (string | nul
 }
 
 /** Sets sheet `sheet`'s background on the first block starting on it, clearing it from the rest of that sheet. */
-export function setSheetBackground(view: EditorView, sheet: number, color: string | null) {
+export const setSheetBackground = (view: EditorView, sheet: number, color: string | null) => setSheetSetting(view, sheet, "pageBg", color);
+
+/** A sheet's own margins in mm, null to keep the page's. */
+export const setSheetMargins = (view: EditorView, sheet: number, margins: Margins | null) =>
+  setSheetSetting(view, sheet, "pageMargins", margins && formatMargins(margins));
+
+/** Lays a sheet out with `margins` without touching the document, so nothing is saved until the drag ends; undefined stops. */
+export const previewSheetMargins = (view: EditorView, preview: Preview | undefined) => view.dispatch(view.state.tr.setMeta(PREVIEW, preview ?? null));
+
+/** Each sheet's own margins from the last layout, null where it keeps the page's. */
+export const sheetMargins = (view: EditorView): (Margins | null)[] => key.getState(view.state)?.sheets ?? [];
+
+/**
+ * Sets one of a sheet's settings on the block already carrying the others, else the first block starting on it, and
+ * clears it from the rest of that sheet: a sheet's settings travel together.
+ */
+function setSheetSetting(view: EditorView, sheet: number, attr: "pageBg" | "pageMargins", value: string | null) {
   const blocks = blocksBySheet(view).filter((b) => b.sheet === sheet);
   if (!blocks.length) return;
   const tr = view.state.tr;
-  for (const b of blocks) if (b.bg) tr.setNodeAttribute(b.pos, "pageBg", null);
+  const attrs = (pos: number) => view.state.doc.nodeAt(pos)?.attrs ?? {};
+  for (const b of blocks) if (attrs(b.pos)[attr]) tr.setNodeAttribute(b.pos, attr, null);
   // Not on padding left over from the sheet before: the layout deletes it once it no longer fits.
-  const spill = (pos: number) => view.state.doc.nodeAt(pos)?.attrs.pageFill === true;
-  if (color) tr.setNodeAttribute((blocks.find((b) => !spill(b.pos)) ?? blocks[0]).pos, "pageBg", color);
+  const spill = (pos: number) => attrs(pos).pageFill === true;
+  const carrier =
+    blocks.find((b) => !spill(b.pos) && (attrs(b.pos).pageBg || attrs(b.pos).pageMargins)) ?? blocks.find((b) => !spill(b.pos)) ?? blocks[0];
+  if (value) tr.setNodeAttribute(carrier.pos, attr, value);
   if (tr.docChanged) view.dispatch(tr);
 }
 
@@ -361,7 +464,7 @@ export function placeOnSheet(fig: HTMLElement) {
   if (at) fig.style.setProperty("--fig-y", `${at.sheet + top - at.top}px`);
 }
 
-const placeFigures = (dom: HTMLElement) => dom.querySelectorAll<HTMLElement>("figure[data-free][data-top]").forEach(placeOnSheet);
+const placeFigures = (view: EditorView) => view.dom.querySelectorAll<HTMLElement>("figure[data-free][data-top]").forEach(placeOnSheet);
 
 /**
  * Cuts a figure's drawing at the edges of the sheet it starts on, as paper would: one grown past the sheet
@@ -381,9 +484,9 @@ export function clipToSheet(art: HTMLElement, sheets = !matchMedia(NARROW).match
   art.style.clipPath = `inset(${t}px ${right}px ${b}px ${left}px)`;
 }
 
-const clipFigures = (dom: HTMLElement, sheets: boolean) => {
-  placeFigures(dom);
-  dom.querySelectorAll<HTMLElement>("figure[data-figure] .fig-box > .fig-art").forEach((art) => clipToSheet(art, sheets));
+const clipFigures = (view: EditorView, sheets: boolean) => {
+  placeFigures(view);
+  view.dom.querySelectorAll<HTMLElement>("figure[data-figure] .fig-box > .fig-art").forEach((art) => clipToSheet(art, sheets));
 };
 
 /**
@@ -433,24 +536,36 @@ export const Pagination = Extension.create({
       new Plugin<State>({
         key,
         state: {
-          init: () => ({ gaps: [], folded: [], ours: false }),
+          init: () => ({ gaps: [], folded: [], sides: [], sheets: [], ours: false }),
           apply(tr, value) {
+            const preview = tr.getMeta(PREVIEW) as Preview | null | undefined;
+            if (preview !== undefined) return { ...value, preview: preview ?? undefined, ours: false };
             const next = tr.getMeta(key) as Layout | undefined;
-            if (next) return { ...next, ours: true };
+            if (next) return { ...next, preview: value.preview, ours: true };
             if (!tr.docChanged) return value.ours ? { ...value, ours: false } : value;
             return {
               gaps: value.gaps.map((g) => ({ ...g, pos: tr.mapping.map(g.pos) })),
               folded: value.folded.map((pos) => tr.mapping.map(pos)),
+              sides: value.sides.flatMap((s) => {
+                const r = tr.mapping.mapResult(s.pos);
+                return r.deleted ? [] : [{ ...s, pos: r.pos }];
+              }),
+              sheets: value.sheets,
+              preview: value.preview,
               ours: false,
             };
           },
         },
         props: {
           decorations(state) {
-            const { gaps = [], folded = [] } = key.getState(state) ?? {};
+            const { gaps = [], folded = [], sides = [] } = key.getState(state) ?? {};
             const fold = folded.flatMap((pos) => {
               const node = state.doc.nodeAt(pos);
               return node ? [Decoration.node(pos, pos + node.nodeSize, { class: "page-fill-folded" })] : [];
+            });
+            const shift = sides.flatMap(({ pos, left, right }) => {
+              const node = state.doc.nodeAt(pos);
+              return node ? [Decoration.node(pos, pos + node.nodeSize, { "data-sheet-x": "", style: `--sheet-l: ${left}px; --sheet-r: ${right}px` })] : [];
             });
             return DecorationSet.create(state.doc, [
               ...gaps.map((g) =>
@@ -461,6 +576,7 @@ export const Pagination = Extension.create({
                 }),
               ),
               ...fold,
+              ...shift,
             ]);
           },
         },
@@ -468,6 +584,8 @@ export const Pagination = Extension.create({
           let frame = 0;
           let fallback = 0;
           const dom = view.dom as HTMLElement;
+          /** Layouts in a row that changed a block's side margins: past a few, a block between two sheets of different widths is flipping. */
+          let churn = 0;
 
           const run = () => {
             cancelAnimationFrame(frame);
@@ -476,19 +594,25 @@ export const Pagination = Extension.create({
             if (view.isDestroyed) return;
             const current = key.getState(view.state);
             const laidOut = !!(current?.gaps.length || current?.folded.length);
-            const none: Layout = { gaps: [], folded: [] };
+            const sheets = current?.sheets ?? [];
+            // Side margins stay while measuring: they set the lines' lengths, so every height.
+            const none: Layout = { gaps: [], folded: [], sides: current?.sides ?? [], sheets };
+            const page = dom.closest<HTMLElement>(".page");
             if (matchMedia(NARROW).matches) {
               dom.style.minHeight = "";
+              page?.style.removeProperty("padding-top");
+              // One column, no sheets: nobody's margins but the screen's.
+              if (laidOut || current?.sides.length || sheets.length) view.dispatch(view.state.tr.setMeta(key, { gaps: [], folded: [], sides: [], sheets: [] }));
               drawStrips(dom, 0);
               drawBackgrounds(dom, []);
-              if (laidOut) view.dispatch(view.state.tr.setMeta(key, none));
-              clipFigures(dom, false);
+              clipFigures(view, false);
               return;
             }
             // Clear, measure, re-apply in one frame: nothing paints in between, and the
             // min-height from the last pass keeps the scroll position from collapsing.
             if (laidOut) view.dispatch(view.state.tr.setMeta(key, none));
-            let result = layout(view);
+            const preview = current?.preview;
+            let result = settle(view, sheets, preview);
             const { paragraph } = view.state.schema.nodes;
             // Padding past its sheet's end leaves the document, so lines moved above a page's content to centre it, or
             // text above grown, never spill a near-empty sheet; a lone break line grows to the sheet's end. Not while
@@ -508,14 +632,22 @@ export const Pagination = Extension.create({
                 else tr.delete(pos, pos + (tr.doc.nodeAt(pos)?.nodeSize ?? 0));
               }
               view.dispatch(tr.setMeta(key, none).setMeta("addToHistory", false));
-              result = layout(view);
+              result = settle(view, result.sheets, preview);
             }
             const { gaps, folded, height, pages } = result;
+            let { sides } = result;
+            if (sameSides(sides, none.sides)) churn = 0;
+            else if (++churn > 3) sides = none.sides;
+            // Sheet 0's top margin is the page's padding: the editor's coordinates start at its text.
+            const t0 = result.sheets[0]?.top;
+            const padding = t0 === undefined ? "" : `${t0}mm`;
+            if (page && page.style.paddingTop !== padding) page.style.paddingTop = padding;
             dom.style.minHeight = `${height}px`;
             drawStrips(dom, pages);
-            if (gaps.length || folded.length) view.dispatch(view.state.tr.setMeta(key, { gaps, folded }));
+            const changed = gaps.length || folded.length || !sameSides(sides, none.sides) || !sameSheets(result.sheets, sheets);
+            if (changed) view.dispatch(view.state.tr.setMeta(key, { gaps, folded, sides, sheets: result.sheets }));
             drawBackgrounds(dom, sheetBackgrounds(view, pages));
-            clipFigures(dom, true);
+            clipFigures(view, true);
             watch();
           };
           const schedule = () => {
@@ -559,8 +691,10 @@ export const Pagination = Extension.create({
           return {
             update(v) {
               // Now, not at the next layout: an Enter would otherwise carry free figures along for a frame.
-              placeFigures(dom);
-              if (!key.getState(v.state)?.ours) schedule();
+              placeFigures(view);
+              if (key.getState(v.state)?.ours) return;
+              churn = 0;
+              schedule();
             },
             destroy() {
               cancelAnimationFrame(frame);

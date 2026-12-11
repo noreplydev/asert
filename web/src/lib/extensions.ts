@@ -16,7 +16,7 @@ import { Figure } from "./figure";
 import { PasteImage } from "./imageFigure";
 import { Pagination } from "./pagination";
 import { AiSuggestions } from "./suggestions";
-import { PageBackground } from "./pageBackground";
+import { PageSettings } from "./pageSettings";
 import { PageFill } from "./pageBreak";
 
 /** The DOM serializes colours as rgb(); the panel's swatches compare hex. */
@@ -95,7 +95,7 @@ export const extensions = [
   TableCell.extend({ addAttributes() { return { ...this.parent?.(), background: styleAttr("background", "background-color") }; } }),
   Figure,
   PageFill,
-  PageBackground,
+  PageSettings,
   PasteImage,
   Placeholder.configure({ placeholder: "Double-click to generate with AI…" }),
   // Keeps the selection painted while focus is in the AI bar, so the user sees what Claude will edit.

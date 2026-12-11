@@ -102,6 +102,7 @@ function applyLayout(fig: HTMLElement, attrs: Record<string, unknown>) {
   prop("--fig-w", width ? `${width}%` : null);
   toggle("data-align", !free && align !== "center" ? align : null);
   toggle("data-free", free ? "" : null);
+  toggle("data-on-sheet", free && attrs.onSheet ? "" : null);
   toggle("data-crop", attrs.crop ? formatCrop(attrs.crop as Crop) : null);
   toggle("data-flip", attrs.flip ? "" : null);
   toggle("data-wrap", wrap ? "" : null);
@@ -212,6 +213,8 @@ export const Figure = Node.create({
       wrap: { default: false, rendered: false, parseHTML: (el) => el.hasAttribute("data-wrap") && !el.hasAttribute("data-free") },
       /** Offset from the anchor, in CSS px: x from the text column's left edge, y from the anchor line. */
       x: { default: 0, rendered: false, parseHTML: number("data-x") },
+      /** Free figures: `x` and the width count from the sheet's edge and width, as on paper, so margins never move or resize them. Older ones count from the text column until laid out once. */
+      onSheet: { default: false, rendered: false, parseHTML: (el) => el.hasAttribute("data-on-sheet") },
       y: { default: 0, rendered: false, parseHTML: number("data-y") },
       /** Free figures: offset from the top of the sheet their anchor is on, so text added before them doesn't move them. Null on older ones, placed by `y` until laid out once. */
       top: {
@@ -325,10 +328,14 @@ export const Figure = Node.create({
         view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
         view.focus();
       };
-      /** Text column width and the page margins either side, which a free figure may reach into. */
-      const column = () => {
+      /**
+       * What a figure's offset and width count from, and the room either side a free one may reach into: the text
+       * column, or for a free figure the whole sheet.
+       */
+      const column = (sheet = !!(node.attrs.free && node.attrs.onSheet)) => {
         const dom = view.dom as HTMLElement;
-        const page = dom.closest(".page");
+        const page = dom.closest<HTMLElement>(".page");
+        if (sheet && page) return { left: page.getBoundingClientRect().left, width: page.offsetWidth, marginLeft: 0, marginRight: 0 };
         const style = page ? getComputedStyle(page) : null;
         return {
           left: dom.getBoundingClientRect().left,
@@ -337,6 +344,10 @@ export const Figure = Node.create({
           marginRight: parseFloat(style?.paddingRight ?? "") || 0,
         };
       };
+      /** A width in % of the text column as % of the sheet, or back. */
+      const toSheet = (width: number | null) => Math.round(((width ?? 100) * column(false).width) / column(true).width * 10) / 10;
+      const toColumn = (width: number | null) => Math.round(((width ?? 100) * column(true).width) / column(false).width * 10) / 10;
+      const columnWidth = () => (node.attrs.free && node.attrs.onSheet ? toColumn(node.attrs.width as number | null) : (node.attrs.width as number | null));
 
       const handles = (["left", "right"] as const).map((side) => {
         const h = document.createElement("div");
@@ -371,27 +382,31 @@ export const Figure = Node.create({
         button(ICONS[a], { left: "Align left", center: "Center", right: "Align right" }[a], () => {
           if (node.attrs.wrap && a === "center") return;
           if (!node.attrs.free) return set({ align: a });
-          // Free: snap to that edge of the column, keeping the height it floats at.
-          const col = column();
+          // Free: snap to that edge of the text column, keeping the height it floats at.
+          const col = column(false);
+          const from = col.left - column().left;
           const w = box.getBoundingClientRect().width;
-          set({ x: { left: 0, center: (col.width - w) / 2, right: col.width - w }[a] });
+          set({ x: Math.round(from + { left: 0, center: (col.width - w) / 2, right: col.width - w }[a]) });
         }),
       );
       sep();
       const modes = {
-        inline: button(ICONS.inline, "In line with text", () => set({ free: false, wrap: false, x: 0, y: 0, top: null })),
+        inline: button(ICONS.inline, "In line with text", () =>
+          set({ free: false, wrap: false, x: 0, y: 0, top: null, onSheet: false, width: columnWidth() }),
+        ),
         wrap: button(ICONS.wrap, "Wrap text", () => {
           if (node.attrs.wrap) return;
           // A float as wide as the column leaves no room to wrap into.
-          const width = Math.min((node.attrs.width as number | null) ?? 100, 50);
-          set({ free: false, wrap: true, x: 0, y: 0, top: null, width, align: node.attrs.align === "right" ? "right" : "left" });
+          const width = Math.min(columnWidth() ?? 100, 50);
+          set({ free: false, wrap: true, x: 0, y: 0, top: null, onSheet: false, width, align: node.attrs.align === "right" ? "right" : "left" });
         }),
         free: button(ICONS.free, "In front of text (free position)", () => {
           if (node.attrs.free) return;
-          // Start free exactly where it sits now, so switching doesn't move anything.
-          const x = box.getBoundingClientRect().left - column().left;
+          // Start free exactly where it sits now, so switching doesn't move or resize anything.
+          const x = box.getBoundingClientRect().left - column(true).left;
           const at = sheetOf(box);
-          set({ free: true, wrap: false, x: Math.round(x), y: 0, top: at ? Math.round(at.top - at.sheet) : 0, width: node.attrs.width ?? 100 });
+          const width = toSheet(node.attrs.width as number | null);
+          set({ free: true, onSheet: true, wrap: false, x: Math.round(x), y: 0, top: at ? Math.round(at.top - at.sheet) : 0, width });
         }),
       };
       sep();
@@ -776,18 +791,25 @@ export const Figure = Node.create({
       };
       readDecorations(initialDecorations);
 
-      // Older free figures sit at an offset from their anchor: pinned once to where that puts them now.
+      // Older free figures count from their anchor and the text column: moved once on to their sheet, where they sit now.
       let pinning = false;
+      const older = () => node.attrs.free && (node.attrs.top == null || !node.attrs.onSheet);
       const pin = () => {
-        if (pinning || !node.attrs.free || node.attrs.top != null) return;
+        if (pinning || !older()) return;
         pinning = true;
         requestAnimationFrame(() => {
           pinning = false;
           const pos = getPos();
           const at = sheetOf(fig);
-          if (typeof pos !== "number" || !at || !node.attrs.free || node.attrs.top != null) return;
-          const top = Math.round(at.top + (node.attrs.y as number) - at.sheet);
-          view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, y: 0, top }).setMeta("addToHistory", false));
+          if (typeof pos !== "number" || !at || !older()) return;
+          const attrs = { ...node.attrs };
+          if (attrs.top == null) Object.assign(attrs, { y: 0, top: Math.round(at.top + (attrs.y as number) - at.sheet) });
+          if (!attrs.onSheet) {
+            const col = column(false);
+            const x = (attrs.x as number) + col.left - column(true).left;
+            Object.assign(attrs, { onSheet: true, x: Math.round(x), width: toSheet(attrs.width as number | null) });
+          }
+          view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, attrs).setMeta("addToHistory", false));
         });
       };
       pin();

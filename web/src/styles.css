@@ -460,23 +460,29 @@ button:disabled {
   margin-top: 0;
 }
 
+/* A block on a sheet with its own side margins (pagination.ts): its column moves in, or out, by the difference. */
+.doc-content > [data-sheet-x]:not(figure) {
+  margin-left: var(--sheet-l);
+  margin-right: var(--sheet-r);
+}
+
 /* Generated drawings: the SVG's viewBox sets the shape; width, alignment and position come from the figure. */
 .doc-content figure[data-figure] {
   position: relative;
   width: var(--fig-w, 100%);
-  /* Not auto: a figure wider than the column must still centre, spilling evenly past both edges. */
-  margin: 1.2em 0 1.2em calc((100% - var(--fig-w, 100%)) / 2);
+  /* Not auto: a figure wider than the column must still centre, spilling evenly past both edges. Its sheet's own side margins move that column. */
+  margin: 1.2em 0 1.2em calc(var(--sheet-l, 0px) + (100% - var(--sheet-l, 0px) - var(--sheet-r, 0px) - var(--fig-w, 100%)) / 2);
   padding: 0;
   /* A drawing is one object: a text selection running across it shouldn't light up its labels. */
   user-select: none;
 }
 
 .doc-content figure[data-figure][data-align="left"] {
-  margin-left: 0;
+  margin-left: var(--sheet-l, 0px);
 }
 
 .doc-content figure[data-figure][data-align="right"] {
-  margin-left: calc(100% - var(--fig-w, 100%));
+  margin-left: calc(100% - var(--sheet-r, 0px) - var(--fig-w, 100%));
 }
 
 /* Box styling from the inspector sits on the SVG itself, so the editor, print and export share one box. */
@@ -507,12 +513,12 @@ button:disabled {
 /* Wrapped: floated to one side, the following text flows around it. */
 .doc-content figure[data-figure][data-wrap] {
   float: left;
-  margin: 0.35em 1.6em 0.8em 0;
+  margin: 0.35em 1.6em 0.8em var(--sheet-l, 0px);
 }
 
 .doc-content figure[data-figure][data-wrap][data-align="right"] {
   float: right;
-  margin: 0.35em 0 0.8em 1.6em;
+  margin: 0.35em var(--sheet-r, 0px) 0.8em 1.6em;
 }
 
 /* Free: a zero-height anchor in the text, the drawing floating over it at its offset. */
@@ -522,6 +528,12 @@ button:disabled {
   margin: 0;
 }
 
+/* Its box is the whole sheet, out over the margins: as on paper, margins never move or resize it. */
+.doc-content figure[data-figure][data-free][data-on-sheet] {
+  width: auto;
+  margin: 0 calc(-1 * var(--m-right)) 0 calc(-1 * var(--m-left));
+}
+
 .doc-content figure[data-free] > svg,
 .doc-content figure[data-free] > .fig-box {
   position: absolute;
@@ -529,13 +541,6 @@ button:disabled {
   left: var(--fig-x, 0px);
   top: var(--fig-y, 0px);
   width: var(--fig-w, 100%);
-}
-
-/* In front of the text: drawings are often transparent, and text showing through reads as a glitch. */
-.doc-content figure[data-free] > svg,
-.doc-content figure[data-free] > .fig-box > .fig-art,
-.doc-content figure[data-free] > .fig-box > .fig-next {
-  background: var(--fig-bg, var(--bg));
 }
 
 /* HTML drawings: the frame is laid out at its design width and scaled to the box (see htmlFigure.ts). */
@@ -1840,8 +1845,12 @@ figure.reviewing .fig-box.show-old > .fig-art {
 .doc-content .sg-new p[data-page-bg][data-page-bg]:empty::before {
   content: "Page background";
 }
+.doc-content .sg-new p[data-page-margins][data-page-margins]:empty::before {
+  content: "Page margins";
+}
 .doc-content .sg-new p[data-page-fill]:empty::before,
-.doc-content .sg-new p[data-page-bg]:empty::before {
+.doc-content .sg-new p[data-page-bg]:empty::before,
+.doc-content .sg-new p[data-page-margins]:empty::before {
   font-family: var(--mono);
   font-size: 9.5px;
   letter-spacing: 0.14em;

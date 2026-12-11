@@ -1,6 +1,8 @@
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import type { Editor } from "@tiptap/core";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { DEFAULT_MARGINS, MIN_BODY_MM, type Margins, PAGE_MM, type Side, formatCm, marginVars } from "../lib/margins";
-import { MM, SHEET, STRIDE } from "../lib/pagination";
+import { MM, SHEET, STRIDE, previewSheetMargins, setSheetMargins, sheetMargins } from "../lib/pagination";
 
 const OPPOSITE: Record<Side, Side> = { top: "bottom", bottom: "top", left: "right", right: "left" };
 const onX = (side: Side) => side === "left" || side === "right";
@@ -42,6 +44,14 @@ const LABEL: Record<Side, string> = {
   bottom: "top-0 left-[calc(var(--px)-8px)] -translate-x-full -translate-y-1/2",
 };
 
+
+/** A sheet's own rulers: in the band above it and the gutter to its left, at this distance from it. */
+const RL = 20;
+const OFF = 4;
+const PAGE_RULER = "pointer-events-none absolute select-none transition-[background-color,box-shadow] duration-150 ease-[ease]";
+const PAGE_SHOWN = "bg-bg shadow-[0_0_0_1px_var(--line)]";
+const CHIP = "pointer-events-none absolute z-1 rounded-md bg-ink px-[7px] py-[3px] font-mono text-[10px] leading-[1.2] whitespace-nowrap text-white";
+
 interface Props {
   margins: Margins;
   onChange: (margins: Margins) => void;
@@ -52,8 +62,8 @@ interface Props {
 type Mark = { side: Side; sheet: number };
 
 /**
- * Rulers framing the canvas, aligned to the sheet. Margin markers drag the app-wide margins; while one
- * is hovered or dragged its line runs across the whole view, through every sheet.
+ * Rulers framing the canvas, aligned to the sheet. Margin markers drag the margins of every sheet that hasn't set its
+ * own (SheetRulers, on each sheet); while one is hovered or dragged its line runs across the whole view.
  */
 export function Rulers({ margins, onChange, children }: Props) {
   const root = useRef<HTMLDivElement>(null);
@@ -62,6 +72,7 @@ export function Rulers({ margins, onChange, children }: Props) {
   const [sheets, setSheets] = useState(1);
   const [hot, setHot] = useState<Mark | null>(null);
   const [drag, setDrag] = useState<(Mark & { value: number }) | null>(null);
+  const [sheet, setSheet] = useState<HTMLElement | null>(null);
 
   const page = () => canvas.current?.querySelector<HTMLElement>(":scope > .page") ?? null;
 
@@ -86,6 +97,7 @@ export function Rulers({ margins, onChange, children }: Props) {
     for (const child of Array.from(scroller.children)) resize.observe(child);
     scroller.addEventListener("scroll", sync, { passive: true });
     sync();
+    setSheet(page());
     return () => {
       resize.disconnect();
       scroller.removeEventListener("scroll", sync);
@@ -229,6 +241,172 @@ export function Rulers({ margins, onChange, children }: Props) {
             ))
           ))}
       </div>
+      {sheet && createPortal(<SheetRulers page={sheet} defaults={margins} />, sheet)}
+    </div>
+  );
+}
+
+/** Rulers on each sheet with custom margins (PagePanel turns them on); the rest follow the outer ones. */
+function SheetRulers({ page, defaults }: { page: HTMLElement; defaults: Margins }) {
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [sheets, setSheets] = useState(1);
+  const [own, setOwn] = useState<(Margins | null)[]>([]);
+  const [hot, setHot] = useState<Mark | null>(null);
+  const [drag, setDrag] = useState<(Mark & { value: number }) | null>(null);
+
+  // The page's editor mounts after this does; the sheets and their margins come from its layout.
+  useEffect(() => {
+    let editor: Editor | null = null;
+    let retry = 0;
+    const read = () => {
+      const own = editor ? sheetMargins(editor.view) : [];
+      setOwn(own);
+      setSheets(Math.max(1, own.length));
+    };
+    const find = () => {
+      editor = (page.querySelector(".ProseMirror") as (HTMLElement & { editor?: Editor }) | null)?.editor ?? null;
+      if (!editor) return void (retry = window.setTimeout(find, 50));
+      editor.on("transaction", read);
+      setEditor(editor);
+      read();
+    };
+    find();
+    return () => {
+      clearTimeout(retry);
+      editor?.off("transaction", read);
+    };
+  }, [page]);
+
+  const at = (sheet: number) => own[sheet] ?? defaults;
+  const apply = (sheet: number, m: Margins) => editor && setSheetMargins(editor.view, sheet, m);
+
+  function measure(side: Side, sheet: number, x: number, y: number): number {
+    const r = page.getBoundingClientRect();
+    const top = r.top + sheet * STRIDE;
+    const raw = { left: (x - r.left) / MM, right: (r.right - x) / MM, top: (y - top) / MM, bottom: (top + SHEET - y) / MM }[side];
+    const max = (onX(side) ? PAGE_MM.width : PAGE_MM.height) - MIN_BODY_MM - at(sheet)[OPPOSITE[side]];
+    const mm = Math.round(Math.min(Math.max(raw, 0), max) * 2) / 2;
+    return Math.abs(mm - defaults[side]) < SNAP_MM ? defaults[side] : mm;
+  }
+
+  function start(e: ReactPointerEvent<HTMLDivElement>, side: Side, sheet: number) {
+    if (e.button !== 0 || !editor) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const from = at(sheet);
+    let value = from[side];
+    setDrag({ side, sheet, value });
+
+    // The sheet reflows as the marker moves, one layout a frame at most; the document, so its save and undo step,
+    // changes on release only.
+    const move = (ev: PointerEvent) => {
+      const next = measure(side, sheet, ev.clientX, ev.clientY);
+      if (next === value) return;
+      value = next;
+      setDrag({ side, sheet, value });
+      previewSheetMargins(editor.view, { sheet, margins: { ...from, [side]: value } });
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      setDrag(null);
+      if (value !== from[side]) apply(sheet, { ...from, [side]: value });
+      previewSheetMargins(editor.view, undefined);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+
+  const shown: Mark | null = drag ?? hot;
+  const value = (side: Side, sheet: number) => (drag?.side === side && drag.sheet === sheet ? drag.value : at(sheet)[side]);
+  const fade = (show: boolean) => `transition-opacity duration-150 ease-[ease] ${show ? "opacity-100" : "opacity-0"}`;
+
+  const marker = (side: Side, sheet: number) => (
+    <div
+      className={`pointer-events-auto absolute z-1 flex touch-none transition-colors duration-120 ease-[ease] hover:text-blue ${onX(side) ? X_MARKER : Y_MARKER} ${shown?.side === side && shown.sheet === sheet ? "text-blue" : "text-muted"}`}
+      style={
+        side === "left"
+          ? { left: `${value(side, sheet)}mm` }
+          : side === "right"
+            ? { left: `calc(100% - ${value(side, sheet)}mm)` }
+            : side === "top"
+              ? { top: `${value(side, sheet)}mm` }
+              : { top: `calc(100% - ${value(side, sheet)}mm)` }
+      }
+      aria-label={`Page ${sheet + 1}, ${side} margin: ${formatCm(value(side, sheet))}`}
+      onPointerDown={(e) => start(e, side, sheet)}
+      onPointerEnter={() => setHot({ side, sheet })}
+      onPointerLeave={() => setHot(null)}
+      onDoubleClick={() => at(sheet)[side] !== defaults[side] && apply(sheet, { ...at(sheet), [side]: defaults[side] })}
+    >
+      {onX(side) ? (
+        <svg width="11" height="7" viewBox="0 0 11 7">
+          <path d="M0 0H11L5.5 7Z" fill="currentColor" />
+        </svg>
+      ) : (
+        <svg width="7" height="11" viewBox="0 0 7 11">
+          <path d="M0 0L7 5.5L0 11Z" fill="currentColor" />
+        </svg>
+      )}
+    </div>
+  );
+
+  /** The margin being set, as a line across its sheet with its value beside the marker. */
+  const guide = (sheet: number) => {
+    if (shown?.sheet !== sheet) return null;
+    const { side } = shown;
+    const v = `${value(side, sheet)}mm`;
+    const chip = <span className={`${CHIP} ${onX(side) ? "-top-[26px] left-0 -translate-x-1/2" : "top-0 -left-[30px] -translate-x-full -translate-y-1/2"}`}>{formatCm(value(side, sheet))}</span>;
+    return onX(side) ? (
+      <div className="pointer-events-none absolute top-0 h-[297mm] w-px bg-blue" style={side === "left" ? { left: v } : { left: `calc(100% - ${v} - 1px)` }}>
+        {chip}
+      </div>
+    ) : (
+      <div className="pointer-events-none absolute right-0 left-0 h-px bg-blue" style={side === "top" ? { top: v } : { top: `calc(297mm - ${v} - 1px)` }}>
+        {chip}
+      </div>
+    );
+  };
+
+  return (
+    <div className="page-rulers pointer-events-none absolute inset-0 z-3 max-[900px]:hidden print:hidden" aria-hidden={!editor}>
+      {Array.from({ length: sheets }, (_, i) => {
+        if (!own[i]) return null;
+        const showX = shown?.sheet === i && onX(shown.side);
+        const showY = shown?.sheet === i && !onX(shown.side);
+        return (
+          <div key={i} className="absolute right-0 left-0 h-[297mm]" style={{ top: i * STRIDE }}>
+            <div className={`${PAGE_RULER} right-0 left-0 ${showX ? PAGE_SHOWN : ""}`} style={{ top: -RL - OFF, height: RL }}>
+              <div className={`absolute top-0 bottom-0 left-0 bg-hover ${fade(showX)}`} style={{ width: `${value("left", i)}mm` }} />
+              <div className={`absolute top-0 right-0 bottom-0 bg-hover ${fade(showX)}`} style={{ width: `${value("right", i)}mm` }} />
+              <div className={`${TICKS} ${TICKS_X} ${fade(showX)}`} />
+              {CM_X.map((n) => (
+                <span key={n} className={`${NUM} top-[3px] -translate-x-1/2 ${fade(showX)}`} style={{ left: `${n * 10}mm` }}>
+                  {n}
+                </span>
+              ))}
+              {marker("left", i)}
+              {marker("right", i)}
+            </div>
+            <div className={`${PAGE_RULER} top-0 bottom-0 ${showY ? PAGE_SHOWN : ""}`} style={{ left: -RL - OFF, width: RL }}>
+              <div className={`absolute top-0 right-0 left-0 bg-hover ${fade(showY)}`} style={{ height: `${value("top", i)}mm` }} />
+              <div className={`absolute right-0 bottom-0 left-0 bg-hover ${fade(showY)}`} style={{ height: `${value("bottom", i)}mm` }} />
+              <div className={`${TICKS} ${TICKS_Y} ${fade(showY)}`} />
+              {CM_Y.map((n) => (
+                <span key={n} className={`${NUM} right-[5px] left-0 -translate-y-1/2 text-center ${fade(showY)}`} style={{ top: `${n * 10}mm` }}>
+                  {n}
+                </span>
+              ))}
+              {marker("top", i)}
+              {marker("bottom", i)}
+            </div>
+            {guide(i)}
+          </div>
+        );
+      })}
     </div>
   );
 }

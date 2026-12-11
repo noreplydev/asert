@@ -1,4 +1,5 @@
 import { Extension } from "@tiptap/core";
+import { formatMargins, parseMargins } from "./margins";
 
 let probe: CanvasRenderingContext2D | null = null;
 
@@ -18,11 +19,11 @@ function toHex(value: string | null): string | null {
 }
 
 /**
- * A sheet's background, carried by a block that starts on it (pagination.ts paints it) rather than by page number:
- * the colour stays with the page's content when text above pushes it on to another sheet.
+ * A sheet's background and margins, carried by a block that starts on it (pagination.ts applies them) rather than
+ * by page number: they stay with the page's content when text above pushes it on to another sheet.
  */
-export const PageBackground = Extension.create({
-  name: "pageBackground",
+export const PageSettings = Extension.create({
+  name: "pageSettings",
   addGlobalAttributes() {
     return [
       {
@@ -33,6 +34,15 @@ export const PageBackground = Extension.create({
             keepOnSplit: false,
             parseHTML: (el) => toHex(el.getAttribute("data-page-bg")),
             renderHTML: (attrs) => (attrs.pageBg ? { "data-page-bg": attrs.pageBg } : {}),
+          },
+          pageMargins: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: (el) => {
+              const m = parseMargins(el.getAttribute("data-page-margins"));
+              return m && formatMargins(m);
+            },
+            renderHTML: (attrs) => (attrs.pageMargins ? { "data-page-margins": attrs.pageMargins } : {}),
           },
         },
       },

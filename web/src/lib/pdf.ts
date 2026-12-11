@@ -210,7 +210,8 @@ function painter(pdf: PDFDocument, origin: DOMRect, pages: number, margin: { top
     page: (i) => sheets[Math.min(Math.max(i, 0), sheets.length - 1)],
     place(left, top) {
       const y = top - origin.top;
-      const index = Math.max(0, Math.floor(y / STRIDE));
+      // By the sheet's edge: a sheet with its own top margin starts its text off the stride.
+      const index = Math.max(0, Math.floor((margin.top + y) / STRIDE));
       return {
         index,
         x: (margin.left + left - origin.left) * PT,
@@ -569,7 +570,7 @@ export async function exportPdf(title: string, html: string, margins: Margins): 
   try {
     const root = editor.view.dom as HTMLElement;
     const origin = root.getBoundingClientRect();
-    const pages = Math.max(1, Math.floor(Math.max(origin.height - 1, 0) / STRIDE) + 1);
+    const pages = Math.max(1, Math.floor((pageMargins(root).top + Math.max(origin.height - 1, 0)) / STRIDE) + 1);
 
     const pdf = await PDFDocument.create();
     pdf.registerFontkit(fontkit);
