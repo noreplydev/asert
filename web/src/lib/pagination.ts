@@ -508,7 +508,7 @@ function sheetLayer(sheet: number): HTMLElement {
 }
 
 /** Sheet backgrounds, behind the text (`.page` isolates them) and under the bands between sheets. */
-function drawBackgrounds(dom: HTMLElement, bgs: (string | null)[]) {
+function drawBackgrounds(dom: HTMLElement, pages: PageConfig[]) {
   const page = dom.closest<HTMLElement>(".page");
   if (!page) return;
   let layer = page.querySelector<HTMLElement>(":scope > .page-bgs");
@@ -519,10 +519,11 @@ function drawBackgrounds(dom: HTMLElement, bgs: (string | null)[]) {
     page.prepend(layer);
   }
   layer.replaceChildren(
-    ...bgs.flatMap((bg, k) => {
+    ...pages.flatMap(({ bg, locked }, k) => {
       if (!bg) return [];
       const sheet = sheetLayer(k);
       sheet.style.background = bg;
+      sheet.toggleAttribute("data-locked", locked);
       return [sheet];
     }),
   );
@@ -747,7 +748,7 @@ export const Pagination = Extension.create({
             drawStrips(dom, pages);
             const changed = gaps.length || folded.length || !sameSides(sides, none.sides) || !samePages(pages, sheets);
             if (changed) view.dispatch(view.state.tr.setMeta(key, { gaps, folded, sides, pages }));
-            drawBackgrounds(dom, pages.map((p) => p.bg));
+            drawBackgrounds(dom, pages);
             clipFigures(view, true);
             watch();
           };

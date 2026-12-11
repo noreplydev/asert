@@ -509,6 +509,15 @@ button:disabled {
   user-select: none;
 }
 
+/* Faded on screen only: print, and the PDF, which reads colours rather than an ancestor's opacity, show it as written. */
+@media screen {
+  .doc-content > .page-locked,
+  .page-bgs > [data-locked] {
+    opacity: 0.45;
+    transition: opacity 0.2s ease;
+  }
+}
+
 .page-strips .page-label:hover,
 .page-strips .page-label[aria-expanded="true"] {
   color: var(--ink);
