@@ -14,7 +14,7 @@ export { cleanSvg, isFigureLine } from "./figureLine";
 import { cleanSvg, cropSvg, formatCrop, parseCrop, parseFigureLine, renderArt } from "./figureLine";
 import { type Crop, DESIGN_WIDTH, MAX_HTML, NO_CROP, setHtmlCrop } from "./htmlFigure";
 import { imageExtension, imageRatio, imageSrc, setImageCrop } from "./imageFigure";
-import { clipToSheet } from "./pagination";
+import { clipToSheet, placeOnSheet, sheetOf } from "./pagination";
 
 export type FigureAlign = "left" | "center" | "right";
 
@@ -105,10 +105,13 @@ function applyLayout(fig: HTMLElement, attrs: Record<string, unknown>) {
   toggle("data-crop", attrs.crop ? formatCrop(attrs.crop as Crop) : null);
   toggle("data-flip", attrs.flip ? "" : null);
   toggle("data-wrap", wrap ? "" : null);
+  // Pinned to its sheet, its offset from the anchor is only known once laid out: placeOnSheet writes it.
+  const pinned = free && attrs.top != null;
   toggle("data-x", free ? String(attrs.x) : null);
-  toggle("data-y", free ? String(attrs.y) : null);
+  toggle("data-y", free && !pinned ? String(attrs.y) : null);
+  toggle("data-top", pinned ? String(attrs.top) : null);
   prop("--fig-x", free ? px(attrs.x as number) : null);
-  prop("--fig-y", free ? px(attrs.y as number) : null);
+  if (!pinned) prop("--fig-y", free ? px(attrs.y as number) : null);
 
   // Box styling: each value is written only when it differs from the default, so plain figures stay plain.
   const d = STYLE_DEFAULTS;
@@ -210,6 +213,15 @@ export const Figure = Node.create({
       /** Offset from the anchor, in CSS px: x from the text column's left edge, y from the anchor line. */
       x: { default: 0, rendered: false, parseHTML: number("data-x") },
       y: { default: 0, rendered: false, parseHTML: number("data-y") },
+      /** Free figures: offset from the top of the sheet their anchor is on, so text added before them doesn't move them. Null on older ones, placed by `y` until laid out once. */
+      top: {
+        default: null,
+        rendered: false,
+        parseHTML: (el) => {
+          const v = parseFloat(el.getAttribute("data-top") ?? "");
+          return Number.isFinite(v) ? v : null;
+        },
+      },
       borderWidth: { default: STYLE_DEFAULTS.borderWidth, rendered: false, parseHTML: (el) => BORDER(el.getAttribute("data-border")) ?? 0 },
       borderColor: {
         default: STYLE_DEFAULTS.borderColor,
@@ -367,18 +379,19 @@ export const Figure = Node.create({
       );
       sep();
       const modes = {
-        inline: button(ICONS.inline, "In line with text", () => set({ free: false, wrap: false, x: 0, y: 0 })),
+        inline: button(ICONS.inline, "In line with text", () => set({ free: false, wrap: false, x: 0, y: 0, top: null })),
         wrap: button(ICONS.wrap, "Wrap text", () => {
           if (node.attrs.wrap) return;
           // A float as wide as the column leaves no room to wrap into.
           const width = Math.min((node.attrs.width as number | null) ?? 100, 50);
-          set({ free: false, wrap: true, x: 0, y: 0, width, align: node.attrs.align === "right" ? "right" : "left" });
+          set({ free: false, wrap: true, x: 0, y: 0, top: null, width, align: node.attrs.align === "right" ? "right" : "left" });
         }),
         free: button(ICONS.free, "In front of text (free position)", () => {
           if (node.attrs.free) return;
           // Start free exactly where it sits now, so switching doesn't move anything.
           const x = box.getBoundingClientRect().left - column().left;
-          set({ free: true, wrap: false, x: Math.round(x), y: 0, width: node.attrs.width ?? 100 });
+          const at = sheetOf(box);
+          set({ free: true, wrap: false, x: Math.round(x), y: 0, top: at ? Math.round(at.top - at.sheet) : 0, width: node.attrs.width ?? 100 });
         }),
       };
       sep();
@@ -419,6 +432,7 @@ export const Figure = Node.create({
       let live: Record<string, unknown> = {};
       const layoutNow = () => {
         applyLayout(fig, { ...node.attrs, ...live });
+        placeOnSheet(fig);
         // Pagination cuts it too, but only once it relays out, which a free figure being dragged never asks for.
         const art = box.querySelector<HTMLElement>(":scope > .fig-art");
         if (art) clipToSheet(art);
@@ -500,6 +514,13 @@ export const Figure = Node.create({
         const free = node.attrs.free as boolean;
         const r = box.getBoundingClientRect();
         const clamp = bounds(r.width, r.height);
+        // Dragged as an offset from the anchor, which is what the bounds speak; a pinned one stores it from its sheet.
+        const y0Offset = parseFloat(fig.style.getPropertyValue("--fig-y")) || (node.attrs.y as number);
+        const top0 = node.attrs.top as number | null;
+        const placed = () => {
+          const y = Math.round(clamp.y(y0Offset + dy));
+          return { x: Math.round(clamp.x((node.attrs.x as number) + dx)), ...(top0 == null ? { y } : { top: Math.round(top0 + y - y0Offset) }) };
+        };
         const x0 = e.clientX;
         const y0 = e.clientY;
         let dx = 0;
@@ -513,7 +534,7 @@ export const Figure = Node.create({
           moving = true;
           fig.classList.add("moving");
           if (free) {
-            live = { x: Math.round(clamp.x((node.attrs.x as number) + dx)), y: Math.round(clamp.y((node.attrs.y as number) + dy)) };
+            live = placed();
             layoutNow();
           } else {
             box.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -527,7 +548,7 @@ export const Figure = Node.create({
           box.style.transform = "";
           live = {};
           if (!moving) return;
-          if (free) return set({ x: Math.round(clamp.x((node.attrs.x as number) + dx)), y: Math.round(clamp.y((node.attrs.y as number) + dy)) });
+          if (free) return set(placed());
           const pos = getPos();
           if (typeof pos !== "number") return;
           // Wrapped figures float to whichever half of the column they were dropped on.
@@ -755,6 +776,22 @@ export const Figure = Node.create({
       };
       readDecorations(initialDecorations);
 
+      // Older free figures sit at an offset from their anchor: pinned once to where that puts them now.
+      let pinning = false;
+      const pin = () => {
+        if (pinning || !node.attrs.free || node.attrs.top != null) return;
+        pinning = true;
+        requestAnimationFrame(() => {
+          pinning = false;
+          const pos = getPos();
+          const at = sheetOf(fig);
+          if (typeof pos !== "number" || !at || !node.attrs.free || node.attrs.top != null) return;
+          const top = Math.round(at.top + (node.attrs.y as number) - at.sheet);
+          view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, y: 0, top }).setMeta("addToHistory", false));
+        });
+      };
+      pin();
+
       return {
         dom: fig,
         update(next, decorations) {
@@ -764,6 +801,7 @@ export const Figure = Node.create({
           node = next;
           sync();
           readDecorations(decorations);
+          pin();
           return true;
         },
         selectNode: () => fig.classList.add("ProseMirror-selectednode"),

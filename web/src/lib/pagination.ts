@@ -346,18 +346,33 @@ function drawBackgrounds(dom: HTMLElement, bgs: (string | null)[]) {
   );
 }
 
+/** An element's top on the page and the top of the sheet holding it, in page px; one in a gap belongs to the next sheet. */
+export function sheetOf(el: Element): { top: number; sheet: number } | null {
+  const page = el.closest(".page");
+  if (!page) return null;
+  const top = el.getBoundingClientRect().top - page.getBoundingClientRect().top;
+  return { top, sheet: Math.max(0, Math.floor((top + GAP) / STRIDE)) * STRIDE };
+}
+
+/** A free figure keeps its spot on its sheet (`data-top`) however the text before its anchor grows or shrinks. */
+export function placeOnSheet(fig: HTMLElement) {
+  const top = parseFloat(fig.dataset.top ?? "");
+  const at = Number.isFinite(top) && fig.hasAttribute("data-free") ? sheetOf(fig) : null;
+  if (at) fig.style.setProperty("--fig-y", `${at.sheet + top - at.top}px`);
+}
+
+const placeFigures = (dom: HTMLElement) => dom.querySelectorAll<HTMLElement>("figure[data-free][data-top]").forEach(placeOnSheet);
+
 /**
  * Cuts a figure's drawing at the edges of the sheet it starts on, as paper would: one grown past the sheet
  * or hanging off it shows only what lies on it. Without sheets (narrow screens) nothing is cut.
  */
 export function clipToSheet(art: HTMLElement, sheets = !matchMedia(NARROW).matches) {
-  const page = art.closest<HTMLElement>(".page");
-  const p = page?.getBoundingClientRect();
+  const p = art.closest<HTMLElement>(".page")?.getBoundingClientRect();
   const r = art.getBoundingClientRect();
-  if (!sheets || !p || !r.width) return void art.style.removeProperty("clip-path");
-  const top = r.top - p.top;
-  // One starting in the gap between two sheets belongs to the next.
-  const sheetTop = Math.max(0, Math.floor((top + GAP) / STRIDE)) * STRIDE;
+  const at = sheetOf(art);
+  if (!sheets || !p || !at || !r.width) return void art.style.removeProperty("clip-path");
+  const { top, sheet: sheetTop } = at;
   // Signed: negative where the drawing stops short of the sheet's edge, so the cut is always the sheet itself.
   let [t, right, b, left] = [sheetTop - top, r.right - p.right, top + r.height - sheetTop - SHEET, p.left - r.left];
   if (Math.max(t, right, b, left) <= 0) return void art.style.removeProperty("clip-path");
@@ -366,8 +381,10 @@ export function clipToSheet(art: HTMLElement, sheets = !matchMedia(NARROW).match
   art.style.clipPath = `inset(${t}px ${right}px ${b}px ${left}px)`;
 }
 
-const clipFigures = (dom: HTMLElement, sheets: boolean) =>
+const clipFigures = (dom: HTMLElement, sheets: boolean) => {
+  placeFigures(dom);
   dom.querySelectorAll<HTMLElement>("figure[data-figure] .fig-box > .fig-art").forEach((art) => clipToSheet(art, sheets));
+};
 
 /**
  * The bands between sheets, in a layer over the text column rather than inside the gaps: a block
@@ -541,6 +558,8 @@ export const Pagination = Extension.create({
 
           return {
             update(v) {
+              // Now, not at the next layout: an Enter would otherwise carry free figures along for a frame.
+              placeFigures(dom);
               if (!key.getState(v.state)?.ours) schedule();
             },
             destroy() {
