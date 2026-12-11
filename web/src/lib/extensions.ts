@@ -16,6 +16,7 @@ import { Figure } from "./figure";
 import { PasteImage } from "./imageFigure";
 import { Pagination } from "./pagination";
 import { AiSuggestions } from "./suggestions";
+import { BlockLineHeight } from "./lineHeight";
 import { PageSettings } from "./pageSettings";
 import { PageFill } from "./pageBreak";
 
@@ -96,6 +97,7 @@ export const extensions = [
   Figure,
   PageFill,
   PageSettings,
+  BlockLineHeight,
   PasteImage,
   Placeholder.configure({ placeholder: "Double-click to generate with AI…" }),
   // Keeps the selection painted while focus is in the AI bar, so the user sees what Claude will edit.

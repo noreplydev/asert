@@ -4,6 +4,7 @@ import { ColorMenu } from "./ColorPicker";
 import { FontPicker } from "./FontPicker";
 import { FontSizeControl } from "./FontSizeControl";
 import { WeightSelect } from "./WeightSelect";
+import { LINE_HEIGHTS } from "../lib/lineHeight";
 import {
   Baseline,
   CodeXml,
@@ -11,6 +12,7 @@ import {
   ChevronDown,
   Highlighter,
   Italic,
+  LineHeight,
   Link,
   List,
   ListOrdered,
@@ -41,6 +43,8 @@ const HIGHLIGHT_COLORS = [null, HIGHLIGHT, "#ffe6bf", "#ffd6d6", "#f5d0fe", "#ea
 
 /** Defaults in pt; must match the .doc-content sizes in styles.css. */
 const BLOCK_PT = { p: 11, h1: 20, h2: 16, h3: 14 } as const;
+/** `.doc-content` and `.doc-content h1–h3` line-height in styles.css. */
+const blockLineHeight = (block: string) => (block === "p" ? 1.7 : 1.15);
 
 /** Pasted content may carry px or other units; the control speaks pt like Docs. */
 function toPt(size: string | undefined): number | null {
@@ -100,6 +104,31 @@ function Btn({
 }
 
 const Sep = ({ className = "" }: { className?: string }) => <span className={`${TB.sep} ${className}`} />;
+
+function LineSpacing({ value, disabled, onChange }: { value: number; disabled?: boolean; onChange: (v: number) => void }) {
+  // The block's own spacing stays listed even off the presets, so the field never shows another.
+  const options = LINE_HEIGHTS.includes(value) ? LINE_HEIGHTS : [...LINE_HEIGHTS, value].sort((a, b) => a - b);
+  return (
+    <span className="relative inline-flex items-center">
+      <LineHeight size={15} strokeWidth={1.75} className="pointer-events-none absolute left-2 text-[#4a4a4a]" />
+      <select
+        className={`${TB.select} min-w-0 pl-8`}
+        title="Line spacing"
+        aria-label="Line spacing"
+        value={value}
+        disabled={disabled}
+        onMouseDown={(e) => e.stopPropagation()}
+        onChange={(e) => onChange(Number(e.target.value))}
+      >
+        {options.map((v) => (
+          <option key={v} value={v}>
+            {v}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
 
 interface MoreItem {
   icon: LucideIcon;
@@ -200,6 +229,7 @@ export function Toolbar({
         font: (e.getAttributes("textStyle").fontFamily as string | undefined) ?? "",
         weight: (e.getAttributes("textStyle").fontWeight as number | undefined) ?? null,
         size: toPt(e.getAttributes("textStyle").fontSize as string | undefined),
+        lineHeight: ((e.getAttributes("paragraph").lineHeight ?? e.getAttributes("heading").lineHeight) as number | null) ?? null,
         color: e.getAttributes("textStyle").color as string | undefined,
         bold: e.isActive("bold"),
         italic: e.isActive("italic"),
@@ -262,6 +292,11 @@ export function Toolbar({
           value={s?.size ?? BLOCK_PT[(s?.block ?? "p") as keyof typeof BLOCK_PT]}
           disabled={off}
           onChange={(pt) => run().setFontSize(`${pt}pt`).run()}
+        />
+        <LineSpacing
+          value={s?.lineHeight ?? blockLineHeight(s?.block ?? "p")}
+          disabled={off}
+          onChange={(v) => (v === blockLineHeight(s?.block ?? "p") ? run().unsetBlockLineHeight().run() : run().setBlockLineHeight(v).run())}
         />
         <Sep />
         <Btn icon={Bold} label="Bold (⌘B)" active={s?.bold} disabled={off} onClick={() => run().toggleBold().run()} />
