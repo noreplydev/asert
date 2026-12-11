@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { TableMap } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { type Margins, formatMargins, parseMargins, sameMargins } from "./margins";
 import { LOCK_META, SETTING_META, lockedSpans } from "./pageSettings";
@@ -181,30 +182,39 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
     const node = view.state.doc.nodeAt(tablePos);
     if (!node) return;
     // A wider span would add phantom columns to the fixed layout and squeeze the real ones.
-    let cols = 0;
-    node.firstChild?.forEach((cell) => (cols += (cell.attrs.colspan as number) || 1));
+    const map = TableMap.get(node);
+    const cols = map.width;
+    // A row a cell above reaches into can't start a sheet: the break would cut that cell in two.
+    const continues = (r: number) => r > 0 && map.map.slice(r * cols, (r + 1) * cols).some((cell, c) => cell === map.map[(r - 1) * cols + c]);
     // The row that resumes on a new sheet gains a top border it doesn't have when measured: the gap
     // gives that border's width back, or every later sheet would drift down by it.
     const cell = table.querySelector("td, th");
     const border = cell ? parseFloat(getComputedStyle(cell).borderRightWidth) || 0 : 0;
-    let prevRowBottom: number | null = null;
+    const rows: { pos: number; tr: HTMLElement | null }[] = [];
     node.forEach((_row, offset) => {
-      const rowPos = tablePos + 1 + offset;
-      const tr = view.nodeDOM(rowPos) as HTMLElement | null;
-      if (!tr || tr.parentElement?.closest("table") !== table) return;
-      const r = tr.getBoundingClientRect();
-      const top = r.top - origin + shift;
-      const bottom = r.bottom - origin + shift;
+      const tr = view.nodeDOM(tablePos + 1 + offset) as HTMLElement | null;
+      rows.push({ pos: tablePos + 1 + offset, tr: tr?.parentElement?.closest("table") === table ? tr : null });
+    });
+    let prevRowBottom: number | null = null;
+    for (let i = 0; i < rows.length; i++) {
+      const { pos: rowPos, tr } = rows[i];
+      let last = i;
+      while (last + 1 < rows.length && continues(last + 1)) last++;
+      const end = rows[last].tr ?? tr;
+      i = last;
+      if (!tr || !end) continue;
+      const top = tr.getBoundingClientRect().top - origin + shift;
+      const bottom = end.getBoundingClientRect().bottom - origin + shift;
       const page = Math.max(pageAt(top), minPage);
       minPage = page;
       const firstOnPage = top - textTop(page) < 1;
       if (!firstOnPage && (bottom > textEnd(page) + 0.5 || top >= textEnd(page))) {
         push(rowPos, AFTER_WIDGETS, page, top, border, prevRowBottom ?? top, cols);
-        prevRowBottom = r.bottom - origin + shift;
+        prevRowBottom = end.getBoundingClientRect().bottom - origin + shift;
       } else {
         prevRowBottom = bottom;
       }
-    });
+    }
   };
 
   for (const el of Array.from(dom.children) as HTMLElement[]) {

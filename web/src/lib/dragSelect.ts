@@ -1,5 +1,6 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
+import { CellSelection, cellAround } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
 
 /** Distance from the scroller's edge where auto-scroll kicks in, and its top speed per frame. */
@@ -77,7 +78,13 @@ function startDrag(view: EditorView, event: MouseEvent): boolean {
     const head = view.posAtCoords({ left, top });
     if (!head) return;
     const doc = view.state.doc;
-    const sel = TextSelection.between(doc.resolve(anchor), doc.resolve(head.pos));
+    // Across cells of one table it selects the cells, as the table's own drag would: what merging acts on.
+    const from = cellAround(doc.resolve(anchor));
+    const to = cellAround(doc.resolve(head.pos));
+    const sel =
+      from && to && from.pos !== to.pos && from.node(-1) === to.node(-1)
+        ? CellSelection.create(doc, from.pos, to.pos)
+        : TextSelection.between(doc.resolve(anchor), doc.resolve(head.pos));
     if (!sel.eq(view.state.selection)) view.dispatch(view.state.tr.setSelection(sel).setMeta("pointer", true));
   };
 

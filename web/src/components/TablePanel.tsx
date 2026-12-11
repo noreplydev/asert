@@ -1,8 +1,25 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
-import { CellSelection } from "@tiptap/pm/tables";
+import { CellSelection, TableMap, addColumnAfter, addRowAfter, deleteColumn, deleteRow } from "@tiptap/pm/tables";
 import { type Editor, useEditorState } from "@tiptap/react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, Columns3, Grid3x3, type LucideIcon, Minus, RotateCcw, Rows3, Sparkle, Square, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ChevronDown,
+  Columns3,
+  Grid3x3,
+  type LucideIcon,
+  Minus,
+  RotateCcw,
+  Rows3,
+  Sparkle,
+  Square,
+  TableCellsMerge,
+  TableCellsSplit,
+  Trash2,
+} from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Anchored } from "./Anchored";
 import { FP, NumberField, Swatches, Wide } from "./FigurePanel";
@@ -43,7 +60,8 @@ function resizeTable(editor: Editor, rows: number, cols: number) {
   const table = tableAround(editor);
   if (!table) return;
   const { node, pos } = table;
-  if (rows === node.childCount && cols === node.firstChild?.childCount) return;
+  if (rows === node.childCount && cols === TableMap.get(node).width) return;
+  if (hasMerged(node)) return resizeMerged(editor, pos, rows, cols);
 
   const { $from } = editor.state.selection;
   let at = { row: 0, col: 0 };
@@ -75,6 +93,33 @@ function resizeTable(editor: Editor, rows: number, cols: number) {
 
   const tr = editor.state.tr.replaceWith(pos, pos + node.nodeSize, next);
   editor.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(inside + 1))));
+}
+
+const hasMerged = (table: PMNode) => {
+  let merged = false;
+  table.forEach((row) => row.forEach((cell) => (merged ||= cell.attrs.colspan > 1 || cell.attrs.rowspan > 1)));
+  return merged;
+};
+
+/** Rebuilding cell by cell would break merged cells: the table's own row and column commands, at its last row and column, keep them. */
+function resizeMerged(editor: Editor, pos: number, rows: number, cols: number) {
+  const tr = editor.state.tr;
+  let state = editor.state;
+  for (let guard = 0; guard < MAX_ROWS + MAX_COLS; guard++) {
+    const node = state.doc.nodeAt(pos)!;
+    const map = TableMap.get(node);
+    const step = node.childCount < rows ? addRowAfter : node.childCount > rows ? deleteRow : map.width < cols ? addColumnAfter : map.width > cols ? deleteColumn : null;
+    if (!step) break;
+    const byRow = step === addRowAfter || step === deleteRow;
+    const cell = map.map[byRow ? (map.height - 1) * map.width : map.width - 1];
+    state = state.apply(state.tr.setSelection(TextSelection.near(state.doc.resolve(pos + 1 + cell + 1))));
+    // One transaction, so one undo step.
+    step(state, (t) => {
+      t.steps.forEach((s) => tr.step(s));
+      state = state.apply(t);
+    });
+  }
+  editor.view.dispatch(tr.setSelection(editor.state.selection.map(tr.doc, tr.mapping)));
 }
 
 function tableElement(editor: Editor): Element | null {
@@ -157,7 +202,7 @@ export function TableBubble({ editor, onAsk }: { editor: Editor; onAsk: () => vo
       const sel = e.state.selection;
       // A text selection inside a cell gets the selection bubble instead.
       if (!table || !(sel.empty || sel instanceof CellSelection)) return null;
-      return { rows: table.node.childCount, cols: table.node.firstChild?.childCount ?? 0 };
+      return { rows: table.node.childCount, cols: TableMap.get(table.node).width, merge: e.can().mergeCells(), split: e.can().splitCell() };
     },
   });
   if (!t) return null;
@@ -212,6 +257,21 @@ export function TableBubble({ editor, onAsk }: { editor: Editor; onAsk: () => vo
             { icon: Minus, label: "Delete column", del: true, disabled: t.cols < 2, run: act(() => run().deleteColumn().run()) },
           ]}
         />
+        {(t.merge || t.split) && (
+          <>
+            <span className="fig-sep" />
+            <button
+              type="button"
+              className="flex w-auto items-center gap-1.5 py-0 pr-2.5 pl-2 font-mono text-[10px] tracking-[0.14em] uppercase"
+              title={t.merge ? "Merge the selected cells" : "Split the merged cell"}
+              onMouseDown={keep}
+              onClick={() => (t.merge ? run().mergeCells().run() : run().splitCell().run())}
+            >
+              {t.merge ? <TableCellsMerge size={13} strokeWidth={1.75} /> : <TableCellsSplit size={13} strokeWidth={1.75} />}
+              {t.merge ? "Merge" : "Split"}
+            </button>
+          </>
+        )}
         <span className="fig-sep" />
         <button type="button" className={DEL} title="Delete table" aria-label="Delete table" onMouseDown={keep} onClick={() => run().deleteTable().run()}>
           <Trash2 size={14} strokeWidth={1.75} />
@@ -264,7 +324,7 @@ export function TablePanel({ editor }: { editor: Editor }) {
       const sel = e.state.selection;
       return {
         rows: node.childCount,
-        cols: node.firstChild?.childCount ?? 0,
+        cols: TableMap.get(node).width,
         header: node.firstChild?.firstChild?.type.name === "tableHeader",
         background: (node.attrs.background as string | null) ?? null,
         borderColor: (node.attrs.borderColor as string | null) ?? null,
