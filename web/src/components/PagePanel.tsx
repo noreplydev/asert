@@ -1,13 +1,15 @@
 import type { Editor } from "@tiptap/react";
+import { Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { defaultMargins, pageConfigs, previewSheetBackground, setSheetBackground, setSheetMargins } from "../lib/pagination";
+import { defaultMargins, deleteSheet, pageConfigs, previewSheetBackground, setSheetBackground, setSheetMargins } from "../lib/pagination";
 import { FP, Swatches, Wide } from "./FigurePanel";
 
 const BACKGROUNDS = [null, "#f7f5f0", "#eaf0ff", "#effcf3", "#fff8d6", "#0a0a0a", "#0d5bff"];
 
 export const pagePanelText = {
   page: (n: number) => `Page ${n}`,
+  delete: (n: number) => `Delete page ${n}`,
   background: "Background",
   margins: "Margins",
   documentMargins: "Document",
@@ -80,7 +82,8 @@ export function PagePanel({ editor }: { editor: Editor }) {
 
   if (page === null) return null;
   const sheet = page - 1;
-  const config = pageConfigs(editor.view)[sheet];
+  const configs = pageConfigs(editor.view);
+  const config = configs[sheet];
   const bg = config?.bg ?? null;
   const custom = !!config?.custom;
 
@@ -92,7 +95,23 @@ export function PagePanel({ editor }: { editor: Editor }) {
       className="fixed z-60 w-[264px] animate-[bubble-in_140ms_ease-out] overflow-hidden rounded-xl border border-line bg-bg shadow-[0_14px_40px_rgba(0,0,0,0.14)]"
       style={pos ?? { visibility: "hidden", top: 0, left: 0 }}
     >
-      <header className={FP.head}>{pagePanelText.page(page)}</header>
+      <header className={FP.head}>
+        {pagePanelText.page(page)}
+        <button
+          type="button"
+          className="grid size-6 place-items-center rounded-md border-none bg-transparent text-muted not-disabled:hover:bg-[#fff2f0] not-disabled:hover:text-[#d93025] disabled:text-line-strong"
+          title={pagePanelText.delete(page)}
+          aria-label={pagePanelText.delete(page)}
+          // A locked page stays whole, and a document keeps at least one.
+          disabled={!!config?.locked || configs.length < 2}
+          onClick={() => {
+            deleteSheet(editor.view, sheet);
+            setPage(null);
+          }}
+        >
+          <Trash2 size={13} strokeWidth={1.75} />
+        </button>
+      </header>
       {/* A locked page's settings are frozen with its content. */}
       <div inert={!!config?.locked} className={config?.locked ? "opacity-40" : ""}>
         <div className={FP.section}>

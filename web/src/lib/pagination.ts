@@ -468,6 +468,19 @@ function setSheetSetting(view: EditorView, sheet: number, attr: "pageBg" | "page
 }
 
 /**
+ * Deletes the blocks that start on a sheet, its padding and its settings with them. One that only runs onto it from the
+ * sheet before stays: it's that sheet's too.
+ */
+export function deleteSheet(view: EditorView, sheet: number) {
+  const on = (key.getState(view.state)?.sides ?? []).filter((s) => s.sheet === sheet).map((s) => s.pos);
+  if (!on.length) return;
+  const last = Math.max(...on);
+  const tr = view.state.tr.delete(Math.min(...on), last + view.state.doc.nodeAt(last)!.nodeSize);
+  // A setting meta: the page's own settings go with it rather than on to the next page.
+  view.dispatch(closeHistory(tr).setMeta(SETTING_META, true).scrollIntoView());
+}
+
+/**
  * Locks a sheet as it's laid out now: its first block carries how many blocks start on it. Locking also pins the
  * margins it has on it, so the document's changing can't reflow it; unlocking drops them again where they're the
  * document's.
