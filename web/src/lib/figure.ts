@@ -14,12 +14,16 @@ export { cleanSvg, isFigureLine } from "./figureLine";
 import { cleanSvg, cropSvg, formatCrop, parseCrop, parseFigureLine, renderArt } from "./figureLine";
 import { type Crop, DESIGN_WIDTH, MAX_HTML, NO_CROP, setHtmlCrop } from "./htmlFigure";
 import { imageExtension, imageRatio, imageSrc, setImageCrop } from "./imageFigure";
-import { SHEET, pageMargins } from "./pagination";
+import { clipToSheet } from "./pagination";
 
 export type FigureAlign = "left" | "center" | "right";
 
 /** Narrowest a figure can be, as a share of the text column: the precision widths are kept in, so it never vanishes. */
 const MIN_WIDTH = 0.1;
+/** Widest, ten columns: past the sheet on purpose, short of a slip of the pointer making it unusable. */
+const MAX_WIDTH = 1000;
+const within = (v: number, a: number, b: number) => Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b));
+
 /** Pointer travel before a press on a free figure becomes a move. */
 const DRAG_SLOP = 3;
 
@@ -178,14 +182,14 @@ export const Figure = Node.create({
       ratio: { default: null, rendered: false, parseHTML: (el) => imageRatio(el.getAttribute("data-ratio")) },
       /** What the user asked for, kept so the figure can be described or regenerated. */
       prompt: { default: "", rendered: false, parseHTML: (el) => el.getAttribute("data-prompt") ?? "" },
-      /** Share of the text column, in %; null fills it. */
+      /** Share of the text column, in %, past 100 to run beyond it; null fills it. */
       width: {
         default: null,
         rendered: false,
         parseHTML: (el) => {
           const n = parseFloat(el.getAttribute("data-width") ?? "");
           // In tenths: cropping narrows a figure by fractions, and its scale must hold.
-          return n >= MIN_WIDTH && n < 100 ? Math.round(n * 10) / 10 : null;
+          return n >= MIN_WIDTH && n <= MAX_WIDTH && n !== 100 ? Math.round(n * 10) / 10 : null;
         },
       },
       align: {
@@ -413,7 +417,12 @@ export const Figure = Node.create({
        * moving the figure to the next sheet, for one) lay it out from these, not from the stored attrs.
        */
       let live: Record<string, unknown> = {};
-      const layoutNow = () => applyLayout(fig, { ...node.attrs, ...live });
+      const layoutNow = () => {
+        applyLayout(fig, { ...node.attrs, ...live });
+        // Pagination cuts it too, but only once it relays out, which a free figure being dragged never asks for.
+        const art = box.querySelector<HTMLElement>(":scope > .fig-art");
+        if (art) clipToSheet(art);
+      };
 
       const sync = () => {
         layoutNow();
@@ -440,8 +449,9 @@ export const Figure = Node.create({
         const anchor = fig.getBoundingClientRect().top;
         const doc = (view.dom as HTMLElement).getBoundingClientRect();
         return {
-          x: (x: number) => Math.min(Math.max(x, -col.marginLeft), col.width - w + col.marginRight),
-          y: (y: number) => Math.min(Math.max(y, doc.top - anchor), doc.bottom - anchor - h),
+          // Larger than the sheet, the range flips: it may slide only as far as it still covers it.
+          x: (x: number) => within(x, -col.marginLeft, col.width - w + col.marginRight),
+          y: (y: number) => within(y, doc.top - anchor, doc.bottom - anchor - h),
         };
       };
 
@@ -554,17 +564,12 @@ export const Figure = Node.create({
         let width = (start / col.width) * 100;
         let x = startX;
         let flip = flip0;
-        // The page never grows: a drawing can't get taller than a sheet's text area, so its width stops there.
-        const rect = box.getBoundingClientRect();
-        const margins = pageMargins(view.dom as HTMLElement);
-        const body = SHEET - margins.top - margins.bottom;
-        const maxWidth = rect.height > 0 ? Math.min(100, ((body * rect.width) / rect.height / col.width) * 100) : 100;
         fig.classList.add("resizing");
 
         const move = (ev: PointerEvent) => {
           const signed = start + dir * (ev.clientX - x0) * factor;
           flip = signed < 0 ? !flip0 : flip0;
-          width = Math.round(Math.min(maxWidth, Math.max(MIN_WIDTH, (Math.abs(signed) / col.width) * 100)) * 10) / 10;
+          width = Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, (Math.abs(signed) / col.width) * 100)) * 10) / 10;
           const px = (width / 100) * col.width;
           // Grows away from the fixed edge on whichever side of it the pointer is.
           if (free) x = (side === "right") === signed >= 0 ? fixed : fixed - px;
@@ -579,8 +584,8 @@ export const Figure = Node.create({
           handle.removeEventListener("pointercancel", end);
           fig.classList.remove("resizing");
           live = {};
-          // A free figure keeps an explicit width; only one in flow goes back to "fill the column".
-          set({ width: !free && width >= 99.5 ? null : width, x: Math.round(x), flip });
+          // A free figure keeps an explicit width; one in flow let go at the column's width goes back to "fill the column".
+          set({ width: !free && Math.abs(width - 100) < 0.5 ? null : width, x: Math.round(x), flip });
         };
         handle.addEventListener("pointermove", move);
         handle.addEventListener("pointerup", end);
@@ -629,7 +634,7 @@ export const Figure = Node.create({
           if (side === "r") crop.r = clamp(c0.r - dx / fullW, 0.9 - c0.l);
           if (side === "t") crop.t = clamp(c0.t + dy / fullH, 0.9 - c0.b);
           if (side === "b") crop.b = clamp(c0.b - dy / fullH, 0.9 - c0.t);
-          width = Math.min(100, Math.max(MIN_WIDTH, (width0 * (1 - crop.l - crop.r)) / fw0));
+          width = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, (width0 * (1 - crop.l - crop.r)) / fw0));
           if (free && edge === "l") x = x0 + (crop[side] - c0[side]) * fullW;
           const kept = crop.t + crop.r + crop.b + crop.l > 0 ? crop : null;
           live = { crop: kept, width: Math.round(width * 10) / 10, x: Math.round(x) };

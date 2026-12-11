@@ -347,6 +347,29 @@ function drawBackgrounds(dom: HTMLElement, bgs: (string | null)[]) {
 }
 
 /**
+ * Cuts a figure's drawing at the edges of the sheet it starts on, as paper would: one grown past the sheet
+ * or hanging off it shows only what lies on it. Without sheets (narrow screens) nothing is cut.
+ */
+export function clipToSheet(art: HTMLElement, sheets = !matchMedia(NARROW).matches) {
+  const page = art.closest<HTMLElement>(".page");
+  const p = page?.getBoundingClientRect();
+  const r = art.getBoundingClientRect();
+  if (!sheets || !p || !r.width) return void art.style.removeProperty("clip-path");
+  const top = r.top - p.top;
+  // One starting in the gap between two sheets belongs to the next.
+  const sheetTop = Math.max(0, Math.floor((top + GAP) / STRIDE)) * STRIDE;
+  // Signed: negative where the drawing stops short of the sheet's edge, so the cut is always the sheet itself.
+  let [t, right, b, left] = [sheetTop - top, r.right - p.right, top + r.height - sheetTop - SHEET, p.left - r.left];
+  if (Math.max(t, right, b, left) <= 0) return void art.style.removeProperty("clip-path");
+  // clip-path is drawn before the mirror's transform: the sides swap.
+  if (art.closest("figure[data-flip]")) [right, left] = [left, right];
+  art.style.clipPath = `inset(${t}px ${right}px ${b}px ${left}px)`;
+}
+
+const clipFigures = (dom: HTMLElement, sheets: boolean) =>
+  dom.querySelectorAll<HTMLElement>("figure[data-figure] .fig-box > .fig-art").forEach((art) => clipToSheet(art, sheets));
+
+/**
  * The bands between sheets, in a layer over the text column rather than inside the gaps: a block
  * taller than a sheet crosses a boundary with no gap there, and its sheets must still read as A4.
  */
@@ -442,6 +465,7 @@ export const Pagination = Extension.create({
               drawStrips(dom, 0);
               drawBackgrounds(dom, []);
               if (laidOut) view.dispatch(view.state.tr.setMeta(key, none));
+              clipFigures(dom, false);
               return;
             }
             // Clear, measure, re-apply in one frame: nothing paints in between, and the
@@ -474,6 +498,7 @@ export const Pagination = Extension.create({
             drawStrips(dom, pages);
             if (gaps.length || folded.length) view.dispatch(view.state.tr.setMeta(key, { gaps, folded }));
             drawBackgrounds(dom, sheetBackgrounds(view, pages));
+            clipFigures(dom, true);
             watch();
           };
           const schedule = () => {

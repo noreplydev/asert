@@ -464,7 +464,8 @@ button:disabled {
 .doc-content figure[data-figure] {
   position: relative;
   width: var(--fig-w, 100%);
-  margin: 1.2em auto;
+  /* Not auto: a figure wider than the column must still centre, spilling evenly past both edges. */
+  margin: 1.2em 0 1.2em calc((100% - var(--fig-w, 100%)) / 2);
   padding: 0;
   /* A drawing is one object: a text selection running across it shouldn't light up its labels. */
   user-select: none;
@@ -475,7 +476,7 @@ button:disabled {
 }
 
 .doc-content figure[data-figure][data-align="right"] {
-  margin-right: 0;
+  margin-left: calc(100% - var(--fig-w, 100%));
 }
 
 /* Box styling from the inspector sits on the SVG itself, so the editor, print and export share one box. */
@@ -487,7 +488,6 @@ button:disabled {
   box-sizing: border-box;
   width: 100%;
   height: auto;
-  max-height: var(--body-h, 246mm);
   padding: var(--fig-pad, 0);
   border: var(--fig-bw, 0) solid var(--fig-bc, #0a0a0a);
   border-radius: var(--fig-r, 0);
@@ -540,13 +540,11 @@ button:disabled {
 
 /* HTML drawings: the frame is laid out at its design width and scaled to the box (see htmlFigure.ts). */
 .doc-content .fig-html {
-  max-height: none;
   overflow: hidden;
 }
 
 /* Pasted images: the stage has the cropped region's proportions; the image slides inside it (see imageFigure.ts). */
 .doc-content .fig-img {
-  max-height: none;
   overflow: hidden;
 }
 
