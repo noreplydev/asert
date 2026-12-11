@@ -133,9 +133,12 @@ export const GoogleFonts = Extension.create({
   },
 });
 
+/** Left out of the catalog as the default, but on Google Fonts with every weight and no italics. */
+const GEIST: GoogleFont = { family: "Geist", generic: "sans-serif", upright: 0x1ff, italic: 0 };
+
 /** PDF embedding needs TrueType, which Google serves only to clients that can't read WOFF2: the backend asks for it, holding only `text`. */
 export async function fontFile(family: string, weight: number, italic: boolean, text: string): Promise<{ bytes: ArrayBuffer; synthetic: boolean } | null> {
-  const f = (await googleFonts()).get(family.toLowerCase());
+  const f = family.toLowerCase() === "geist" ? GEIST : (await googleFonts()).get(family.toLowerCase());
   if (!f) return null;
   const real = italic && f.italic !== 0;
   const mask = real ? f.italic : f.upright;

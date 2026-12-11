@@ -1,6 +1,6 @@
 import type { Margins } from "./margins";
 
-const FONTS = "https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap";
+const FONTS = "https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@400;500&display=swap";
 
 /** The Google fonts the editor has loaded, the document's among them. */
 const googleFontLinks = () =>

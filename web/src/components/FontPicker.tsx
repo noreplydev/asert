@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BUILT_IN, type GoogleFont, familyValue, firstFamily, googleFonts, previewFont, previewReady } from "../lib/fonts";
 
 const PAGE = 80;
@@ -35,9 +35,15 @@ export function FontPicker({
   const seen = useRef<IntersectionObserver | null>(null);
 
   const current = BUILT_IN.find((f) => f.value === value)?.label ?? firstFamily(value);
+  // By family: the AI writes its own quoting and fallback.
+  const family = firstFamily(value).toLowerCase();
+  const isCurrent = (item: Item) => firstFamily(item.value).toLowerCase() === family;
+  const jumped = useRef(false);
+  const [target, setTarget] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    jumped.current = false;
     googleFonts().then((map) => setFonts([...map.values()]));
     const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("mousedown", away);
@@ -75,6 +81,26 @@ export function FontPicker({
     setLimit(PAGE);
     list.current?.scrollTo({ top: 0 });
   }, [query]);
+
+  // Opens on the font in use, wherever it sits in the list.
+  useEffect(() => {
+    if (!open || !fonts || query || jumped.current) return;
+    jumped.current = true;
+    const at = items.findIndex(isCurrent);
+    if (at < 0) return;
+    setLimit(Math.max(PAGE, at + PAGE));
+    setActive(at);
+    setTarget(at);
+  }, [open, fonts, items]);
+
+  // Before paint, so the list never shows its top first.
+  useLayoutEffect(() => {
+    const el = list.current;
+    const row = el?.querySelector<HTMLElement>(`[data-index="${target}"]`);
+    if (!el || !row) return;
+    el.scrollTop = row.offsetTop - el.offsetTop - (el.clientHeight - row.offsetHeight) / 2;
+    setTarget(null);
+  }, [target, limit]);
 
   const pick = (item: Item | undefined) => {
     if (!item) return;
@@ -142,9 +168,9 @@ export function FontPicker({
                 }}
                 type="button"
                 role="option"
-                aria-selected={item.value === value}
+                aria-selected={isCurrent(item)}
                 data-index={i}
-                className={`flex h-8 w-full items-center gap-2 rounded-lg border-none px-2.5 text-left text-[15px] whitespace-nowrap ${i === active ? "bg-hover" : "bg-transparent"} ${item.value === value ? "text-blue" : "text-ink"}`}
+                className={`flex h-8 w-full items-center gap-2 rounded-lg border-none px-2.5 text-left text-[15px] whitespace-nowrap ${i === active ? "bg-hover" : "bg-transparent"} ${isCurrent(item) ? "text-blue" : "text-ink"}`}
                 style={{ fontFamily: item.google ? `"${item.google.family}", "Geist"` : item.value || "Geist" }}
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseMove={() => i !== active && setActive(i)}
@@ -157,7 +183,7 @@ export function FontPicker({
                 >
                   {item.label}
                 </span>
-                {item.value === value && <Check size={14} strokeWidth={2} className="shrink-0" />}
+                {isCurrent(item) && <Check size={14} strokeWidth={2} className="shrink-0" />}
               </button>
             ))}
             {fonts && !items.length && <div className="px-2.5 py-2 text-[13px] text-muted">No matches</div>}

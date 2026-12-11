@@ -102,7 +102,9 @@ class Fonts {
     // That cut keeps no ligatures or contextual forms, so they stay off; each word is fitted to its screen width anyway.
     // Unreachable or unknown: the faces below stand in, as for any font the app doesn't ship.
     const text = ASCII + [...(this.chars.get(face) ?? [])].filter((ch) => ch > "~").join("");
-    const embedded = await this.embed(face, () =>
+    // Geist's own files cover 400–700 with italics; outside that, Google's.
+    const shipped = google.toLowerCase() === "geist" && weight >= 400 && weight <= 700;
+    const embedded = !shipped && await this.embed(face, () =>
       fontFile(google, weight, italic, text)
         .then(async (file) => file && { font: await this.pdf.embedFont(file.bytes, { features: NO_SUBSTITUTIONS }), skew: file.synthetic })
         .catch(() => null),

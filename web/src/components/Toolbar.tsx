@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ColorMenu } from "./ColorPicker";
 import { FontPicker } from "./FontPicker";
 import { FontSizeControl } from "./FontSizeControl";
+import { WeightSelect } from "./WeightSelect";
 import {
   Baseline,
   CodeXml,
@@ -63,6 +64,8 @@ export const TB = {
 };
 
 const OPEN = "bg-hover text-ink";
+/** `.doc-content h1–h3` in styles.css. */
+const HEADING_WEIGHT = 500;
 // The ink bar under the icon shows the colour in use.
 const COLOR = "cursor-pointer [&_svg]:-mt-1";
 const SWATCH = "absolute right-2 bottom-[5px] left-2 h-[3px]";
@@ -195,6 +198,7 @@ export function Toolbar({
               ? "h3"
               : "p",
         font: (e.getAttributes("textStyle").fontFamily as string | undefined) ?? "",
+        weight: (e.getAttributes("textStyle").fontWeight as number | undefined) ?? null,
         size: toPt(e.getAttributes("textStyle").fontSize as string | undefined),
         color: e.getAttributes("textStyle").color as string | undefined,
         bold: e.isActive("bold"),
@@ -241,6 +245,17 @@ export function Toolbar({
           value={s?.font ?? ""}
           disabled={off}
           onChange={(font) => (font ? run().setFontFamily(font).run() : run().unsetFontFamily().run())}
+        />
+        <WeightSelect
+          className={`${TB.select} @max-[820px]:hidden`}
+          font={s?.font ?? ""}
+          value={s?.weight ?? (s?.bold ? 700 : s?.block === "p" ? 400 : HEADING_WEIGHT)}
+          disabled={off}
+          onChange={(w) => {
+            // A paragraph's Regular and a heading's Medium are their own weight: no style needed.
+            if (w === (s?.block === "p" ? 400 : HEADING_WEIGHT)) run().unsetBold().unsetFontWeight().run();
+            else run().setFontWeight(w).run();
+          }}
         />
         <Sep />
         <FontSizeControl

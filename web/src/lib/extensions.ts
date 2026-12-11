@@ -11,6 +11,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { BlockGap } from "./blockGap";
 import { DragSelect } from "./dragSelect";
 import { GoogleFonts } from "./fonts";
+import { FontWeight, TagBold } from "./fontWeight";
 import { Figure } from "./figure";
 import { PasteImage } from "./imageFigure";
 import { Pagination } from "./pagination";
@@ -58,6 +59,7 @@ function activeTable(state: EditorState): DecorationSet {
 
 export const extensions = [
   StarterKit.configure({
+    bold: false,
     heading: { levels: [1, 2, 3] },
     link: { openOnClick: false, autolink: true },
   }),
@@ -65,7 +67,9 @@ export const extensions = [
   Highlight.configure({ multicolor: true }),
   TextStyle,
   Color,
+  TagBold,
   FontFamily,
+  FontWeight,
   GoogleFonts,
   FontSize,
   TaskList,
