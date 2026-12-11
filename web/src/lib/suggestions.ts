@@ -7,6 +7,7 @@ import { diffWordsWithSpace } from "diff";
 import DOMPurify from "dompurify";
 import { buildSegments, comparable, highlightHunk, isTable } from "./diff";
 import { figureElement, isFigureLine } from "./figureLine";
+import { isLocked, lockedLines } from "./lockedPages";
 import { throbber } from "./throbber";
 
 /**
@@ -929,6 +930,7 @@ export function updateProposal(view: EditorView, id: number, proposal: string[],
   if (!req) return;
   const starts = blockStarts(req.base);
   const segments = buildSegments(req.blocks.join("\n"), proposal.join("\n"));
+  const locked = lockedLines(req.blocks);
 
   const hunks: Hunk[] = [];
   let frontier: Request["frontier"] = null;
@@ -962,6 +964,12 @@ export function updateProposal(view: EditorView, id: number, proposal: string[],
       return;
     }
     if (from0 !== to0 && (fromR.deleted || toR.deleted || req.dirty.some((d) => overlaps(d, placed)))) return;
+    // Whatever came back, a locked page stays as it is: nothing replaced on it, nothing put between its blocks.
+    const at = oldIndex - seg.before.length;
+    const onLocked = seg.before.length
+      ? seg.before.some((_, k) => isLocked(locked, at + k))
+      : locked.some((s) => at > s.start && at < s.start + s.count);
+    if (onLocked) return;
 
     hunks.push({
       id: `${req.id}:${seg.id}`,

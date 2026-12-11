@@ -21,6 +21,7 @@ import { withHtml, withImage } from "./lib/figureLine";
 import { croppedSrc } from "./lib/imageFigure";
 import { extractHtml, snapshotHtml } from "./lib/htmlFigure";
 import { loadMargins, saveMargins } from "./lib/margins";
+import { markLocked } from "./lib/lockedPages";
 import { blockPages } from "./lib/pagination";
 import { pageBreaks, printDocument } from "./lib/print";
 import { type CellRef, canonicalize, markCell, plainText, replaceCell, serializeBlock, serializeDoc, stripFences } from "./lib/blocks";
@@ -94,11 +95,16 @@ const FIGURE_EDIT_QUICK: Quick[] = [
 
 const escapeAttr = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** Figures travel to Claude as short placeholders: their SVG is heavy, and an edit never needs it. */
-function hideFigures(blocks: string[]): { lines: string[]; restore: (text: string) => string } {
+/**
+ * The document as it travels to the AI: figures as short placeholders, as their SVG is heavy and an edit never needs
+ * it, and locked pages marked so they come back as they were (lockedPages.ts).
+ */
+function hideForAi(blocks: string[]): { lines: string[]; restore: (text: string) => string } {
   const figures: string[] = [];
-  const lines = blocks.map((line) => (isFigureLine(line) ? `<figure data-ref="${figures.push(line) - 1}"></figure>` : line));
-  return { lines, restore: (text) => text.replace(/<figure data-ref="(\d+)"\s*>\s*<\/figure>/g, (_, i) => figures[+i] ?? "") };
+  const shown = blocks.map((line) => (isFigureLine(line) ? `<figure data-ref="${figures.push(line) - 1}"></figure>` : line));
+  const locked = markLocked(blocks, shown);
+  const unref = (text: string) => text.replace(/<figure data-ref="(\d+)"\s*>\s*<\/figure>/g, (_, i) => figures[+i] ?? "");
+  return { lines: locked.lines, restore: (text) => unref(locked.restore(text)) };
 }
 
 /** The top-level table cell holding the whole text selection, if the user selected inside one. */
@@ -441,7 +447,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     const id = beginRequest(view, blocks, target);
 
     // One block per output line: only lines Claude has closed are shown, so blocks land whole.
-    const hidden = hideFigures(sent);
+    const hidden = hideForAi(sent);
     // Claude's reply as the blocks replacing the selection: in a cell, the whole table with that cell swapped.
     const proposed = (reply: string) =>
       cell ? [replaceCell(blocks[cell.index], cell.at, stripFences(reply))] : toBlocks(hidden.restore(stripFences(reply)));
@@ -496,7 +502,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     chatRefs.current = [...chatRefs.current, ...attached];
     setReply({ role: "assistant", text: "", pending: true });
     const id = beginRequest(view, blocks, null);
-    const hidden = hideFigures(blocks);
+    const hidden = hideForAi(blocks);
     // Past replies go back as what the user saw: the prose, and how many changes it left, not the blocks themselves.
     const messages: ChatMessage[] = history.map((t) => ({
       role: t.role,
@@ -592,7 +598,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     const id = beginRequest(view, blocks, sel, { rewrite: false, label: "Drawing", kind: "figure" });
 
     try {
-      const out = await streamFigure({ text: hideFigures(blocks).lines.join("\n"), instruction, selection: sel, references }, () => {}, controller.signal);
+      const out = await streamFigure({ text: hideForAi(blocks).lines.join("\n"), instruction, selection: sel, references }, () => {}, controller.signal);
       if (!live()) return;
       const html = extractHtml(out);
       const figure = html ? toBlocks(`<figure data-figure data-prompt="${escapeAttr(instruction)}" data-html="${escapeAttr(html)}"></figure>`) : [];
@@ -670,7 +676,7 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
 
     try {
       const out = await streamFigure(
-        { text: hideFigures(blocks).lines.join("\n"), instruction, selection: sel, current: (node.attrs.html as string | null) ?? (node.attrs.svg as string), references },
+        { text: hideForAi(blocks).lines.join("\n"), instruction, selection: sel, current: (node.attrs.html as string | null) ?? (node.attrs.svg as string), references },
         () => {},
         controller.signal,
       );

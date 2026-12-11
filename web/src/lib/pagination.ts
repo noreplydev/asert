@@ -1,8 +1,9 @@
 import { Extension } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { type Margins, formatMargins, parseMargins, sameMargins } from "./margins";
-import { LOCK_META, SETTING_META } from "./pageSettings";
+import { LOCK_META, SETTING_META, lockedSpans } from "./pageSettings";
 import { suggestionsKey } from "./suggestions";
 
 /** Geometry in CSS px; must match `.page` (210 × 297 mm) in styles.css. */
@@ -50,9 +51,10 @@ export interface PageConfig {
   locked: boolean;
 }
 
-/** A top-level block and the side margins of the sheet it starts on, mm. */
+/** A top-level block, the sheet it starts on and that sheet's side margins, mm. */
 interface Side {
   pos: number;
+  sheet: number;
   left: number;
   right: number;
 }
@@ -105,7 +107,16 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
   const own: (Margins | null)[] = [];
   const bgs: (string | null)[] = [];
   const locks: boolean[] = [];
-  let prevLocked = false;
+  /** Each top-level block's locked page, by the index of its first block; -1 outside one. */
+  const lockOf = new Map<number, number>();
+  for (const span of lockedSpans(view.state.doc)) {
+    let pos = span.from;
+    for (let k = 0; k < span.count; k++) {
+      lockOf.set(pos, span.index);
+      pos += view.state.doc.nodeAt(pos)!.nodeSize;
+    }
+  }
+  let prevLock = -1;
   const mm = (k: number) => (sheets[k]?.custom ? sheets[k].margins : base);
   /** Where the editor's own top sits: sheet 0's text, which the page's padding is set to. */
   const t0 = mm(0).top * MM;
@@ -223,9 +234,10 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
 
     const crosses = bottom > pageEnd + 0.5 || top >= pageEnd;
     const node = side === AFTER_WIDGETS && pos !== undefined ? view.state.doc.nodeAt(pos) : null;
-    // A locked page is its own sheet: what comes before or after it never shares one, so nothing on it moves.
-    const lockEdge = !!node && !!node.attrs.pageLocked !== prevLocked;
-    if (node) prevLocked = !!node.attrs.pageLocked;
+    // A locked page is its own sheet: what comes before or after it, another locked page too, never shares one.
+    const lock = node ? (lockOf.get(pos!) ?? -1) : prevLock;
+    const lockEdge = lock !== prevLock;
+    prevLock = lock;
     if (lockEdge) {
       closePad();
       afterFill = false;
@@ -281,7 +293,7 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
       const m = parseMargins(node?.attrs.pageMargins);
       if (m) own[start] ??= m;
       if (node?.attrs.pageBg) bgs[start] ??= node.attrs.pageBg;
-      if (node?.attrs.pageLocked) locks[start] = true;
+      if (lock >= 0) locks[start] = true;
     }
     prevBottom = rect.bottom - origin + shift;
     prevMarginBottom = mb;
@@ -316,7 +328,7 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
     gaps,
     folded,
     short,
-    sides: sides.map(({ pos, page }) => ({ pos, left: pages[page].margins.left, right: pages[page].margins.right })),
+    sides: sides.map(({ pos, page }) => ({ pos, sheet: page, left: pages[page].margins.left, right: pages[page].margins.right })),
     pages,
     // The page's padding below is the default bottom margin.
     height: (count - 1) * STRIDE + SHEET - t0 - base.bottom * MM,
@@ -349,7 +361,7 @@ const samePages = (a: PageConfig[], b: PageConfig[]) =>
   a.every((p, k) => p.custom === b[k].custom && p.locked === b[k].locked && p.bg === b[k].bg && sameMargins(p.margins, b[k].margins));
 
 const sameSides = (a: Side[], b: Side[]) =>
-  a.length === b.length && a.every((s, k) => s.pos === b[k].pos && s.left === b[k].left && s.right === b[k].right);
+  a.length === b.length && a.every((s, k) => s.pos === b[k].pos && s.sheet === b[k].sheet && s.left === b[k].left && s.right === b[k].right);
 
 function gapWidget(gap: PageGap): HTMLElement {
   if (gap.row) {
@@ -446,20 +458,34 @@ function setSheetSetting(view: EditorView, sheet: number, attr: "pageBg" | "page
 }
 
 /**
- * Locks or unlocks every block starting on a sheet. Locking also pins the margins it has now on it, so the document's
- * changing can't reflow it; unlocking drops them again where they're the document's.
+ * Locks a sheet as it's laid out now: its first block carries how many blocks start on it. Locking also pins the
+ * margins it has on it, so the document's changing can't reflow it; unlocking drops them again where they're the
+ * document's.
  */
 export function setSheetLocked(view: EditorView, sheet: number, locked: boolean) {
-  const blocks = blocksBySheet(view).filter((b) => b.sheet === sheet);
   const config = pageConfigs(view)[sheet];
-  if (!blocks.length || !config) return;
+  const on = (key.getState(view.state)?.sides ?? []).filter((s) => s.sheet === sheet).map((s) => s.pos);
+  if (!config || !on.length) return;
+  const doc = view.state.doc;
   const tr = view.state.tr;
-  for (const b of blocks) tr.setNodeAttribute(b.pos, "pageLocked", locked);
   const base = defaultMargins(view.dom as HTMLElement);
-  const carrier = blocks.find((b) => view.state.doc.nodeAt(b.pos)?.attrs.pageMargins)?.pos ?? blocks[0].pos;
-  if (locked && !config.custom) tr.setNodeAttribute(carrier, "pageMargins", formatMargins(config.margins));
-  if (!locked && config.custom && sameMargins(config.margins, base)) tr.setNodeAttribute(carrier, "pageMargins", null);
-  view.dispatch(tr.setMeta(LOCK_META, true).setMeta(SETTING_META, true));
+  if (locked) {
+    const first = Math.min(...on);
+    const last = Math.max(...on);
+    let count = 0;
+    doc.forEach((_node, pos) => void (pos >= first && pos <= last && count++));
+    tr.setNodeAttribute(first, "pageLocked", count);
+    const carrier = on.find((pos) => doc.nodeAt(pos)?.attrs.pageMargins) ?? first;
+    if (!config.custom) tr.setNodeAttribute(carrier, "pageMargins", formatMargins(config.margins));
+  } else {
+    const span = lockedSpans(doc).find((s) => on.includes(s.from));
+    if (!span) return;
+    tr.setNodeAttribute(span.from, "pageLocked", null);
+    const carrier = on.find((pos) => doc.nodeAt(pos)?.attrs.pageMargins);
+    if (carrier !== undefined && sameMargins(config.margins, base)) tr.setNodeAttribute(carrier, "pageMargins", null);
+  }
+  // Its own undo step: grouped with typing just before, undoing would reach into the page it locked.
+  view.dispatch(closeHistory(tr).setMeta(LOCK_META, true).setMeta(SETTING_META, true));
 }
 
 /** Paints a sheet's background without touching the document, until the next layout redraws it from there. */

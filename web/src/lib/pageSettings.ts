@@ -1,6 +1,6 @@
 import { Extension } from "@tiptap/core";
-import type { Node as PMNode } from "@tiptap/pm/model";
-import { Mapping } from "@tiptap/pm/transform";
+import { Fragment, type Node as PMNode, Slice } from "@tiptap/pm/model";
+import { AttrStep, Mapping, type Step } from "@tiptap/pm/transform";
 import { type EditorState, Plugin, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { formatMargins, parseMargins } from "./margins";
@@ -9,42 +9,87 @@ import { suggestionsKey } from "./suggestions";
 const SETTINGS = ["pageBg", "pageMargins"] as const;
 /** On a transaction that sets or clears page settings on purpose: nothing to carry over. */
 export const SETTING_META = "pageSetting";
-/** On the transaction locking or unlocking a page: the one change a locked block takes. */
+/** On the transaction locking or unlocking a page: the one change a locked page takes. */
 export const LOCK_META = "pageLock";
 
-/** Top-level blocks of a locked page, by position. */
-function lockedRanges(doc: PMNode): [number, number][] {
-  const out: [number, number][] = [];
-  doc.forEach((node, pos) => node.attrs.pageLocked && out.push([pos, pos + node.nodeSize]));
-  return out;
+/** A locked page: `count` top-level blocks from the one carrying `pageLocked`, by index and by position. */
+export interface LockedSpan {
+  index: number;
+  count: number;
+  from: number;
+  to: number;
 }
 
-/** Whether a step touches a locked block: inside it, or the block itself. Edges stay open, so text can go beside it. */
-function touchesLock(tr: Transaction): boolean {
+/** The locked pages of a document, each block in at most one: a span cut short by the next one ends there. */
+export function lockedSpans(doc: PMNode): LockedSpan[] {
+  const spans: LockedSpan[] = [];
+  let open: LockedSpan | null = null;
+  let end = 0;
+  doc.forEach((node, pos, index) => {
+    const count = node.attrs.pageLocked as number | null;
+    if (count) {
+      spans.push((open = { index, count: 1, from: pos, to: pos + node.nodeSize }));
+      end = index + count;
+    } else if (open && index < end) {
+      open.count++;
+      open.to = pos + node.nodeSize;
+    } else open = null;
+  });
+  return spans;
+}
+
+/** Lock steps: what locking, unlocking and undoing either write, the margins locking pins included. */
+const isLockStep = (step: Step) => step instanceof AttrStep && (step.attr === "pageLocked" || step.attr === "pageMargins");
+
+/**
+ * Whether a step reaches into a locked page: any of its blocks, or between two of them. Its outer edges stay open, so
+ * text can still go right before or after it.
+ */
+function touchesLock(tr: Transaction, exempt: boolean): boolean {
   return tr.steps.some((step, i) => {
-    const locked = lockedRanges(tr.docs[i]);
-    if (!locked.length) return false;
+    if (exempt && isLockStep(step)) return false;
+    const spans = lockedSpans(tr.docs[i]);
+    if (!spans.length) return false;
     // Mark and attribute steps map no positions: their own range says where they act.
     const s = step as unknown as { from?: number; to?: number; pos?: number };
     const from = s.from ?? s.pos;
     const to = s.to ?? (s.pos === undefined ? undefined : s.pos + 1);
     if (from === undefined || to === undefined) return false;
-    return locked.some(([a, b]) => (from === to ? from > a && from < b : from < b && to > a));
+    return spans.some(({ from: a, to: b }) => (from === to ? from > a && from < b : from < b && to > a));
   });
 }
 
 /**
- * A locked page's blocks take no edit, from typing to the layout's own padding fixes, and no pointer: their drawings
- * and tables can't be dragged either. Only locking or unlocking (`LOCK_META`) gets through.
+ * A locked page takes no edit, from typing to the layout's own padding fixes, and no pointer: its drawings and tables
+ * can't be dragged either. Locking, unlocking and their undo get through; whatever else they carry doesn't.
  */
 const lockPages = new Plugin({
-  filterTransaction: (tr) => !tr.docChanged || !!tr.getMeta(LOCK_META) || !touchesLock(tr),
+  filterTransaction: (tr) => {
+    if (!tr.docChanged) return true;
+    const locking = !!tr.getMeta(LOCK_META) || tr.steps.some((step) => step instanceof AttrStep && step.attr === "pageLocked");
+    return !touchesLock(tr, locking);
+  },
   props: {
     decorations: (state: EditorState) => {
-      const ranges = lockedRanges(state.doc);
-      return ranges.length
-        ? DecorationSet.create(state.doc, ranges.map(([a, b]) => Decoration.node(a, b, { contenteditable: "false", class: "page-locked" })))
-        : DecorationSet.empty;
+      const decos: Decoration[] = [];
+      for (const span of lockedSpans(state.doc)) {
+        let pos = span.from;
+        for (let k = 0; k < span.count; k++) {
+          const node = state.doc.nodeAt(pos)!;
+          decos.push(Decoration.node(pos, pos + node.nodeSize, { contenteditable: "false", class: "page-locked" }));
+          pos += node.nodeSize;
+        }
+      }
+      return decos.length ? DecorationSet.create(state.doc, decos) : DecorationSet.empty;
+    },
+    // A copy of a locked page's first block would lock whatever follows where it's pasted.
+    transformPasted: (slice) => {
+      let found = false;
+      slice.content.forEach((node) => (found ||= !!node.attrs.pageLocked));
+      if (!found) return slice;
+      const content: PMNode[] = [];
+      slice.content.forEach((node) => content.push(node.attrs.pageLocked ? node.type.create({ ...node.attrs, pageLocked: null }, node.content, node.marks) : node));
+      return new Slice(Fragment.fromArray(content), slice.openStart, slice.openEnd);
     },
   },
 });
@@ -137,12 +182,15 @@ export const PageSettings = Extension.create({
             },
             renderHTML: (attrs) => (attrs.pageMargins ? { "data-page-margins": attrs.pageMargins } : {}),
           },
-          // On every block of the page, not one carrier: what is locked is that content, wherever it lands.
+          // On the page's first block, with how many blocks the page holds: what is locked is that content, wherever it lands.
           pageLocked: {
-            default: false,
+            default: null,
             keepOnSplit: false,
-            parseHTML: (el) => el.hasAttribute("data-page-locked"),
-            renderHTML: (attrs) => (attrs.pageLocked ? { "data-page-locked": "" } : {}),
+            parseHTML: (el) => {
+              const n = Number(el.getAttribute("data-page-locked"));
+              return Number.isInteger(n) && n > 0 ? n : null;
+            },
+            renderHTML: (attrs) => (attrs.pageLocked ? { "data-page-locked": String(attrs.pageLocked) } : {}),
           },
         },
       },
