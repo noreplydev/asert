@@ -15,19 +15,19 @@ import {
   X,
 } from "lucide-react";
 import {
-  type Dispatch,
   type DragEvent,
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
-  type SetStateAction,
   useEffect,
   useRef,
   useState,
 } from "react";
+import { useAtomValue, useSetAtom } from "jotai";
 import { createPortal } from "react-dom";
 import type { DocSummary, Folder } from "../lib/documents";
+import { setSidebarClosedAtom, sidebarAfterChatAtom, sidebarClosedAtom } from "../lib/sidebar";
 import { type ContextItem, ContextMenu } from "./ContextMenu";
 import { DocGlyph, FolderGlyph, PanelGlyph, PersonGlyph } from "./TreeIcons";
 
@@ -48,11 +48,6 @@ interface Props {
   account: Account | null;
   /** The AI is working on the open document: it stays put until the request ends. */
   locked: boolean;
-  /** Owned by the workspace, which also closes it to make room for the chat. */
-  closed: boolean;
-  setClosed: Dispatch<SetStateAction<boolean>>;
-  /** Reopening as the chat closes: it waits for the chat to leave, so the sheet moves back once. */
-  afterChat: boolean;
   onOpen: (id: string | null) => void;
   onNewDoc: (title: string, folderId: string | null) => void;
   onRenameDoc: (id: string, title: string) => void;
@@ -74,7 +69,6 @@ type MenuAt = { x: number; y: number; target: MenuTarget; above?: boolean; width
 type Visible = { key: string; kind: "doc" | "folder"; id: string; parentId: string | null; open: boolean };
 
 const COLLAPSED_KEY = "asert.tree.collapsed";
-const CLOSED_KEY = "asert.sidebar.closed";
 const EXPAND_ON_HOVER_MS = 600;
 
 function loadCollapsed(): Set<string> {
@@ -85,13 +79,6 @@ function loadCollapsed(): Set<string> {
   }
 }
 
-export function loadSidebarClosed(): boolean {
-  try {
-    return localStorage.getItem(CLOSED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
 
 const SHORTCUT = `${navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+"}\\`;
 
@@ -178,7 +165,10 @@ function NameInput(props: { placeholder: string; initial?: string; onDone: (name
 }
 
 export function Sidebar(props: Props) {
-  const { docs, folders, openId, account, locked, onOpen, closed, setClosed, afterChat } = props;
+  const { docs, folders, openId, account, locked, onOpen } = props;
+  const closed = useAtomValue(sidebarClosedAtom);
+  const afterChat = useAtomValue(sidebarAfterChatAtom);
+  const setClosed = useSetAtom(setSidebarClosedAtom);
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -199,14 +189,6 @@ export function Sidebar(props: Props) {
   const searchField = useRef<HTMLInputElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
   const expandTimer = useRef<number | undefined>(undefined);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(CLOSED_KEY, closed ? "1" : "0");
-    } catch {
-      // Private mode: the sidebar comes back open next visit.
-    }
-  }, [closed]);
 
   // Notion's and VS Code's chord, so hands already know it.
   useEffect(() => {

@@ -60,6 +60,8 @@ interface Props {
   /** Sheets scaled down to one whole page at a time; a click on one asks to come back to full size there. */
   zoomed?: boolean;
   onZoom?: (zoomed: boolean) => void;
+  /** False for a tab behind another: it still resizes with the window, and has no one to show its rulers to. */
+  live?: boolean;
   /** Canvas content: the side panel and the sheet. */
   children: ReactNode;
 }
@@ -70,7 +72,7 @@ type Mark = { side: Side; sheet: number };
  * Rulers framing the canvas, aligned to the sheet. Margin markers drag the margins of every sheet that hasn't set its
  * own (SheetRulers, on each sheet); while one is hovered or dragged its line runs across the whole view.
  */
-export function Rulers({ margins, onChange, zoomed = false, onZoom, children }: Props) {
+export function Rulers({ margins, onChange, zoomed = false, onZoom, live = true, children }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const tracked = useRef<(HTMLDivElement | null)[]>([]);
@@ -87,18 +89,20 @@ export function Rulers({ margins, onChange, zoomed = false, onZoom, children }: 
   // Geometry goes on the rulers and guides only: the margins element is watched by pagination.
   useLayoutEffect(() => {
     const scroller = canvas.current;
-    if (!scroller) return;
+    if (!scroller || !live) return;
     const sync = () => {
       const sheet = page();
       if (!sheet) return;
       const c = scroller.getBoundingClientRect();
       const p = sheet.getBoundingClientRect();
+      // Read before the writes below: after them it would lay the whole document out again, on every frame of a slide.
+      const height = sheet.offsetHeight;
       for (const el of tracked.current) {
         el?.style.setProperty("--px", `${p.left - c.left}px`);
         el?.style.setProperty("--py", `${p.top - c.top}px`);
         el?.style.setProperty("--pw", `${p.width}px`);
       }
-      setSheets(Math.max(1, Math.round((sheet.offsetHeight - SHEET) / STRIDE) + 1));
+      setSheets(Math.max(1, Math.round((height - SHEET) / STRIDE) + 1));
     };
     const resize = new ResizeObserver(sync);
     resize.observe(scroller);
@@ -110,7 +114,7 @@ export function Rulers({ margins, onChange, zoomed = false, onZoom, children }: 
       resize.disconnect();
       scroller.removeEventListener("scroll", sync);
     };
-  }, []);
+  }, [live]);
 
   /** The sheet the canvas shows at the top of its view, at scale `k`. */
   const sheetInView = (k: number) => {

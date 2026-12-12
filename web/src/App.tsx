@@ -3,6 +3,7 @@ import { ZoomIn, ZoomOut } from "lucide-react";
 import { type EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useSetAtom } from "jotai";
 import { AsciiField } from "./components/AsciiField";
 import { Anchored } from "./components/Anchored";
 import { type FigureAttrs, FigurePanel } from "./components/FigurePanel";
@@ -10,6 +11,7 @@ import { SideAnchor } from "./components/SideAnchor";
 import { TablePanel } from "./components/TablePanel";
 import { SuggestionNav } from "./components/SuggestionNav";
 import { DocTab, type SaveState } from "./components/DocTab";
+import { chatRoomAtom } from "./lib/sidebar";
 import { type BlockRange, Editor, countBlocks } from "./components/Editor";
 import { InlinePrompt, type Quick } from "./components/InlinePrompt";
 import { type ChatTurn, ChatPanel } from "./components/ChatPanel";
@@ -165,11 +167,10 @@ interface Props {
   active: boolean;
   /** This document's place in the workspace's tab strip. */
   tabSlot: HTMLElement | null;
-  /** Esc Esc opened the chat and needs the sidebar's room (true); the chat closed and can give it back (false). */
-  onChatRoom: (needed: boolean) => void;
 }
 
-export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, tabSlot, onChatRoom }: Props) {
+export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, tabSlot }: Props) {
+  const chatRoom = useSetAtom(chatRoomAtom);
   const [doc, setDoc] = useState<Doc>(initial);
   const [range, setRange] = useState<BlockRange | null>(null);
   /** Requests in flight; several can run at once on different blocks. */
@@ -280,7 +281,7 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
       );
       chatPin.current = anchor ? { anchor, offset: anchor.getBoundingClientRect().top - top } : null;
     }
-    if (open) onChatRoom(true);
+    if (open) chatRoom(true);
     else editorRef.current?.commands.focus(null, { scrollIntoView: false });
     setChatOpen(open);
   };
@@ -326,7 +327,6 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
   }, [chatOpen]);
 
   // Esc twice in quick succession toggles the chat.
-  const chatRoom = useEffectEvent(onChatRoom);
   const toggleChatByKey = useEffectEvent(() => toggleChat(!chatOpen));
   useEffect(() => {
     if (!active) return;
@@ -975,7 +975,7 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
 
       <div className="body">
         <main className="main">
-          {showAscii && <AsciiField active={busy} />}
+          {showAscii && active && <AsciiField active={busy} />}
           <Editor
             key={doc.id}
             showToolbar={showToolbar}
@@ -1025,6 +1025,7 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
             margins={margins}
             onMargins={setMargins}
             zoomed={zoomed}
+            live={active}
             onZoom={setZoomed}
             onChange={(content) => updateDoc({ content })}
             onSelection={setRange}
