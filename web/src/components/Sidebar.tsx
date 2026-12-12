@@ -55,6 +55,7 @@ interface Props {
   afterChat: boolean;
   onOpen: (id: string | null) => void;
   onNewDoc: (title: string, folderId: string | null) => void;
+  onRenameDoc: (id: string, title: string) => void;
   onDeleteDoc: (id: string) => void;
   onMoveDoc: (id: string, folderId: string | null) => void;
   onNewFolder: (name: string, parentId: string | null) => void;
@@ -113,6 +114,8 @@ const ROW_MENU = "[--row:var(--color-sb-hover)]";
 const ICON = "mr-1 grid w-5 shrink-0 place-items-center";
 const CHEV = "grid size-4 shrink-0 place-items-center text-muted";
 const ITEM = "outline-none [&:focus-visible>div]:shadow-[inset_0_0_0_1.5px_#0056ff]";
+/** ITEM's keyboard outline, for a row the mouse picked: :focus-visible doesn't match a focus taken by a click. */
+const PICKED = "shadow-[inset_0_0_0_1.5px_#0056ff]";
 const LABEL = "min-w-0 truncate [&_mark]:rounded-[3px] [&_mark]:bg-[rgba(0,86,255,0.16)] [&_mark]:text-inherit";
 const HINT = "mx-2 mt-1 mb-0 text-[13px] text-muted";
 const keyOf = (t: MenuTarget) => ("id" in t ? `${t.kind[0]}:${t.id}` : null);
@@ -179,6 +182,14 @@ export function Sidebar(props: Props) {
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** The row the mouse picked (a document double-clicked off its name, a folder right-clicked): focused and outlined as the keyboard's, so Delete acts on it. */
+  const [picked, setPicked] = useState<string | null>(null);
+  /** The context menu holds the focus meanwhile; the row it opened on stays picked under it. */
+  const menuOpen = useRef(false);
+  const pick = (key: string) => {
+    setPicked(key);
+    focusRow(key);
+  };
   const [dragged, setDragged] = useState<Dragged | null>(null);
   const [dropOn, setDropOn] = useState<string | null | undefined>(undefined);
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -327,7 +338,7 @@ export function Sidebar(props: Props) {
         else if (!locked) onOpen(item.id);
         break;
       case "F2":
-        if (item.kind === "folder") setRenaming(item.id);
+        setRenaming(item.id);
         break;
       case "ContextMenu":
         openMenuAtRow(item);
@@ -354,6 +365,8 @@ export function Sidebar(props: Props) {
   const openMenu = (target: MenuTarget) => (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    menuOpen.current = true;
+    if (target.kind === "folder") setPicked(keyOf(target));
     setMenu({ x: e.clientX, y: e.clientY, target });
   };
 
@@ -367,7 +380,10 @@ export function Sidebar(props: Props) {
   const closeMenu = (restore: boolean) => {
     const key = menu && keyOf(menu.target);
     const fromAccount = menu?.target.kind === "account";
+    menuOpen.current = false;
     setMenu(null);
+    // Before the item's own effect, so a rename's field or a click elsewhere still takes the focus after.
+    if (key && key === picked) focusRow(key);
     if (!restore) return;
     if (key) focusRow(key);
     if (fromAccount) accountButton.current?.focus();
@@ -436,6 +452,7 @@ export function Sidebar(props: Props) {
     if (!doc) return [];
     return [
       { label: "Open", icon: <FileText size={13} />, disabled: doc.id === openId || locked, onSelect: () => onOpen(doc.id) },
+      { label: "Rename", icon: <Pencil size={13} />, hint: "F2", onSelect: () => setRenaming(doc.id) },
       ...(doc.folderId ? [{ label: "Move to top level", icon: <ArrowUpToLine size={13} />, disabled: locked, onSelect: () => props.onMoveDoc(doc.id, null) }] : []),
       "sep",
       { label: "Delete", icon: <Trash2 size={13} />, hint: "⌫", danger: true, disabled: locked, onSelect: () => props.onDeleteDoc(doc.id) },
@@ -504,8 +521,12 @@ export function Sidebar(props: Props) {
     "data-key": key,
     "aria-level": level,
     tabIndex: key === tabbable ? 0 : -1,
+    "data-picked": picked === key || undefined,
     onFocus: (e: FocusEvent) => {
       if (e.target === e.currentTarget) setFocusKey(key);
+    },
+    onBlur: (e: FocusEvent) => {
+      if (e.target === e.currentTarget && !menuOpen.current) setPicked((p) => (p === key ? null : p));
     },
   });
 
@@ -545,9 +566,10 @@ export function Sidebar(props: Props) {
         {...treeItem(`d:${doc.id}`, level)}
       >
         <div
-          className={`${ROW} ${on ? "[--row:var(--color-sb-selected)] text-ink" : menu && keyOf(menu.target) === `d:${doc.id}` ? ROW_MENU : ROW_IDLE} ${blocked ? "cursor-default opacity-40" : ""}`}
+          className={`${ROW} ${on ? "[--row:var(--color-sb-selected)] text-ink" : menu && keyOf(menu.target) === `d:${doc.id}` ? ROW_MENU : ROW_IDLE} ${blocked ? "cursor-default opacity-40" : ""} ${picked === `d:${doc.id}` ? PICKED : ""}`}
           title={doc.title || "Untitled"}
           onClick={() => !blocked && onOpen(doc.id)}
+          onDoubleClick={(e) => !(e.target as Element).closest("[data-name], input") && pick(`d:${doc.id}`)}
           onContextMenu={openMenu({ kind: "doc", id: doc.id })}
           {...dragHandle("doc", doc.id)}
           {...dropZone(doc.folderId)}
@@ -556,7 +578,21 @@ export function Sidebar(props: Props) {
           <span className={ICON} aria-hidden="true">
             <DocGlyph />
           </span>
-          <span className={`${LABEL} ${doc.title ? "" : "text-muted"}`}>{highlight(doc.title || "Untitled", query)}</span>
+          {renaming === doc.id ? (
+            <NameInput
+              placeholder="Untitled document"
+              initial={doc.title}
+              onDone={(name) => {
+                setRenaming(null);
+                if (name && name !== doc.title) props.onRenameDoc(doc.id, name);
+                requestAnimationFrame(() => focusRow(`d:${doc.id}`));
+              }}
+            />
+          ) : (
+            <span className={`${LABEL} ${doc.title ? "" : "text-muted"}`} data-name onDoubleClick={() => setRenaming(doc.id)}>
+              {highlight(doc.title || "Untitled", query)}
+            </span>
+          )}
         </div>
       </li>
     );
@@ -576,10 +612,10 @@ export function Sidebar(props: Props) {
         {...treeItem(key, level)}
       >
         <div
-          className={`${ROW} ${dropOn === folder.id ? "[--row:var(--blue-soft)] shadow-[inset_0_0_0_1px_#0056ff]" : menu && keyOf(menu.target) === key ? ROW_MENU : ROW_IDLE}`}
+          className={`${ROW} ${dropOn === folder.id ? "[--row:var(--blue-soft)] shadow-[inset_0_0_0_1px_#0056ff]" : menu && keyOf(menu.target) === key ? ROW_MENU : ROW_IDLE} ${picked === key ? PICKED : ""}`}
           title={folder.name}
-          // Every click toggles, so quick ones open and close; only on the name is a second click the rename's.
-          onClick={(e) => (e.detail < 2 || !(e.target as Element).closest("[data-folder-name]")) && setOpenFolder(folder.id, !open)}
+          // Every click toggles, a double-click's two included: a folder is renamed and picked from its menu.
+          onClick={() => setOpenFolder(folder.id, !open)}
           onContextMenu={openMenu({ kind: "folder", id: folder.id })}
           {...dragHandle("folder", folder.id)}
           {...dropZone(folder.id)}
@@ -602,17 +638,7 @@ export function Sidebar(props: Props) {
             />
           ) : (
             <>
-              <span
-                className={LABEL}
-                data-folder-name
-                onDoubleClick={() => {
-                  // Undoes the toggle of the double-click's first click.
-                  setOpenFolder(folder.id, !open);
-                  setRenaming(folder.id);
-                }}
-              >
-                {highlight(folder.name, query)}
-              </span>
+              <span className={LABEL}>{highlight(folder.name, query)}</span>
               {!open && inside > 0 && <span className="ml-auto shrink-0 pl-2 text-[12px] text-muted">{inside}</span>}
             </>
           )}

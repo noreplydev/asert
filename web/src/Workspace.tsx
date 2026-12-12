@@ -139,6 +139,8 @@ export function Workspace() {
     setSidebarClosed(closed);
   };
   const [loaded, setLoaded] = useState<Record<string, Doc>>({});
+  // An open document's title lives in its editor, which saves it: a rename from the tree is handed over, not saved here.
+  const [retitled, setRetitled] = useState<Record<string, { title: string }>>({});
   const [busyPanes, setBusyPanes] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   const [tabSlots, setTabSlots] = useState<Record<string, HTMLElement>>({});
@@ -276,6 +278,18 @@ export function Workspace() {
     }
   }
 
+  async function renameDoc(id: string, title: string) {
+    if (loaded[id]) return setRetitled((r) => ({ ...r, [id]: { title } }));
+    const before = docs?.find((d) => d.id === id)?.title ?? "";
+    patchDoc(id, { title });
+    try {
+      patchDoc(id, { updatedAt: await saveDoc(id, { title }) });
+    } catch (err) {
+      patchDoc(id, { title: before });
+      report(err);
+    }
+  }
+
   async function removeDoc(id: string) {
     const title = docs?.find((d) => d.id === id)?.title || "Untitled";
     if (!confirm(`Delete "${title}"? This can't be undone.`)) return;
@@ -344,6 +358,7 @@ export function Workspace() {
         afterChat={sidebarAfterChat}
         onOpen={go}
         onNewDoc={newDoc}
+        onRenameDoc={renameDoc}
         onDeleteDoc={removeDoc}
         onMoveDoc={moveDoc}
         onNewFolder={newFolder}
@@ -376,6 +391,7 @@ export function Workspace() {
                       initial={doc}
                       docs={docs ?? []}
                       active={id === openId}
+                      retitled={retitled[id]}
                       tabSlot={tabSlots[id] ?? null}
                       onTitle={(title) => patchDoc(id, { title })}
                       onSaved={(updatedAt) => patchDoc(id, { updatedAt })}

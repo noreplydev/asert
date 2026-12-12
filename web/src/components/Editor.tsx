@@ -76,7 +76,8 @@ export function Editor({ showToolbar, toolbarStart, overlay, header, aside, cont
   const editor = useEditor({
     extensions,
     content,
-    autofocus: "end",
+    // A document opened by the first click of a double-click in the tree must not take focus from the name field or the row it picked.
+    autofocus: document.activeElement instanceof HTMLInputElement || document.activeElement?.hasAttribute("data-picked") ? false : "end",
     editorProps: {
       attributes: { class: "doc-content", spellcheck: "true" },
       handleKeyDown: (_view, event) => {

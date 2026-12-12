@@ -159,6 +159,8 @@ interface Props {
   initial: Doc;
   /** The user's other documents, for File → Open recent. */
   docs: DocSummary[];
+  /** A rename made outside the editor, in the tree; a new object each time. */
+  retitled?: { title: string };
   onTitle: (title: string) => void;
   onSaved: (updatedAt: number) => void;
   onNew: () => void;
@@ -173,7 +175,7 @@ interface Props {
   onChatRoom: (needed: boolean) => void;
 }
 
-export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, tabSlot, onChatRoom }: Props) {
+export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, tabSlot, onChatRoom }: Props) {
   const [doc, setDoc] = useState<Doc>(initial);
   const [range, setRange] = useState<BlockRange | null>(null);
   /** Requests in flight; several can run at once on different blocks. */
@@ -387,6 +389,14 @@ export default function App({ initial, docs, onTitle, onSaved, onNew, onOpen, on
     if (patch.title !== undefined) onTitle(patch.title);
     setDoc((d) => ({ ...d, ...patch, updatedAt: Date.now() }));
   };
+
+  // The one this tab opened with was already saved, and may be older than the title it loaded.
+  const appliedTitle = useRef(retitled);
+  useEffect(() => {
+    if (!retitled || retitled === appliedTitle.current) return;
+    appliedTitle.current = retitled;
+    updateDoc({ title: retitled.title });
+  }, [retitled]);
 
   const live = editorRef.current;
   const blockCount = range && live && !live.isDestroyed && range.end < live.state.doc.childCount ? countBlocks(live.state.doc, range) : 0;
