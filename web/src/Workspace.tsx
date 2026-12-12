@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { FilePlus, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import App from "./App";
 import { type Account, loadSidebarClosed, Sidebar } from "./components/Sidebar";
@@ -16,6 +16,7 @@ import {
   saveDoc,
   updateFolder,
 } from "./lib/documents";
+import { DocGlyph } from "./components/TreeIcons";
 import { openBilling } from "./lib/billing";
 import "./workspace.css";
 
@@ -48,31 +49,61 @@ async function loadAccount(): Promise<Account | null> {
   return me.user && usage ? { email: me.user.email, ...usage } : null;
 }
 
-/** The landing's closing empty tab: name the document, Enter or + opens it. */
-function StartTab({ onStart }: { onStart: (title: string) => void }) {
-  const [title, setTitle] = useState("");
+/** Accounts hold no name, only an email: its first word stands in. */
+function nameFrom(email: string): string {
+  const word = email.split("@")[0].split(/[._+-]/)[0].replace(/\d+$/, "");
+  return word ? word[0].toUpperCase() + word.slice(1) : "";
+}
+
+/** The home's own tab: a greeting, not a field. */
+function MenuTab({ label }: { label: string }) {
   return (
     <div className="workspace-start">
       <div className="tabbar">
-        <label className="tab active">
-          <input
-            className="title"
-            value={title}
-            autoFocus
-            placeholder="Untitled document"
-            aria-label="Name your new document"
-            spellCheck={false}
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") onStart(title.trim());
-            }}
-          />
-        </label>
-        <button className="tab-new" onClick={() => onStart(title.trim())} aria-label="Create the document">
-          <Plus size={15} strokeWidth={1.75} />
-        </button>
+        <span className="workspace-mark" aria-hidden="true" />
+        <div className="tab active">
+          <h1 className="menu-title">{label}</h1>
+        </div>
       </div>
     </div>
+  );
+}
+
+const RECENT = 4;
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 31536e6],
+  ["month", 2592e6],
+  ["week", 6048e5],
+  ["day", 864e5],
+  ["hour", 36e5],
+  ["minute", 6e4],
+];
+const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+function ago(then: number): string {
+  const diff = then - Date.now();
+  const [unit, ms] = UNITS.find(([, ms]) => Math.abs(diff) >= ms) ?? ["minute", 6e4];
+  return Math.abs(diff) < 6e4 ? "just now" : relative.format(Math.round(diff / ms), unit);
+}
+
+/** Under the home's empty tab: the documents edited last. */
+function Recent({ docs, folders, onOpen }: { docs: DocSummary[]; folders: Folder[]; onOpen: (id: string) => void }) {
+  const recent = [...docs].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT);
+  if (!recent.length) return null;
+  const folderName = (id: string | null) => folders.find((f) => f.id === id)?.name;
+  return (
+    <ul className="workspace-recent" aria-label="Recent documents">
+      {recent.map((d) => (
+        <li key={d.id}>
+          <button onClick={() => onOpen(d.id)}>
+            <DocGlyph size={16} />
+            <span className={`recent-title ${d.title ? "" : "untitled"}`}>{d.title || "Untitled"}</span>
+            {folderName(d.folderId) && <span className="recent-folder">{folderName(d.folderId)}</span>}
+            <time dateTime={new Date(d.updatedAt).toISOString()}>{ago(d.updatedAt)}</time>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -362,9 +393,15 @@ export function Workspace() {
             <main className="workspace-home">
               {docs && (
                 <div className="workspace-empty">
-                  <h1>{docs.length ? "Pick up a document." : "Your first document."}</h1>
-                  <p>{docs.length ? "Open one from the tree, or name a new one." : "Name it, and the AI is one ⌘J away."}</p>
-                  <StartTab onStart={(title) => newDoc(title)} />
+                  {!docs.length && <p>Start your first document; the AI is one ⌘J away.</p>}
+                  <MenuTab label={["Hi", account && nameFrom(account.email)].filter(Boolean).join(" ")} />
+                  <Recent docs={docs} folders={folders} onOpen={go} />
+                  <div className="workspace-actions">
+                    <button className="workspace-chip" onClick={() => newDoc()}>
+                      <FilePlus size={14} strokeWidth={1.75} />
+                      Blank document
+                    </button>
+                  </div>
                 </div>
               )}
             </main>

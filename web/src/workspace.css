@@ -53,31 +53,47 @@
   color: var(--ink);
 }
 
-.workspace-empty h1 {
-  margin: 0;
-  font-family: "Manrope", var(--sans);
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.035em;
+/* The logo's block cursor (landing.css .ld-mark), in ink, in the strip before the tab. */
+.workspace-mark {
+  flex: none;
+  align-self: center;
+  width: 12px;
+  height: 22px;
+  margin-right: 12px;
+  background: var(--ink);
+  animation: workspace-blink 1.06s step-end infinite;
+}
+
+@keyframes workspace-blink {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-mark {
+    animation: none;
+  }
 }
 
 .workspace-empty p {
-  margin: 10px 0 28px;
+  margin: 0 0 20px;
   font-size: 15px;
   color: var(--muted);
 }
 
-/* The landing's closing empty tab (.ld-start), so naming a document reads the same in both places. */
+/* The landing's closing empty tab (.ld-start), here holding the home's name instead of a field. */
 .workspace-start {
   width: min(560px, 80vw);
 }
 
 .workspace-start .tabbar {
   position: relative;
-  justify-content: center;
   height: 44px;
-  padding: 0;
+  padding: 0 16px;
   overflow: visible;
   background: transparent;
   box-shadow: none;
@@ -90,31 +106,123 @@
   right: 0;
   bottom: 0;
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--line-strong) 30%, var(--line-strong) 70%, transparent);
+  background: linear-gradient(90deg, transparent, var(--line-strong) 7%, var(--line-strong) 70%, transparent);
 }
 
 .workspace-start .tab {
   z-index: 1;
-  flex: 0 0 min(280px, 70%);
-  padding: 0 16px;
+  flex: none;
+  min-width: 0;
+  padding: 0 20px;
   border-top: 1px solid var(--line-strong);
   border-left-color: var(--line-strong);
   border-right-color: var(--line-strong);
-  cursor: text;
+  cursor: default;
   text-align: left;
 }
 
-.workspace-start .title {
+.menu-title {
+  margin: 0;
   font-size: 15px;
-  caret-color: var(--ink);
+  font-weight: 400;
+  white-space: nowrap;
+  user-select: none;
 }
 
-.workspace-start .tab-new {
-  position: absolute;
-  left: calc(50% + min(140px, 35%) + 6px);
-  top: 50%;
-  margin: 0;
-  translate: 0 -50%;
+/* Starts at the tab's left edge, its text under the tab's, and stops as far short of the line's other end. */
+.workspace-recent {
+  width: calc(min(560px, 80vw) - 80px);
+  margin: 12px 0 0 40px;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-recent button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 16px 0 20px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspace-recent button:hover,
+.workspace-recent button:focus-visible {
+  background: var(--hover);
+}
+
+.workspace-recent svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.recent-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-title.untitled {
+  color: var(--muted);
+}
+
+.recent-folder,
+.workspace-recent time {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.recent-folder {
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-recent time {
+  min-width: 96px;
+  text-align: right;
+}
+
+/* Ends where the rows' times end. */
+.workspace-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding-right: 56px;
+}
+
+.workspace-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg);
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.workspace-chip:hover,
+.workspace-chip:focus-visible {
+  background: var(--hover);
 }
 
 .workspace-notice {
@@ -157,8 +265,8 @@
   transition-delay: 140ms;
 }
 
-/* Clears the sidebar's reopen button, which sits over the tab strip while the sidebar is closed. */
-.workspace:has(.sb.closed) .tabbar {
+/* Clears the sidebar's reopen button, which sits over the tab strip while the sidebar is closed; the home's empty tab is not under it. */
+.workspace:has(.sb.closed) .workspace-main > .tabbar {
   padding-left: 40px;
 }
 }
