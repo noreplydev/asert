@@ -4026,6 +4026,11 @@ html:has(.ld) {
   padding-bottom: 64px;
 }
 
+/* The demo is a picture of the editor, not a paged document: its sheet gives way on a narrow screen. */
+.ld .page {
+  max-width: 100%;
+}
+
 .st-week {
   width: var(--bz-w);
   margin: 0 auto;

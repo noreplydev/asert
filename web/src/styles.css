@@ -364,8 +364,8 @@ button:disabled {
   /* A sheet's text area: nothing in the document may be taller, so a sheet never grows. */
   --body-h: calc(297mm - var(--m-top) - var(--m-bottom));
   position: relative;
+  /* Never narrower than paper: a sheet that gave way to a panel would rewrap, and every block would be paged again. */
   width: 210mm;
-  max-width: 100%;
   min-height: 297mm;
   margin: 0 auto;
   background: var(--bg);
@@ -2039,7 +2039,8 @@ figure.reviewing .fig-box.show-old > .fig-art {
   
   .canvas {
     flex-direction: column;
-    align-items: center;
+    /* safe: a column narrower than the sheet scrolls to its left edge instead of clipping it. */
+    align-items: safe center;
   }
   /* One row above the sheet: status left, review centred. The review half is its own zero-height
      sticky item, not part of a row box, so it outlives the row while the document scrolls. */
@@ -2081,7 +2082,7 @@ figure.reviewing .fig-box.show-old > .fig-art {
 /* The chat takes the right gutter: the same layout, whatever width is left. */
 .chat-open .canvas {
   flex-direction: column;
-  align-items: center;
+  align-items: safe center;
 }
 .chat-open .doc-left,
 .chat-open .doc-side {
