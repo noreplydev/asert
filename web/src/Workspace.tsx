@@ -1,5 +1,5 @@
 import { FilePlus, Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import App from "./App";
 import { type Account, Sidebar } from "./components/Sidebar";
 import {
@@ -232,6 +232,21 @@ export function Workspace() {
     setPanes(next);
     if (openRef.current === id) focus(next[Math.min(p.indexOf(id), next.length - 1)] ?? null, true);
   }
+
+  // Ctrl, not Cmd: a Mac's browser keeps Cmd+W for its own tab and the page never sees it. Where Ctrl+W is the
+  // browser's (Windows, Linux) only an installed window hands it over. With no tab left it falls through.
+  const closeByKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key.toLowerCase() !== "w" || !e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const id = openRef.current;
+    if (!id) return;
+    e.preventDefault();
+    // Its tab's own close button is off meanwhile: the AI is still writing into it.
+    if (!e.repeat && !busyPanes.has(id)) closePane(id);
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", closeByKey);
+    return () => window.removeEventListener("keydown", closeByKey);
+  }, []);
 
   function paneBusy(id: string, on: boolean) {
     setBusyPanes((b) => {
