@@ -109,7 +109,7 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* Beside the word count, as the lock is beside a page number: faint until hovered, dark while zoomed out. */
+/* In the left gutter, as the lock is beside a page number: faint until hovered, dark while zoomed out. */
 .doc-zoom {
   pointer-events: auto;
   display: grid;
@@ -343,7 +343,7 @@ button:disabled {
   pointer-events: none;
 }
 
-/* Gutters either side of the sheet, equal so it stays centred: word count on the left, review on the right. */
+/* Gutters either side of the sheet, equal so it stays centred: the zoom on the left, review on the right. */
 .doc-head {
   display: contents;
 }
@@ -2050,7 +2050,7 @@ figure.reviewing .fig-box.show-old > .fig-art {
     flex: none;
     padding: 0;
   }
-  /* The row only makes room for the review controls; the count still hangs in the gutter beside the sheet. */
+  /* The row only makes room for the review controls; the zoom still hangs in the gutter beside the sheet. */
   .doc-left {
     order: 0;
     min-height: 32px;
@@ -2116,7 +2116,7 @@ figure.reviewing .fig-box.show-old > .fig-art {
   pointer-events: auto;
 }
 
-/* No gutter wide enough for the count: it takes the row above the sheet. */
+/* No gutter wide enough for the zoom: it takes the row above the sheet. */
 @container doc (max-width: 1060px) {
   .doc-left,
   .chat-open .doc-left {

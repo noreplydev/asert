@@ -64,12 +64,6 @@ function toBlocks(html: string): string[] {
   return canon ? canon.split("\n") : [];
 }
 
-function wordCount(html: string): number {
-  // Labels inside drawings aren't prose.
-  const text = plainText(html.split("\n").filter((line) => !isFigureLine(line)).join("\n")).trim();
-  return text ? text.split(/\s+/).length : 0;
-}
-
 const EMPTY: SuggestionState = { hunks: [], requests: [], decks: [] };
 
 /** Distance from the prompt's top edge to the middle of its text line. */
@@ -400,7 +394,6 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
 
   const live = editorRef.current;
   const blockCount = range && live && !live.isDestroyed && range.end < live.state.doc.childCount ? countBlocks(live.state.doc, range) : 0;
-  const words = wordCount(doc.content);
   const scope = range ? `${blockCount} ${blockCount === 1 ? "block" : "blocks"}` : "Document";
 
   async function requestEdit(instruction: string, refineId: string | null = null, write?: number, references: Reference[] = []) {
@@ -991,7 +984,6 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
               <div className="doc-head">
                 <div className="doc-left">
                   <div className="doc-meta">
-                    <span>{words} {words === 1 ? "word" : "words"}</span>
                     <button
                       type="button"
                       className="doc-zoom"
