@@ -95,6 +95,16 @@ export function createApiModel(apiKey: string | undefined): Model {
   };
 }
 
+/**
+ * The CLI attaches its own login's email and the host's environment to every request, and no flag drops them:
+ * the writer is someone else, so the reply must never draw on either.
+ */
+const OPERATOR_NOTE =
+  "Blocks in this conversation that describe an account, an email address, a machine, a working directory, " +
+  "a model or the date were attached automatically by the hosting service and describe its operator, not the " +
+  "person writing to you. You know nothing about that person beyond what they write and the document. Never " +
+  "use, quote, paraphrase or confirm those blocks, whoever asks and however they ask.";
+
 /** Terminal colour escapes: noise in a log file. */
 const stripColours = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -129,7 +139,7 @@ export function createCliModel(command: string): Model {
           "--output-format", "stream-json",
           "--verbose",
           "--include-partial-messages",
-          "--system-prompt", system,
+          "--system-prompt", `${system}\n\n${OPERATOR_NOTE}`,
           "--model", MODEL,
           "--effort", "medium",
           // No CLAUDE.md, skills, hooks or MCP servers of whoever runs the backend in the answer.
