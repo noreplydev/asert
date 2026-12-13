@@ -115,10 +115,10 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
         }}
       >
 
-        {/* No scrollbar, and text fades out at both edges instead of being cut by the bar above or the field below. */}
+        {/* No scrollbar, and text fades out at the bottom instead of being cut by the field below. */}
         <div
           ref={log}
-          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-6 [mask-image:linear-gradient(to_bottom,transparent,black_24px,black_calc(100%-24px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-live="polite"
         >
           {turns.length === 0 ? (
