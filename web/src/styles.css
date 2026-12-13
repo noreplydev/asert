@@ -2079,10 +2079,31 @@ figure.reviewing .fig-box.show-old > .fig-art {
   }
 }
 
-/* The chat takes the right gutter: the same layout, whatever width is left. */
+/* The chat takes the right gutter: the same layout, whatever width is left. The room is padding, not a narrower
+   canvas, so the document scrolls behind the panel; closing, the panel is gone before the sheet moves back. */
+.canvas {
+  transition: padding-right 0.26s cubic-bezier(0.2, 0.7, 0.2, 1) 0.14s;
+}
 .chat-open .canvas {
   flex-direction: column;
   align-items: safe center;
+  padding-right: calc(var(--canvas-pad) + 452px);
+  transition-delay: 0s;
+}
+/* The sidebar opening is what closed the chat: both move the sheet at once, or it would travel in two legs. Not when
+   the sidebar is only coming back after the chat (after-chat): that one waits as long as the padding does. */
+.workspace:has(.sb:not(.closed, .after-chat)) .canvas {
+  transition-delay: 0s;
+}
+@media (max-width: 900px) {
+  .chat-open .canvas {
+    padding-right: 332px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .canvas {
+    transition: none;
+  }
 }
 .chat-open .doc-left,
 .chat-open .doc-side {

@@ -3,7 +3,7 @@ import { ZoomIn, ZoomOut } from "lucide-react";
 import { type EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { useSetAtom } from "jotai";
+import { useSetAtom, useStore } from "jotai";
 import { AsciiField } from "./components/AsciiField";
 import { Anchored } from "./components/Anchored";
 import { type FigureAttrs, FigurePanel } from "./components/FigurePanel";
@@ -11,7 +11,7 @@ import { SideAnchor } from "./components/SideAnchor";
 import { TablePanel } from "./components/TablePanel";
 import { SuggestionNav } from "./components/SuggestionNav";
 import { DocTab, type SaveState } from "./components/DocTab";
-import { chatRoomAtom } from "./lib/sidebar";
+import { chatRoomAtom, sidebarClosedAtom } from "./lib/sidebar";
 import { type BlockRange, Editor, countBlocks } from "./components/Editor";
 import { InlinePrompt, type Quick } from "./components/InlinePrompt";
 import { type ChatTurn, ChatPanel } from "./components/ChatPanel";
@@ -269,7 +269,7 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
   // The chat restacks the gutters and narrows the sheet: the block at the top of the view stays where it was.
   // Measured before the toggle renders, since by the layout effect the restack has already moved it.
   const chatPin = useRef<{ anchor: Element; offset: number } | null>(null);
-  const toggleChat = (open: boolean) => {
+  const toggleChat = (open: boolean, refocus = true) => {
     if (open === chatOpen) return;
     const view = editorRef.current?.view;
     const scroller = view?.dom.closest<HTMLElement>(".canvas");
@@ -282,7 +282,7 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
       chatPin.current = anchor ? { anchor, offset: anchor.getBoundingClientRect().top - top } : null;
     }
     if (open) chatRoom(true);
-    else editorRef.current?.commands.focus(null, { scrollIntoView: false });
+    else if (refocus) editorRef.current?.commands.focus(null, { scrollIntoView: false });
     setChatOpen(open);
   };
   useLayoutEffect(() => {
@@ -343,6 +343,13 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
   useEffect(() => {
     if (chatOpen) return () => chatRoom(false);
   }, [chatOpen]);
+  // The sidebar and the chat never share the window. Subscribed, not read: a sidebar toggle must not render the
+  // editors. Background tabs too, or theirs would be open beside the sidebar on return.
+  const store = useStore();
+  const yieldToSidebar = useEffectEvent(() => {
+    if (chatOpen && !store.get(sidebarClosedAtom)) toggleChat(false, false);
+  });
+  useEffect(() => store.sub(sidebarClosedAtom, yieldToSidebar), [store]);
 
   /**
    * Registers a request (for AI → Stop and the running count), or refuses it when Claude is

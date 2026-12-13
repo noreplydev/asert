@@ -76,12 +76,9 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
   };
 
   return (
-    // Stays mounted while closed. The dock's width makes room for it; the panel hangs from the dock's right edge at its
-    // own width, so it scales in whole instead of being uncovered column by column. Closing, the panel is gone before
-    // the sheet starts moving back.
-    <div
-      className={`chat-panel relative z-1 shrink-0 transition-[width] duration-260 ease-[cubic-bezier(0.2,0.7,0.2,1)] motion-reduce:transition-none ${open ? "w-[452px] max-[900px]:w-[332px]" : "w-0 delay-140"}`}
-    >
+    // Stays mounted while closed. A zero-width dock: the panel hangs from its right edge over the canvas, which makes
+    // room with its own padding (`.chat-open .canvas`), so a sheet wider than what is left scrolls behind the panel.
+    <div className="chat-panel relative z-1 w-0 shrink-0">
       {/* The brand block; hovered, a chip above it spells out the shortcut it stands for. Only its return waits for the
           panel to leave, so the hover answers at once. */}
       <button
