@@ -755,6 +755,11 @@ export const Pagination = Extension.create({
                 if (add) tr.insert(pos, Array.from({ length: add }, () => paragraph.create({ pageFill: kind })));
                 else tr.delete(pos, pos + (tr.doc.nodeAt(pos)?.nodeSize ?? 0));
               }
+              // Meta is taken as given, not mapped: sides measured before these lines came and went must follow them.
+              none.sides = none.sides.flatMap((side) => {
+                const r = tr.mapping.mapResult(side.pos);
+                return r.deleted ? [] : [{ ...side, pos: r.pos }];
+              });
               view.dispatch(tr.setMeta(key, none).setMeta("addToHistory", false));
               result = settle(view, result.pages, preview);
             }
