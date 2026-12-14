@@ -53,14 +53,14 @@
   color: var(--ink);
 }
 
-/* The logo's block cursor (landing.css .ld-mark), in ink, in the strip before the tab. */
+/* The logo's block cursor (landing.css .ld-mark) in the strip before the tab. */
 .workspace-mark {
   flex: none;
   align-self: center;
   width: 12px;
   height: 22px;
   margin-right: 12px;
-  background: var(--ink);
+  background: var(--color-brand);
   animation: workspace-blink 1.06s step-end infinite;
 }
 
