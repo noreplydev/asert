@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DEFAULT_MARGINS, MIN_BODY_MM, type Margins, PAGE_MM, type Side, formatCm, marginVars } from "../lib/margins";
-import { MM, type PageConfig, SHEET, STRIDE, pageConfigs, previewSheetMargins, setSheetMargins } from "../lib/pagination";
+import { MM, type PageConfig, SHEET, STRIDE, pageConfigs, setSheetMargins } from "../lib/pagination";
 
 const OPPOSITE: Record<Side, Side> = { top: "bottom", bottom: "top", left: "right", right: "left" };
 const onX = (side: Side) => side === "left" || side === "right";
@@ -54,6 +54,73 @@ const PAGE_RULER = "pointer-events-none absolute select-none transition-[backgro
 const PAGE_SHOWN = "bg-bg shadow-[0_0_0_1px_var(--line)]";
 const CHIP = "pointer-events-none absolute z-1 rounded-md bg-ink px-[7px] py-[3px] font-mono text-[10px] leading-[1.2] whitespace-nowrap text-white";
 
+/** How long the view follows its block after a margin lands: pagination settles over a few frames. */
+const ANCHOR_MS = 600;
+
+/** Where a point of text sits on screen: a caret has no box of its own on an empty line, so its element's stands in. */
+function topOf(range: Range): number | null {
+  const box = range.getClientRects()[0];
+  if (box) return box.top;
+  const { startContainer: node, startOffset } = range;
+  const el = node instanceof Element ? (node.children[startOffset] ?? node) : node.parentElement;
+  return el?.isConnected ? el.getBoundingClientRect().top : null;
+}
+
+function rangeAt(x: number, y: number): Range | null {
+  if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
+  const at = document.caretPositionFromPoint?.(x, y);
+  if (!at) return null;
+  const range = document.createRange();
+  range.setStart(at.offsetNode, at.offset);
+  return range;
+}
+
+/**
+ * A margin lays the whole document out again, and the sheet in view would hold other text: what the reader was
+ * looking at stays where it was instead. That is the caret if it is in view, else the text at the middle of the view,
+ * as a point in the text rather than a block, so lines that wrap differently above it don't move it. Called before
+ * the change; what it returns follows the layout that comes after.
+ */
+function anchorView(scroller: HTMLElement | null | undefined): () => void {
+  const dom = scroller?.querySelector<HTMLElement>(".doc-content");
+  if (!scroller || !dom) return () => {};
+  const view = scroller.getBoundingClientRect();
+  const inView = (range: Range | null | undefined): range is Range => {
+    if (!range || !dom.contains(range.startContainer)) return false;
+    const top = topOf(range);
+    return top !== null && top >= view.top && top <= view.bottom;
+  };
+  const selection = getSelection();
+  const caret = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+  const sheet = dom.getBoundingClientRect();
+  const middle = rangeAt(sheet.left + sheet.width / 2, view.top + view.height / 2);
+  // Ranges follow the DOM as pagination moves it; the selection's own would follow the caret instead.
+  const anchor = [caret, middle].find(inView);
+  if (!anchor) return () => {};
+  const offset = topOf(anchor)! - view.top;
+  return () => {
+    const correct = () => {
+      const top = topOf(anchor);
+      if (top !== null) scroller.scrollTop += top - scroller.getBoundingClientRect().top - offset;
+    };
+    const reflow = new ResizeObserver(correct);
+    reflow.observe(dom);
+    const repaged = new MutationObserver(correct);
+    repaged.observe(dom, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    // The reader scrolling takes over.
+    const stop = () => {
+      reflow.disconnect();
+      repaged.disconnect();
+      clearTimeout(timer);
+      scroller.removeEventListener("wheel", stop);
+      scroller.removeEventListener("touchmove", stop);
+    };
+    const timer = window.setTimeout(stop, ANCHOR_MS);
+    scroller.addEventListener("wheel", stop, { passive: true });
+    scroller.addEventListener("touchmove", stop, { passive: true });
+  };
+}
+
 interface Props {
   margins: Margins;
   onChange: (margins: Margins) => void;
@@ -73,7 +140,6 @@ type Mark = { side: Side; sheet: number };
  * own (SheetRulers, on each sheet); while one is hovered or dragged its line runs across the whole view.
  */
 export function Rulers({ margins, onChange, zoomed = false, onZoom, live = true, children }: Props) {
-  const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const tracked = useRef<(HTMLDivElement | null)[]>([]);
   const [sheets, setSheets] = useState(1);
@@ -169,18 +235,19 @@ export function Rulers({ margins, onChange, zoomed = false, onZoom, live = true,
   }
 
   function start(e: ReactPointerEvent<HTMLDivElement>, side: Side, sheet: number) {
-    if (e.button !== 0 || !page() || !root.current) return;
+    if (e.button !== 0 || !page()) return;
     e.preventDefault();
-    const el = root.current;
     const handle = e.currentTarget;
     handle.setPointerCapture(e.pointerId);
     let value = margins[side];
     setDrag({ side, sheet, value });
 
-    // The variable is written directly while dragging; app state (and storage) only on release.
+    // Dragging moves the rulers and guides only, through their own copy of the variable: on the sheet it would lay
+    // every page out again each frame, and text would change sheets under the pointer. The document follows on release.
+    const shown = () => tracked.current.filter((el) => el !== null);
     const move = (ev: PointerEvent) => {
       value = measure(side, sheet, ev.clientX, ev.clientY);
-      el.style.setProperty(`--m-${side}`, `${value}mm`);
+      for (const el of shown()) el.style.setProperty(`--m-${side}`, `${value}mm`);
       setDrag({ side, sheet, value });
     };
     const end = () => {
@@ -188,7 +255,11 @@ export function Rulers({ margins, onChange, zoomed = false, onZoom, live = true,
       handle.removeEventListener("pointerup", end);
       handle.removeEventListener("pointercancel", end);
       setDrag(null);
-      if (value !== margins[side]) onChange({ ...margins, [side]: value });
+      for (const el of shown()) el.style.removeProperty(`--m-${side}`);
+      if (value === margins[side]) return;
+      const follow = anchorView(canvas.current);
+      onChange({ ...margins, [side]: value });
+      follow();
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", end);
@@ -234,7 +305,6 @@ export function Rulers({ margins, onChange, zoomed = false, onZoom, live = true,
     // `ruled` stays for the print sheet and the landing's demo.
     <div
       className={`ruled relative z-1 flex min-h-0 flex-1 overflow-hidden [--rl:20px] [--rl-peek:8px] print:block print:h-auto print:overflow-visible print:p-0 ${drag ? (onX(drag.side) ? "cursor-col-resize! **:cursor-col-resize!" : "cursor-row-resize! **:cursor-row-resize!") : ""}`}
-      ref={root}
       data-margins=""
       data-zoomed={zoom ? "" : undefined}
       style={{ ...marginVars(margins), ...(zoom && ({ "--zoom": zoom.k, "--zoom-shrink": `${zoom.shrink}px` } as CSSProperties)) }}
@@ -354,22 +424,22 @@ function SheetRulers({ page, defaults }: { page: HTMLElement; defaults: Margins 
     let value = from[side];
     setDrag({ side, sheet, value });
 
-    // The sheet reflows as the marker moves, one layout a frame at most; the document, so its save and undo step,
-    // changes on release only.
+    // Only the ruler and its guide move; the sheet is laid out with the new margin on release, like the document's.
     const move = (ev: PointerEvent) => {
       const next = measure(side, sheet, ev.clientX, ev.clientY);
       if (next === value) return;
       value = next;
       setDrag({ side, sheet, value });
-      previewSheetMargins(editor.view, { sheet, margins: { ...from, [side]: value } });
     };
     const end = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", end);
       handle.removeEventListener("pointercancel", end);
       setDrag(null);
-      if (value !== from[side]) apply(sheet, { ...from, [side]: value });
-      previewSheetMargins(editor.view, undefined);
+      if (value === from[side]) return;
+      const follow = anchorView(page.closest<HTMLElement>(".canvas"));
+      apply(sheet, { ...from, [side]: value });
+      follow();
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", end);
