@@ -4,6 +4,8 @@ const CLOSED_KEY = "asert.sidebar.closed";
 
 function loadClosed(): boolean {
   try {
+    // On a phone it leaves the page a third of the screen: closed on every visit, however it was left.
+    if (matchMedia("(max-width: 700px)").matches) return true;
     return localStorage.getItem(CLOSED_KEY) === "1";
   } catch {
     return false;

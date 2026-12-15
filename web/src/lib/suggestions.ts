@@ -499,10 +499,11 @@ function widget(view: EditorView, h: Hunk, stack: Stack, shown?: { before: strin
 
   if (h.after.length) {
     const body = document.createElement("div");
-    body.className = "sg-body";
+    const edits = comparable(h.before, h.after);
+    body.className = edits ? "sg-body" : "sg-body fresh";
     // Word highlights would land inside a drawing's SVG text; figures show as they are.
     // A replacement is all new, even where it reuses words.
-    const marked = highlightHunk(comparable(h.before, h.after) ? h.before : [], h.after).new.map((html, i) => (isFigureLine(h.after[i] ?? "") ? h.after[i] : html));
+    const marked = highlightHunk(edits ? h.before : [], h.after).new.map((html, i) => (isFigureLine(h.after[i] ?? "") ? h.after[i] : html));
     fillBlocks(body, marked, revealProgress(h.requestId, h.after));
     el.appendChild(body);
   }

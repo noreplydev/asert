@@ -1601,6 +1601,21 @@ figure.reviewing .fig-box.show-old > .fig-art {
   color: var(--text);
 }
 
+/*
+ * A table's fills are picked for a light page, and no variable reaches them: it's drawn in the page's palette and
+ * flipped whole. The hue turn keeps colours theirs; the brightness lifts pale fills clear of the card.
+ */
+.doc-content .sg-pop .sg-body table {
+  --ink: #0a0a0a;
+  --text: #0a0a0a;
+  --muted: #6e6e6e;
+  --faint: #a3a3a3;
+  --line: #ebebeb;
+  --bg: #fff;
+  color: var(--text);
+  filter: invert(1) hue-rotate(180deg) brightness(1.6);
+}
+
 .doc-content .sg-float {
   position: absolute;
   top: 2px;
@@ -1676,6 +1691,20 @@ figure.reviewing .fig-box.show-old > .fig-art {
   border-radius: 3px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+
+/* In a table that is all new, a mark on every cell says nothing. */
+.doc-content .sg-body.fresh table .w-ins {
+  background: none;
+}
+
+/* The blank lines a proposed table brings to space the page only pad the card. */
+.doc-content .sg-body > table ~ p:empty:not([data-page-fill], [data-page-bg], [data-page-margins], :has(~ :not(p:empty))) {
+  display: none;
+}
+
+.doc-content .sg-body > table:not(:has(~ :not(p:empty))) {
+  margin-bottom: 0;
 }
 
 /* The actions hang just under the card, on the page, so the card holds only the proposal. */

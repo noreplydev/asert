@@ -48,9 +48,161 @@
   background: var(--bg);
 }
 
-.workspace-empty {
-  text-align: center;
+.home {
+  /* The tab's left edge, which the rows stand on; they stop as far from the right. */
+  --home-x: 48px;
+  --home-w: min(640px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding-top: max(44px, 33vh);
+  overflow: hidden auto;
   color: var(--ink);
+}
+
+.home .workspace-start {
+  flex: none;
+  width: var(--home-w);
+}
+
+.home .workspace-start .tabbar {
+  padding-left: calc(var(--home-x) - 24px);
+}
+
+/* Only the top of a sheet: its sides fade on the way down. */
+.home-page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  /* A document's own sheet width. */
+  width: min(794px, 100% - 64px);
+  /* The bottom one is the room it rises through: without it, the home scrolls while it does. */
+  margin: clamp(40px, 9vh, 96px) 0 28px;
+  padding: clamp(40px, 7.8vh, 64px) 72px 12px;
+  background:
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--line-strong) 20%, transparent) 0 0 / 1px min(380px, 90%) no-repeat,
+    linear-gradient(var(--line-strong) 20%, transparent) 100% 0 / 1px min(380px, 90%) no-repeat;
+  cursor: text;
+  animation: home-sheet 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+@keyframes home-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-page {
+    animation: none;
+  }
+}
+
+/* Set as the document's own paragraphs (.doc-content). */
+.home-page textarea {
+  width: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 11pt;
+  line-height: 1.7;
+  color: var(--ink);
+  caret-color: var(--ink);
+  resize: none;
+  overflow: hidden;
+}
+
+.home-page textarea::placeholder {
+  color: #8a8a8a;
+}
+
+/* One slot under the text, as tall for both: the chips while it's empty, then how to send it. */
+.home-write,
+.home-starters {
+  min-height: 28px;
+  margin-top: 16px;
+}
+
+.home-write {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.home-write:hover,
+.home-write:focus-visible {
+  color: var(--ink);
+}
+
+.home-write:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.home-write kbd {
+  margin-left: 4px;
+  font: inherit;
+}
+
+.home-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.home-starters button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.home-starters button:hover,
+.home-starters button:focus-visible {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+@media (max-width: 700px) {
+  .home {
+    --home-x: 20px;
+    padding-top: max(64px, 24vh);
+  }
+
+  .home .workspace-mark {
+    display: none;
+  }
+
+  .home .workspace-start .tabbar {
+    padding-left: var(--home-x);
+  }
+
+  .home-page {
+    width: calc(100% - 24px);
+    padding: 32px 28px;
+  }
+
+  /* Under 16px, iOS zooms the page in when the field is focused. */
+  .home-page textarea {
+    font-size: 16px;
+  }
 }
 
 /* The logo's block cursor (landing.css .ld-mark) in the strip before the tab. */
@@ -60,7 +212,7 @@
   width: 12px;
   height: 22px;
   margin-right: 12px;
-  background: var(--color-brand);
+  background: var(--ink);
   animation: workspace-blink 1.06s step-end infinite;
 }
 
@@ -77,12 +229,6 @@
   .workspace-mark {
     animation: none;
   }
-}
-
-.workspace-empty p {
-  margin: 0 0 20px;
-  font-size: 15px;
-  color: var(--muted);
 }
 
 /* The landing's closing empty tab (.ld-start), here holding the home's name instead of a field. */
@@ -129,10 +275,11 @@
   user-select: none;
 }
 
-/* Starts at the tab's left edge, its text under the tab's, and stops as far short of the line's other end. */
+/* Its text under the tab's. */
 .workspace-recent {
-  width: calc(min(560px, 80vw) - 80px);
-  margin: 12px 0 0 40px;
+  flex: none;
+  width: calc(var(--home-w) - 2 * var(--home-x));
+  margin: 16px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -176,7 +323,6 @@
   color: var(--muted);
 }
 
-.recent-folder,
 .workspace-recent time {
   flex: none;
   font-size: 12px;
@@ -184,7 +330,14 @@
 }
 
 .recent-folder {
+  flex: none;
   max-width: 30%;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -193,36 +346,6 @@
 .workspace-recent time {
   min-width: 96px;
   text-align: right;
-}
-
-/* Ends where the rows' times end. */
-.workspace-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-  padding-right: 56px;
-}
-
-.workspace-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--bg);
-  font: inherit;
-  font-size: 13px;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.workspace-chip:hover,
-.workspace-chip:focus-visible {
-  background: var(--hover);
 }
 
 .workspace-notice {

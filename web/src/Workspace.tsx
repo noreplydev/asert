@@ -1,6 +1,7 @@
-import { FilePlus, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import App from "./App";
+import { HomePage } from "./components/HomePage";
 import { type Account, Sidebar } from "./components/Sidebar";
 import {
   type Doc,
@@ -120,6 +121,8 @@ export function Workspace() {
   const [loaded, setLoaded] = useState<Record<string, Doc>>({});
   // An open document's title lives in its editor, which saves it: a rename from the tree is handed over, not saved here.
   const [retitled, setRetitled] = useState<Record<string, { title: string }>>({});
+  /** Documents created from a request, until their editor has sent it. */
+  const [asks, setAsks] = useState<Record<string, string>>({});
   const [busyPanes, setBusyPanes] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   const [tabSlots, setTabSlots] = useState<Record<string, HTMLElement>>({});
@@ -261,11 +264,12 @@ export function Workspace() {
   const patchDoc = (id: string, patch: Partial<DocSummary>) =>
     setDocs((d) => d?.map((x) => (x.id === id ? { ...x, ...patch } : x)) ?? null);
 
-  async function newDoc(title = "", folderId: string | null = null) {
+  async function newDoc(title = "", folderId: string | null = null, ask?: string) {
     try {
       const doc = await createDoc({ title, folderId });
       setDocs((d) => [...(d ?? []), doc]);
       setLoaded((l) => ({ ...l, [doc.id]: doc }));
+      if (ask) setAsks((a) => ({ ...a, [doc.id]: ask }));
       go(doc.id);
     } catch (err) {
       report(err);
@@ -383,6 +387,8 @@ export function Workspace() {
                       docs={docs ?? []}
                       active={id === openId}
                       retitled={retitled[id]}
+                      ask={asks[id]}
+                      onAsked={() => setAsks(({ [id]: _, ...rest }) => rest)}
                       tabSlot={tabSlots[id] ?? null}
                       onTitle={(title) => patchDoc(id, { title })}
                       onSaved={(updatedAt) => patchDoc(id, { updatedAt })}
@@ -398,16 +404,10 @@ export function Workspace() {
           ) : (
             <main className="workspace-home">
               {docs && (
-                <div className="workspace-empty">
-                  {!docs.length && <p>Start your first document; the AI is one ⌘J away.</p>}
+                <div className="home">
                   <MenuTab label={["Hi", account && nameFrom(account.email)].filter(Boolean).join(" ")} />
                   <Recent docs={docs} folders={folders} onOpen={go} />
-                  <div className="workspace-actions">
-                    <button className="workspace-chip" onClick={() => newDoc()}>
-                      <FilePlus size={14} strokeWidth={1.75} />
-                      Blank document
-                    </button>
-                  </div>
+                  <HomePage onAsk={(ask) => newDoc("", null, ask)} />
                 </div>
               )}
             </main>

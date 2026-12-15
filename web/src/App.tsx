@@ -157,6 +157,9 @@ interface Props {
   docs: DocSummary[];
   /** A rename made outside the editor, in the tree; a new object each time. */
   retitled?: { title: string };
+  /** A request to write this new, empty document from, sent once as it opens. */
+  ask?: string;
+  onAsked: () => void;
   onTitle: (title: string) => void;
   onSaved: (updatedAt: number) => void;
   onNew: () => void;
@@ -169,7 +172,7 @@ interface Props {
   tabSlot: HTMLElement | null;
 }
 
-export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, tabSlot }: Props) {
+export default function App({ initial, docs, retitled, ask, onAsked, onTitle, onSaved, onNew, onOpen, onClose, onBusy, active, tabSlot }: Props) {
   const chatRoom = useSetAtom(chatRoomAtom);
   const [doc, setDoc] = useState<Doc>(initial);
   const [range, setRange] = useState<BlockRange | null>(null);
@@ -185,7 +188,7 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
   const [showAscii, setShowAscii] = useState(true);
   const [zoomed, setZoomed] = useState(false);
   // A brand-new document opens with its name to fill in; a tab restored behind others must not steal focus.
-  const [startRenaming] = useState(() => active && initial.title === "");
+  const [startRenaming] = useState(() => active && initial.title === "" && !ask);
   const controllers = useRef(new Set<AbortController>());
   const stopAll = () => controllers.current.forEach((c) => c.abort());
   /**
@@ -486,9 +489,11 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
     try {
       const out = await streamEdit(request, onPartial, controller.signal);
       if (!live()) return;
-      updateProposal(view, id, [...before, ...proposed(out), ...after], true);
+      const result = proposed(out);
+      updateProposal(view, id, [...before, ...result, ...after], true);
       endRequest(view, id, true);
       setCursor(0);
+      return result;
     } catch (err) {
       const at = live() ? (requestBlock(view, id) ?? origin) : null;
       if (live()) endRequest(view, id, false);
@@ -497,6 +502,21 @@ export default function App({ initial, docs, retitled, onTitle, onSaved, onNew, 
       job.done();
     }
   }
+
+  // Deferred: StrictMode's rehearsal mount would send it twice.
+  useEffect(() => {
+    if (!ask) return;
+    const timer = setTimeout(async () => {
+      onAsked();
+      const written = await requestEdit(ask, null, 0);
+      // Unless it was named meanwhile: after its own heading, or else what was asked for.
+      if (!written || latest.current.title) return;
+      const heading = written.find((b) => /^<h[1-3]/.test(b));
+      const name = heading && new DOMParser().parseFromString(heading, "text/html").body.textContent?.trim();
+      updateDoc({ title: (name || ask).slice(0, 80) });
+    });
+    return () => clearTimeout(timer);
+  }, []);
 
   /** One chat turn: the reply streams into the panel, and any changes it proposes land in the document as suggestions. */
   async function requestChat(message: string, attached: Reference[] = []) {
