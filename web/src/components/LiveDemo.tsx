@@ -16,7 +16,7 @@ const ReadOnly = Extension.create({
 });
 
 /** The editor's own extensions; pagination would size the demo as a full A4 sheet. */
-const demoExtensions = [...extensions.filter((e) => e.name !== "pagination"), ReadOnly];
+export const demoExtensions = [...extensions.filter((e) => e.name !== "pagination"), ReadOnly];
 
 export interface Script {
   /** Top-level block the AI rewrites. */
@@ -271,7 +271,7 @@ export function LiveDemo({
       <EditorContent editor={editor} />
       {selected && bar !== null && <TableBar top={bar} />}
       {caret && <span className="lv-caret" style={caret} aria-hidden="true" />}
-      {prompt && <WritePrompt top={prompt.top} text={prompt.text} />}
+      {prompt && <DemoPrompt top={prompt.top} text={prompt.text} />}
     </div>
   );
 }
@@ -324,17 +324,25 @@ function TableBar({ top }: { top: number }) {
   );
 }
 
-/** The app's write prompt (InlinePrompt in write mode), drawn with its classes, typing on its own. */
-function WritePrompt({ top, text }: { top: number; text: string }) {
+export interface DemoPromptProps {
+  top: number;
+  text: string;
+  mode?: "edit" | "write" | "figure";
+  scope?: string;
+  placeholder?: string;
+}
+
+/** The app's InlinePrompt, drawn with its classes, typing on its own. */
+export function DemoPrompt({ top, text, mode = "write", scope = "New text", placeholder = "What should I write here?" }: DemoPromptProps) {
   return (
-    <div className={PROMPT.root("write", true)} style={{ top }} aria-hidden="true">
+    <div className={PROMPT.root(mode, true)} style={{ top }} aria-hidden="true">
       <div className={PROMPT.input}>
-        <textarea className={PROMPT.textarea} rows={1} value={text} placeholder="What should I write here?" readOnly tabIndex={-1} />
+        <textarea className={PROMPT.textarea} rows={1} value={text} placeholder={placeholder} readOnly tabIndex={-1} />
       </div>
       <div className={PROMPT.foot}>
         <span className={PROMPT.scope(true)}>
           <TextSelect size={12} strokeWidth={1.75} />
-          New text
+          {scope}
         </span>
         <span className={PROMPT.spacer} />
         <button type="button" className={PROMPT.send} disabled={!text} tabIndex={-1}>

@@ -10,7 +10,7 @@ interface Props {
 }
 
 /** Where the popover goes, in page coordinates; `id` changes per appearance so React mounts a fresh one. */
-interface Pop {
+export interface Pop {
   id: number;
   x: number;
   y: number;
@@ -117,7 +117,8 @@ export function SelectionMenu({ editor, onAsk, onGenerate }: Props) {
 const BTN = "h-7 rounded-full border-none font-mono text-[10px] tracking-[0.14em] uppercase";
 const IDLE = "bg-transparent text-[#d9d9d9] hover:bg-[#262626] hover:text-white";
 
-function Bubble({ pop, editor, onAsk, onGenerate }: { pop: Pop; editor: Editor; onAsk: () => void; onGenerate: () => void }) {
+/** Also drawn by the sign-in's demo, over a selection of its own. */
+export function Bubble({ pop, editor, onAsk, onGenerate }: { pop: Pop; editor: Editor; onAsk: () => void; onGenerate: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const marks = useEditorState({
     editor,
