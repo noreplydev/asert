@@ -10,7 +10,7 @@ import { createEditHandler } from "./edit.ts";
 import { createFigureHandler } from "./figure.ts";
 import { createFoldersRouter } from "./folders.ts";
 import { fontFile } from "./fonts.ts";
-import { consoleMailer, createResendMailer } from "./mailing/index.ts";
+import { consoleMailer, createResendMailer, signupEmail } from "./mailing/index.ts";
 import { createApiModel, createCliModel } from "./model.ts";
 import { createQuota } from "./quota.ts";
 
@@ -20,6 +20,9 @@ function required(name: string): string {
   console.error(`${name} is missing from backend/.env; the backend won't start without it.`);
   process.exit(1);
 }
+
+/** Hears about every new account. */
+const SIGNUP_INBOX = "asert@creators.industries";
 
 const port = Number(process.env.PORT ?? 12347);
 const databaseUrl = required("DATABASE_URL");
@@ -40,8 +43,12 @@ const auth = createAuth({
   users: storage.users,
   secret: authSecret,
   challenge,
-  // An empty tree reads as broken; this one is the user's to rename or delete.
-  onSignup: (user) => storage.folders.create(user.id, "Docs", null),
+  onSignup: (user) => {
+    // Not awaited: the new user's login doesn't wait for our mail.
+    mailer.send(signupEmail(SIGNUP_INBOX, user)).catch((err) => console.error("signup notice not sent:", err));
+    // An empty tree reads as broken; this one is the user's to rename or delete.
+    return storage.folders.create(user.id, "Docs", null);
+  },
 });
 const quota = createQuota(storage.usage);
 
