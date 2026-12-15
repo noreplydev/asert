@@ -5,7 +5,7 @@ import { Mapping, type StepMap } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { diffWordsWithSpace } from "diff";
 import DOMPurify from "dompurify";
-import { buildSegments, comparable, highlightHunk, isTable } from "./diff";
+import { buildSegments, comparable, highlightHunk, isBlank, isTable } from "./diff";
 import { figureElement, isFigureLine } from "./figureLine";
 import { isLocked, lockedLines } from "./lockedPages";
 import { throbber } from "./throbber";
@@ -274,6 +274,8 @@ export const suggestionText = {
   changes: (n: number) => (n === 1 ? "Change" : "Changes"),
   chipTitle: "Pending change: show the suggestion",
   writing: "Writing",
+  blankLines: (n: number) => (n === 1 ? "1 empty line" : `${n} empty lines`),
+  blankLinesRemoved: (n: number) => (n === 1 ? "1 empty line less" : `${n} empty lines less`),
 };
 
 /**
@@ -485,6 +487,23 @@ function deckChip(view: EditorView, d: Deck, stack: Stack): HTMLElement {
   return anchor;
 }
 
+/** Empty lines that place something on its page would read as nothing, or fill the card with it: each run says its count. */
+function countBlanks(body: HTMLElement, after: string[]) {
+  const blocks = Array.from(body.children) as HTMLElement[];
+  if (blocks.length !== after.length) return;
+  const all = after.every(isBlank);
+  for (let i = 0; i < after.length; i++) {
+    let end = i;
+    while (end < after.length && isBlank(after[end])) end++;
+    const run = end - i;
+    if (run > 1 || (run && all)) {
+      blocks[i].dataset.blanks = suggestionText.blankLines(run);
+      for (const el of blocks.slice(i + 1, end)) el.remove();
+    }
+    i = Math.max(i, end - 1);
+  }
+}
+
 /**
  * `shown` is what the card displays when that differs from the hunk itself: one cell of a table,
  * whose card grows leftwards (`end`) when the cell sits in the table's right half.
@@ -493,7 +512,7 @@ function widget(view: EditorView, h: Hunk, stack: Stack, shown?: { before: strin
   const place = shown ? `sg-cell ${shown.end ? "sg-cell-end" : ""}` : "";
   const entry = opening.delete(h.requestId) ? "opening" : carded.has(h.requestId) ? "settled" : "";
   carded.add(h.requestId);
-  const { anchor, card: el } = floating(`sg-new ${h.streaming ? "streaming" : ""} ${h.after.length === 0 ? "empty" : ""} ${place} ${entry}`, h.requestId);
+  const { anchor, card: el } = floating(`sg-new ${h.streaming ? "streaming" : ""} ${h.after.length === 0 && !h.before.every(isBlank) ? "empty" : ""} ${place} ${entry}`, h.requestId);
   if (shown) h = { ...h, before: shown.before, after: shown.after };
   anchor.dataset.hunk = h.id;
 
@@ -505,6 +524,15 @@ function widget(view: EditorView, h: Hunk, stack: Stack, shown?: { before: strin
     // A replacement is all new, even where it reuses words.
     const marked = highlightHunk(edits ? h.before : [], h.after).new.map((html, i) => (isFigureLine(h.after[i] ?? "") ? h.after[i] : html));
     fillBlocks(body, marked, revealProgress(h.requestId, h.after));
+    countBlanks(body, h.after);
+    el.appendChild(body);
+  } else if (h.before.length && h.before.every(isBlank)) {
+    // Nothing to strike through in the text: the card is the only sign of what goes.
+    const body = document.createElement("div");
+    body.className = "sg-body fresh";
+    const line = document.createElement("p");
+    line.dataset.blanks = suggestionText.blankLinesRemoved(h.before.length);
+    body.append(line);
     el.appendChild(body);
   }
 
@@ -1021,7 +1049,9 @@ export function acceptSuggestions(view: EditorView, ids?: string[]) {
   let tr = view.state.tr;
   // Back to front so earlier positions stay valid.
   for (const h of [...chosen].sort((a, b) => b.from - a.from)) {
-    tr = tr.replaceWith(h.from, h.to, parseBlocks(view.state, h.after).content);
+    // Parsing nothing yields an empty paragraph: wanted only when the whole document goes.
+    const emptied = !h.after.length && !(h.from === 0 && h.to === tr.doc.content.size);
+    tr = emptied ? tr.delete(h.from, h.to) : tr.replaceWith(h.from, h.to, parseBlocks(view.state, h.after).content);
   }
   tr.setMeta(suggestionsKey, { type: "remove", ids: chosen.map((h) => h.id) } satisfies Meta);
   view.dispatch(tr);

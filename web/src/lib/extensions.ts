@@ -18,7 +18,6 @@ import { Pagination } from "./pagination";
 import { AiSuggestions } from "./suggestions";
 import { BlockLineHeight } from "./lineHeight";
 import { PageSettings } from "./pageSettings";
-import { PageFill } from "./pageBreak";
 import { TableResize, columnCount, parseCols, tableWidth } from "./tableResize";
 
 /** The DOM serializes colours as rgb(); the panel's swatches compare hex. */
@@ -141,7 +140,6 @@ export const extensions = [
   TableHeader.extend({ addAttributes() { return { ...this.parent?.(), background: styleAttr("background", "background-color") }; } }),
   TableCell.extend({ addAttributes() { return { ...this.parent?.(), background: styleAttr("background", "background-color") }; } }),
   Figure,
-  PageFill,
   PageSettings,
   BlockLineHeight,
   PasteImage,

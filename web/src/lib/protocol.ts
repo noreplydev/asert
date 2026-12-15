@@ -16,6 +16,19 @@ export interface Reference {
 /** The API's own ceiling is 32 MB per request; base64 adds a third. */
 export const MAX_REFERENCE_BYTES = 20 * 1024 * 1024;
 
+/** The document as the editor lays it out now, for placing things on a page with empty lines. */
+export interface PageLayout {
+  /** The page each block starts on, from 1. */
+  pages: number[];
+  /** Empty lines that fit between each block and the end of its page. */
+  left: number[];
+  /** Empty lines above each page's content that centre it on the page. */
+  centred: number[];
+  /** Lines of plain text on a page, and characters on a line, roughly. */
+  lines: number;
+  chars: number;
+}
+
 export interface EditRequest {
   /** Canonical HTML: one top-level block per line. */
   text: string;
@@ -27,6 +40,7 @@ export interface EditRequest {
    * "cell": no line selection; one table cell's content is wrapped in <selection> and only it is rewritten.
    */
   mode?: "edit" | "write" | "cell";
+  layout?: PageLayout;
   references?: Reference[];
 }
 
@@ -55,8 +69,7 @@ export interface ChatRequest {
   /** Blocks the user had selected when they wrote, if any. */
   selection?: { start: number; end: number } | null;
   references?: Reference[];
-  /** The page each block starts on, from 1, as the editor lays them out now. */
-  pages?: number[];
+  layout?: PageLayout;
 }
 
 export type StreamEvent =

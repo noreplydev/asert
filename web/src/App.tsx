@@ -24,7 +24,7 @@ import { withHtml, withImage } from "./lib/figureLine";
 import { croppedSrc } from "./lib/imageFigure";
 import { extractHtml, snapshotHtml } from "./lib/htmlFigure";
 import { markLocked } from "./lib/lockedPages";
-import { blockPages } from "./lib/pagination";
+import { pageLayout } from "./lib/pagination";
 import { pageBreaks, printDocument } from "./lib/print";
 import { type CellRef, canonicalize, markCell, plainText, replaceCell, serializeBlock, serializeDoc, stripFences } from "./lib/blocks";
 import { type Doc, type DocSummary, saveDoc } from "./lib/documents";
@@ -275,9 +275,9 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
     const scroller = view?.dom.closest<HTMLElement>(".canvas");
     if (view && scroller) {
       const top = scroller.getBoundingClientRect().top;
-      // Not a widget or fill line: pagination rebuilds those on every pass.
+      // Not a widget: pagination rebuilds those on every pass.
       const anchor = [...view.dom.children].find(
-        (el) => !el.matches(".ProseMirror-widget, [data-page-fill]") && el.getBoundingClientRect().bottom > top,
+        (el) => !el.matches(".ProseMirror-widget") && el.getBoundingClientRect().bottom > top,
       );
       chatPin.current = anchor ? { anchor, offset: anchor.getBoundingClientRect().top - top } : null;
     }
@@ -456,6 +456,8 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
     // The block now carries the suggestion panel; a lingering selection highlight would sit on top of it.
     if (!editor.state.selection.empty) editor.commands.setTextSelection(editor.state.selection.to);
 
+    // Refining sends the proposal in place, which isn't what is laid out.
+    const layout = (!refined && pageLayout(view)) || undefined;
     const id = beginRequest(view, blocks, target);
 
     // One block per output line: only lines Claude has closed are shown, so blocks land whole.
@@ -481,7 +483,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
 
     const request: EditRequest = cell
       ? { text: hidden.lines.map((l, i) => (i === cell!.index ? markCell(l, cell!.at) : l)).join("\n"), instruction, mode: "cell", references }
-      : { text: hidden.lines.join("\n"), instruction, selection: sel, mode: write !== undefined ? "write" : "edit", references };
+      : { text: hidden.lines.join("\n"), instruction, selection: sel, mode: write !== undefined ? "write" : "edit", references, layout };
 
     try {
       const out = await streamEdit(request, onPartial, controller.signal);
@@ -549,7 +551,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
           messages: messages.slice(-MAX_CHAT_MESSAGES),
           selection,
           references: chatRefs.current,
-          pages: blockPages(view) ?? undefined,
+          layout: pageLayout(view) ?? undefined,
         },
         (partial) => {
           const { prose, editing } = parseReply(partial);
@@ -566,14 +568,14 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
       if (edits.length && !proposal) {
         setReply({ role: "assistant", text: prose, note: { text: "I couldn't apply the changes to the document. Ask again.", error: true } });
       } else if (edits.length && !changes) {
-        // Either the text they fell on was edited meanwhile, or they only moved empty lines, which the review treats as spacing.
+        // Either the text they fell on was edited meanwhile, or they changed nothing.
         const edited = serializeDoc(editor.state.doc) !== blocks.join("\n");
         setReply({
           role: "assistant",
           text: prose,
           note: edited
             ? { text: "The document changed while I was replying, and the changes no longer fit. Ask again.", error: true }
-            : { text: "No changes to review: it only moved empty lines.", error: false },
+            : { text: "No changes to review.", error: false },
         });
       } else {
         setReply({ role: "assistant", text: prose, changes, requestId: id });

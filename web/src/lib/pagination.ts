@@ -1,11 +1,12 @@
 import { Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { TableMap } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { type Margins, formatMargins, parseMargins, sameMargins } from "./margins";
+import { type Margins, PAGE_MM, formatMargins, parseMargins, sameMargins } from "./margins";
 import { LOCK_META, SETTING_META, lockedSpans } from "./pageSettings";
-import { suggestionsKey } from "./suggestions";
+import type { PageLayout } from "./protocol";
 
 /** Geometry in CSS px; must match `.page` (210 × 297 mm) in styles.css. */
 export const MM = 96 / 25.4;
@@ -14,9 +15,6 @@ export const GAP = 28;
 /** Distance from one page's text area to the next, in editor coordinates. */
 export const STRIDE = SHEET + GAP;
 const NARROW = "(max-width: 900px)";
-/** Page padding that ends a sheet (pageBreak.ts); the "top" kind above a page's content lays out as plain lines. */
-const FILL = 'p[data-page-fill=""]';
-const TOP = 'p[data-page-fill="top"]';
 
 /** The sheet's margins in px, read from the `.page` padding that holds the editor. */
 export function pageMargins(dom: HTMLElement): { top: number; right: number; bottom: number; left: number } {
@@ -62,17 +60,8 @@ interface Side {
 
 interface Layout {
   gaps: PageGap[];
-  /** Padding lines folded away: they no longer fit the sheet they pad. */
-  folded: number[];
   sides: Side[];
   pages: PageConfig[];
-}
-
-/** Padding that stops short of where it should reach, and how many empty lines of its kind would get it there. */
-interface Short {
-  pos: number;
-  lines: number;
-  kind: true | "top";
 }
 
 /** Margins a ruler is being dragged to, laid out in place of the sheet's own until release writes them. */
@@ -98,10 +87,10 @@ const AFTER_WIDGETS = 10000;
 
 /**
  * Pushes every block, and every widget (proposals, indicators), that would cross a sheet's bottom
- * margin to the next sheet, and whatever follows page padding. Elements are measured without gaps
- * (natural layout). Tables break between rows instead; any other block taller than a sheet overflows.
+ * margin to the next sheet. Elements are measured without gaps (natural layout). Tables break between
+ * rows instead; any other block taller than a sheet overflows.
  */
-function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layout & { short: Short[]; height: number } {
+function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layout & { height: number } {
   const dom = view.dom as HTMLElement;
   const origin = dom.getBoundingClientRect().top;
   const base = defaultMargins(dom);
@@ -139,22 +128,6 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
   });
 
   const gaps: PageGap[] = [];
-  const folded: number[] = [];
-  const short: Short[] = [];
-  /** The padding run being laid out: where it ends, how low it reaches, its lines and one empty line's height. */
-  let pad: { after: number; bottom: number; pageEnd: number; lines: number; line: number; folded: boolean } | null = null;
-  const closePad = () => {
-    // Only a lone line grows: that is the break the AI writes, as it can't count lines. Longer runs are the writer's.
-    if (pad && pad.lines === 1 && !pad.folded && pad.line > 0 && pad.pageEnd - pad.bottom >= pad.line) {
-      short.push({ pos: pad.after, lines: Math.floor((pad.pageEnd - pad.bottom) / pad.line), kind: true });
-    }
-    pad = null;
-  };
-  /** A run of "top" padding opening a sheet, and how low each sheet's content reaches. */
-  type TopRun = { after: number; lines: number; line: number; page: number };
-  let topRun: TopRun | null = null;
-  const tops: TopRun[] = [];
-  const contentBottom = new Map<number, number>();
   let shift = 0;
   let prevBottom = 0;
   let prevMarginBottom = 0;
@@ -163,9 +136,6 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
   // starts level with the float's margin), and measuring it on the earlier sheet would break that
   // sheet a second time.
   let minPage = 0;
-  let afterFill = false;
-  /** Inside padding read as space above a sheet's content. */
-  let leading = false;
 
   /** Lands what starts at `top` on the next sheet's top edge, past anything above that overflowed its sheet. */
   const push = (pos: number, side: number, page: number, top: number, mt: number, gapTop: number, row?: number) => {
@@ -248,45 +218,10 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
     const lock = node ? (lockOf.get(pos!) ?? -1) : prevLock;
     const lockEdge = lock !== prevLock;
     prevLock = lock;
-    if (lockEdge) {
-      closePad();
-      afterFill = false;
-    }
-    let fill = side === AFTER_WIDGETS && pos !== undefined && el.matches(FILL);
-    // Padding opening a sheet that nothing padded before it is space above that sheet's content, however it is marked:
-    // read as a break it would send the content on to the next sheet and leave this one empty.
-    if (fill && (leading || (!pad && (firstOnPage || lockEdge) && !afterFill))) {
-      leading = true;
-      fill = false;
-    } else if (side === AFTER_WIDGETS) {
-      leading = false;
-    }
-    if (fill) {
-      afterFill = true;
-      pad ??= { after: 0, bottom: 0, pageEnd, lines: 0, line: 0, folded: false };
-      pad.lines++;
-      // Padding that no longer fits folds away rather than spill a near-empty sheet; a line written on stays and flows.
-      if (crosses && !firstOnPage && !el.textContent) {
-        folded.push(pos!);
-        pad.folded = true;
-        shift -= rect.height;
-        continue;
-      }
-      pad.after = pos! + (view.state.doc.nodeAt(pos!)?.nodeSize ?? 0);
-      pad.bottom = bottom;
-      pad.pageEnd = pageEnd;
-      if (!el.textContent) pad.line = rect.height;
-    } else if (side === AFTER_WIDGETS) {
-      closePad();
-    }
     const table = el.tagName === "TABLE" && side === AFTER_WIDGETS && pos !== undefined;
-    const broken = (afterFill && !fill && side === AFTER_WIDGETS) || lockEdge;
-    if (broken) afterFill = false;
-
-    const gapsBefore = gaps.length;
     /** The sheet this block starts on once placed. */
     let start = page;
-    if (broken && pos !== undefined && !firstOnPage) {
+    if (lockEdge && pos !== undefined && !firstOnPage) {
       push(pos, side, page, top, mt, prevBottom + prevMarginBottom);
       start = minPage;
       // Now at the top of its own sheet, a table longer than it still breaks between rows.
@@ -308,36 +243,13 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
     prevBottom = rect.bottom - origin + shift;
     prevMarginBottom = mb;
     end = Math.max(end, prevBottom);
-    if (side === AFTER_WIDGETS && pos !== undefined) {
-      const empty = !el.textContent;
-      if (empty && el.matches(TOP) && (topRun || firstOnPage || gaps.length > gapsBefore)) {
-        topRun ??= { after: 0, lines: 0, line: rect.height, page: minPage };
-        topRun.lines++;
-        topRun.after = pos + (view.state.doc.nodeAt(pos)?.nodeSize ?? 0);
-      } else {
-        if (topRun) tops.push(topRun);
-        topRun = null;
-        if (!(empty && el.matches("p[data-page-fill]"))) contentBottom.set(minPage, prevBottom);
-      }
-    }
   }
 
-  closePad();
-  if (topRun) tops.push(topRun);
-  // A lone top line is the AI asking for the content centred, as it can't measure it: it grows to half the room left.
-  for (const t of tops) {
-    const bottom = contentBottom.get(t.page);
-    if (t.lines !== 1 || !t.line || bottom === undefined) continue;
-    const lines = Math.floor((textEnd(t.page) - bottom + t.line) / 2 / t.line) - 1;
-    if (lines > 0) short.push({ pos: t.after, lines, kind: "top" });
-  }
   const count = pageAt(Math.max(end - 1, 0)) + 1;
   if (preview) own[preview.sheet] = preview.margins;
   const pages = Array.from({ length: count }, (_, k): PageConfig => ({ margins: own[k] ?? base, bg: bgs[k] ?? null, custom: !!own[k], locked: !!locks[k] }));
   return {
     gaps,
-    folded,
-    short,
     sides: sides.map(({ pos, page }) => ({ pos, sheet: page, left: pages[page].margins.left, right: pages[page].margins.right })),
     pages,
     // The page's padding below is the default bottom margin.
@@ -405,13 +317,53 @@ export function blocksBySheet(view: EditorView): { pos: number; sheet: number; b
   return out;
 }
 
-/** The page each top-level block starts on, from 1, for the AI to read the layout by; null without sheets. */
-export function blockPages(view: EditorView): number[] | null {
+/** An empty line of ordinary text: what the space on a sheet is counted in. */
+const emptyLine = (dom: HTMLElement) => parseFloat(getComputedStyle(dom).fontSize) * 1.7;
+
+const isEmptyLine = (node: PMNode) => node.type.name === "paragraph" && !node.content.size;
+
+/** The sheet `el` ends on, and how many `line`s fit between it and that sheet's bottom margin. */
+function below(view: EditorView, el: HTMLElement, line: number): { sheet: number; lines: number } {
+  const origin = (view.dom.closest(".page") ?? view.dom).getBoundingClientRect().top;
+  const bottom = el.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(el).marginBottom) || 0) - origin;
+  const sheet = Math.max(0, Math.floor((bottom - 1) / STRIDE));
+  const margins = pageConfigs(view)[sheet]?.margins ?? defaultMargins(view.dom as HTMLElement);
+  return { sheet, lines: Math.max(0, Math.floor((sheet * STRIDE + SHEET - margins.bottom * MM - bottom + 0.5) / line)) };
+}
+
+/** The layout as the AI reads it: it writes empty lines to place things, and sees none of the page. Null without sheets. */
+export function pageLayout(view: EditorView): PageLayout | null {
   if (matchMedia(NARROW).matches) return null;
-  const sheets = new Map(blocksBySheet(view).map((b) => [b.pos, b.sheet + 1]));
+  const line = emptyLine(view.dom as HTMLElement);
+  const starts = new Map(blocksBySheet(view).map((b) => [b.pos, b.sheet]));
   const pages: number[] = [];
-  view.state.doc.forEach((_node, pos) => pages.push(sheets.get(pos) ?? pages.at(-1) ?? 1));
-  return pages;
+  const left: number[] = [];
+  const configs = pageConfigs(view);
+  const sheets = configs.map(() => ({ above: 0, free: 0, content: false }));
+  view.state.doc.forEach((node, pos) => {
+    const el = view.nodeDOM(pos);
+    const sheet = starts.get(pos) ?? (pages.at(-1) ?? 1) - 1;
+    const room = el instanceof HTMLElement ? below(view, el, line) : { sheet, lines: 0 };
+    pages.push(sheet + 1);
+    left.push(room.lines);
+    const on = sheets[sheet];
+    if (!on) return;
+    if (!isEmptyLine(node)) {
+      on.content = true;
+      // Where it ends: a table can run on to later sheets.
+      const last = sheets[room.sheet];
+      if (last) Object.assign(last, { content: true, free: room.lines });
+    } else if (!on.content) on.above++;
+  });
+  const { margins } = configs[0] ?? { margins: defaultMargins(view.dom as HTMLElement) };
+  return {
+    pages,
+    left,
+    centred: sheets.map((s) => (s.content ? Math.floor((s.above + s.free) / 2) : 0)),
+    lines: Math.floor(((PAGE_MM.height - margins.top - margins.bottom) * MM) / line),
+    // Geist at the body size averages half an em a character.
+    chars: Math.round(((PAGE_MM.width - margins.left - margins.right) * MM) / (parseFloat(getComputedStyle(view.dom).fontSize) * 0.5)),
+  };
 }
 
 /** Each sheet's background, from its config. */
@@ -459,17 +411,14 @@ function setSheetSetting(view: EditorView, sheet: number, attr: "pageBg" | "page
   const tr = view.state.tr;
   const attrs = (pos: number) => view.state.doc.nodeAt(pos)?.attrs ?? {};
   for (const b of blocks) if (attrs(b.pos)[attr]) tr.setNodeAttribute(b.pos, attr, null);
-  // Not on padding left over from the sheet before: the layout deletes it once it no longer fits.
-  const spill = (pos: number) => attrs(pos).pageFill === true;
-  const carrier =
-    blocks.find((b) => !spill(b.pos) && (attrs(b.pos).pageBg || attrs(b.pos).pageMargins)) ?? blocks.find((b) => !spill(b.pos)) ?? blocks[0];
+  const carrier = blocks.find((b) => attrs(b.pos).pageBg || attrs(b.pos).pageMargins) ?? blocks[0];
   if (value) tr.setNodeAttribute(carrier.pos, attr, value);
   if (tr.docChanged) view.dispatch(tr.setMeta(SETTING_META, true));
 }
 
 /**
- * Deletes the blocks that start on a sheet, its padding and its settings with them. One that only runs onto it from the
- * sheet before stays: it's that sheet's too.
+ * Deletes the blocks that start on a sheet, its settings with them. One that only runs onto it from the sheet before
+ * stays: it's that sheet's too.
  */
 export function deleteSheet(view: EditorView, sheet: number) {
   const on = (key.getState(view.state)?.sides ?? []).filter((s) => s.sheet === sheet).map((s) => s.pos);
@@ -658,7 +607,7 @@ export const Pagination = Extension.create({
       new Plugin<State>({
         key,
         state: {
-          init: () => ({ gaps: [], folded: [], sides: [], pages: [], ours: false }),
+          init: () => ({ gaps: [], sides: [], pages: [], ours: false }),
           apply(tr, value) {
             const preview = tr.getMeta(PREVIEW) as Preview | null | undefined;
             if (preview !== undefined) return { ...value, preview: preview ?? undefined, ours: false };
@@ -667,7 +616,6 @@ export const Pagination = Extension.create({
             if (!tr.docChanged) return value.ours ? { ...value, ours: false } : value;
             return {
               gaps: value.gaps.map((g) => ({ ...g, pos: tr.mapping.map(g.pos) })),
-              folded: value.folded.map((pos) => tr.mapping.map(pos)),
               sides: value.sides.flatMap((s) => {
                 const r = tr.mapping.mapResult(s.pos);
                 return r.deleted ? [] : [{ ...s, pos: r.pos }];
@@ -680,11 +628,7 @@ export const Pagination = Extension.create({
         },
         props: {
           decorations(state) {
-            const { gaps = [], folded = [], sides = [] } = key.getState(state) ?? {};
-            const fold = folded.flatMap((pos) => {
-              const node = state.doc.nodeAt(pos);
-              return node ? [Decoration.node(pos, pos + node.nodeSize, { class: "page-fill-folded" })] : [];
-            });
+            const { gaps = [], sides = [] } = key.getState(state) ?? {};
             const shift = sides.flatMap(({ pos, left, right }) => {
               const node = state.doc.nodeAt(pos);
               return node ? [Decoration.node(pos, pos + node.nodeSize, { style: `--page-l: ${left}mm; --page-r: ${right}mm` })] : [];
@@ -697,7 +641,6 @@ export const Pagination = Extension.create({
                   ignoreSelection: true,
                 }),
               ),
-              ...fold,
               ...shift,
             ]);
           },
@@ -716,17 +659,17 @@ export const Pagination = Extension.create({
             // (Rulers.tsx), every box measures scaled: the layout holds until the zoom's undone, which reruns it.
             if (view.isDestroyed || dom.closest("[data-zoomed]")) return;
             const current = key.getState(view.state);
-            const laidOut = !!(current?.gaps.length || current?.folded.length);
+            const laidOut = !!current?.gaps.length;
             const sheets = current?.pages ?? [];
             // Side margins stay while measuring: they set the lines' lengths, so every height.
-            const none: Layout = { gaps: [], folded: [], sides: current?.sides ?? [], pages: sheets };
+            const none: Layout = { gaps: [], sides: current?.sides ?? [], pages: sheets };
             const page = dom.closest<HTMLElement>(".page");
             if (matchMedia(NARROW).matches) {
               dom.style.minHeight = "";
               page?.style.removeProperty("padding-top");
               page?.removeAttribute("data-sheets");
               // One column, no sheets: nobody's margins but the screen's.
-              if (laidOut || current?.sides.length || sheets.length) view.dispatch(view.state.tr.setMeta(key, { gaps: [], folded: [], sides: [], pages: [] }));
+              if (laidOut || current?.sides.length || sheets.length) view.dispatch(view.state.tr.setMeta(key, { gaps: [], sides: [], pages: [] }));
               drawStrips(dom, []);
               drawBackgrounds(dom, []);
               clipFigures(view, false);
@@ -736,34 +679,7 @@ export const Pagination = Extension.create({
             // min-height from the last pass keeps the scroll position from collapsing.
             if (laidOut) view.dispatch(view.state.tr.setMeta(key, none));
             const preview = current?.preview;
-            let result = settle(view, sheets, preview);
-            const { paragraph } = view.state.schema.nodes;
-            // Padding past its sheet's end leaves the document, so lines moved above a page's content to centre it, or
-            // text above grown, never spill a near-empty sheet; a lone break line grows to the sheet's end. Not while
-            // the AI is writing: its requests track the blocks they were sent; meanwhile extra lines only fold away.
-            // A centring line growing pushes the padding below past the sheet: the next pass trims it.
-            for (let pass = 0; pass < 3 && !suggestionsKey.getState(view.state)?.requests.length; pass++) {
-              const at = view.state.selection.$from;
-              const fix = [
-                ...result.short.map(({ pos, lines, kind }) => ({ pos, add: lines, kind })),
-                // The line being written on stays, folded, until the cursor leaves it.
-                ...result.folded.filter((pos) => !(at.depth && at.before(1) === pos)).map((pos) => ({ pos, add: 0, kind: true as const })),
-              ].sort((a, b) => b.pos - a.pos);
-              if (!fix.length) break;
-              const tr = view.state.tr;
-              for (const { pos, add, kind } of fix) {
-                if (add) tr.insert(pos, Array.from({ length: add }, () => paragraph.create({ pageFill: kind })));
-                else tr.delete(pos, pos + (tr.doc.nodeAt(pos)?.nodeSize ?? 0));
-              }
-              // Meta is taken as given, not mapped: sides measured before these lines came and went must follow them.
-              none.sides = none.sides.flatMap((side) => {
-                const r = tr.mapping.mapResult(side.pos);
-                return r.deleted ? [] : [{ ...side, pos: r.pos }];
-              });
-              view.dispatch(tr.setMeta(key, none).setMeta("addToHistory", false));
-              result = settle(view, result.pages, preview);
-            }
-            const { gaps, folded, height, pages } = result;
+            const { gaps, height, pages, ...result } = settle(view, sheets, preview);
             let { sides } = result;
             if (sameSides(sides, none.sides)) churn = 0;
             else if (++churn > 3) sides = none.sides;
@@ -774,8 +690,8 @@ export const Pagination = Extension.create({
             page?.setAttribute("data-sheets", "");
             dom.style.minHeight = `${height}px`;
             drawStrips(dom, pages);
-            const changed = gaps.length || folded.length || !sameSides(sides, none.sides) || !samePages(pages, sheets);
-            if (changed) view.dispatch(view.state.tr.setMeta(key, { gaps, folded, sides, pages }));
+            const changed = gaps.length || !sameSides(sides, none.sides) || !samePages(pages, sheets);
+            if (changed) view.dispatch(view.state.tr.setMeta(key, { gaps, sides, pages }));
             drawBackgrounds(dom, pages);
             clipFigures(view, true);
             watch();

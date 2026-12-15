@@ -1699,7 +1699,7 @@ figure.reviewing .fig-box.show-old > .fig-art {
 }
 
 /* The blank lines a proposed table brings to space the page only pad the card. */
-.doc-content .sg-body > table ~ p:empty:not([data-page-fill], [data-page-bg], [data-page-margins], :has(~ :not(p:empty))) {
+.doc-content .sg-body > table ~ p:empty:not([data-blanks], [data-page-bg], [data-page-margins], :has(~ :not(p:empty))) {
   display: none;
 }
 
@@ -2027,32 +2027,17 @@ figure.reviewing .fig-box.show-old > .fig-art {
   margin: 21mm;
 }
 
-/* Page padding past the sheet it pads (pagination.ts): kept in the document, taking no room. */
-.doc-content p.page-fill-folded {
-  height: 0;
-  overflow: hidden;
+/* Empty lines the AI proposes would read as nothing at all: the card says how many. */
+.doc-content .sg-new p[data-blanks]::before {
+  content: attr(data-blanks);
 }
-
-/* An empty line of page padding the AI proposes would read as nothing at all: it says what it does. */
-.doc-content .sg-new p[data-page-fill]:empty::before {
-  content: "Page break";
-}
-.doc-content .sg-new p[data-page-fill="top"]:empty::before {
-  content: "Space above";
-}
-/* Once per run. */
-.doc-content .sg-new p[data-page-fill=""] + p[data-page-fill=""]::before,
-.doc-content .sg-new p[data-page-fill="top"] + p[data-page-fill="top"]::before {
-  content: none;
-}
-/* Doubled to outrank the once-per-run rule: a background is news even inside a run of padding. */
-.doc-content .sg-new p[data-page-bg][data-page-bg]:empty::before {
+.doc-content .sg-new p[data-page-bg]:empty::before {
   content: "Page background";
 }
-.doc-content .sg-new p[data-page-margins][data-page-margins]:empty::before {
+.doc-content .sg-new p[data-page-margins]:empty::before {
   content: "Page margins";
 }
-.doc-content .sg-new p[data-page-fill]:empty::before,
+.doc-content .sg-new p[data-blanks]::before,
 .doc-content .sg-new p[data-page-bg]:empty::before,
 .doc-content .sg-new p[data-page-margins]:empty::before {
   font-family: var(--mono);

@@ -10,26 +10,12 @@ function lines(text: string): string[] {
 
 const EMPTY = /^<(p|h[1-6])\b([^>]*)>(?:\s|&nbsp;|<br\s*\/?>)*<\/\1>$/i;
 
-/** An empty line of page padding (pageBreak.ts): layout, not spacing. */
-function isPadding(html: string): boolean {
-  const m = EMPTY.exec(html.trim());
-  return !!m && /\bdata-page-fill\b/.test(m[2]);
-}
-
-/**
- * Padding below a page's content. Its length is the layout's to keep (pagination.ts), so only adding or removing it
- * all is a change; the "top" kind above content is where a centred page sits, and every line of it counts.
- */
-function isFill(html: string): boolean {
-  return isPadding(html) && !/\bdata-page-fill="top"/.test(html) && !SETTINGS.test(html);
-}
-
 /** Attributes that make a line its page's settings. */
 const SETTINGS = /\bdata-page-(bg|margins|locked)\b/;
 
-/** A text block with nothing in it (`<p></p>`, `<h2><br></h2>`). Rules, other void blocks, page padding and a line carrying its page's background aren't blank. */
+/** A text block with nothing in it (`<p></p>`, `<h2><br></h2>`). Rules, other void blocks and a line carrying its page's settings aren't blank. */
 export function isBlank(html: string): boolean {
-  return EMPTY.test(html.trim()) && !isPadding(html) && !SETTINGS.test(html);
+  return EMPTY.test(html.trim()) && !SETTINGS.test(html);
 }
 
 /** Block-level diff (one block per line), with adjacent removals/additions merged into one reviewable hunk. */
@@ -55,21 +41,14 @@ export function buildSegments(before: string, after: string): Segment[] {
   }
 
   const joined = joinAcrossBlanks(segments);
-  return joined.flatMap((s, i): Segment[] => {
+  const rewrites = joined.some((s) => s.kind === "hunk" && ![...s.before, ...s.after].every(isBlank));
+  return joined.flatMap((s): Segment[] => {
     if (s.kind === "same") return [s];
-    // Blank lines added between untouched blocks: spacing the user didn't ask for.
-    if (!s.before.length && s.after.every(isBlank)) return [];
-    // Padding resized, not removed: the page still breaks there, and the layout sizes it anyway.
-    if ([...s.before, ...s.after].every(isFill) && ((s.before.length && s.after.length) || paddedBeside(joined, i))) return [];
+    // One blank line added between untouched blocks, beside real changes: spacing the user didn't ask for. Several, or
+    // nothing but blank lines, place something on its page.
+    if (rewrites && !s.before.length && s.after.length === 1 && isBlank(s.after[0])) return [];
     return align(s.before, s.after).map((h) => ({ kind: "hunk", id: id++, ...h }));
   });
-}
-
-/** Whether untouched padding borders segment `i`, so adding or removing lines there leaves the page breaking as it did. */
-function paddedBeside(segments: Segment[], i: number): boolean {
-  const prev = segments[i - 1];
-  const next = segments[i + 1];
-  return (prev?.kind === "same" && isFill(prev.blocks.at(-1) ?? "")) || (next?.kind === "same" && isFill(next.blocks[0] ?? ""));
 }
 
 /**
@@ -82,7 +61,7 @@ function joinAcrossBlanks(segments: Segment[]): Segment[] {
     const s = segments[i];
     const prev = out[out.length - 1];
     const next = segments[i + 1];
-    if (s.kind === "same" && prev?.kind === "hunk" && next?.kind === "hunk" && s.blocks.every(isBlank)) {
+    if (s.kind === "same" && prev?.kind === "hunk" && next?.kind === "hunk" && s.blocks.length === 1 && isBlank(s.blocks[0])) {
       prev.before.push(...s.blocks, ...next.before);
       prev.after.push(...s.blocks, ...next.after);
       i++;
