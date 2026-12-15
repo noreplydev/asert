@@ -563,10 +563,10 @@ const Tool = ({ icon: Icon, on }: { icon: LucideIcon; on?: boolean }) => (
  * The editor's own chrome, drawn with its stylesheet's classes: tab and toolbar, then the app's real
  * rulers, canvas and sheet. The toolbar is decoration; the rulers and what lives on the sheet are live.
  */
-/** A phone has no room for 1-inch margins: the sheet opens with narrow ones there. */
+/** A phone has no room for the editor's margins: the sheet opens with narrow ones there. */
 const NARROW_MARGINS: Margins = { top: 12, right: 6, bottom: 12, left: 6 };
 
-/** 1.9 cm at the sides: a wider column for the demo than the editor's 1-inch default. */
+/** 1.9 cm at the sides: a wider column for the demo than the editor's default. */
 const DEMO_MARGINS: Margins = { ...DEFAULT_MARGINS, right: 19, left: 19 };
 
 /** The demos' documents are read-only until a change is accepted, so their count is fixed. */

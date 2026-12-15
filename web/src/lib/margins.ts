@@ -10,28 +10,7 @@ export interface Margins {
 
 export type Side = keyof Margins;
 
-/** Docs' default: 1 in on every side. */
-export const DEFAULT_MARGINS: Margins = { top: 25.4, right: 25.4, bottom: 25.4, left: 25.4 };
-
-const KEY = "notes.margins.v1";
-
-/** App-wide, not per document: every sheet that hasn't set its own margins uses these. */
-export function loadMargins(): Margins {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? { ...DEFAULT_MARGINS, ...(JSON.parse(raw) as Partial<Margins>) } : DEFAULT_MARGINS;
-  } catch {
-    return DEFAULT_MARGINS;
-  }
-}
-
-export function saveMargins(margins: Margins): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(margins));
-  } catch {
-    // Quota or privacy mode: the margins hold for this session only.
-  }
-}
+export const DEFAULT_MARGINS: Margins = { top: 21, right: 21, bottom: 21, left: 21 };
 
 export const PAGE_MM = { width: 210, height: 297 } as const;
 /** Smallest text column or text height a drag can leave. */

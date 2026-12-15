@@ -1,13 +1,23 @@
 import express from "express";
-import type { DocumentPatch, DocumentRepository, FolderRepository, User } from "./db/storage.ts";
+import type { DocumentPatch, DocumentRepository, FolderRepository, Margins, User } from "./db/storage.ts";
 import { PLANS } from "./plans.ts";
 
 const MAX_TITLE = 300;
 
+/** A4's long side, mm: no margin reaches it. */
+const MAX_MARGIN = 297;
+
+function readMargins(value: unknown): Margins | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { top, right, bottom, left } = value as Record<string, unknown>;
+  const ok = (n: unknown): n is number => typeof n === "number" && n >= 0 && n < MAX_MARGIN;
+  return ok(top) && ok(right) && ok(bottom) && ok(left) ? { top, right, bottom, left } : null;
+}
+
 /** Only the fields present are changed; null when any of them has the wrong shape. */
 function readPatch(body: unknown): DocumentPatch | null {
   if (typeof body !== "object" || body === null) return null;
-  const { title, content, suggestions, folderId } = body as Record<string, unknown>;
+  const { title, content, margins, suggestions, folderId } = body as Record<string, unknown>;
   const patch: DocumentPatch = {};
   if (title !== undefined) {
     if (typeof title !== "string" || title.length > MAX_TITLE) return null;
@@ -16,6 +26,11 @@ function readPatch(body: unknown): DocumentPatch | null {
   if (content !== undefined) {
     if (typeof content !== "string") return null;
     patch.content = content;
+  }
+  if (margins !== undefined) {
+    const read = readMargins(margins);
+    if (!read) return null;
+    patch.margins = read;
   }
   if (suggestions !== undefined) {
     if (!Array.isArray(suggestions)) return null;

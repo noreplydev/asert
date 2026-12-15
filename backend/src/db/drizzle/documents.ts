@@ -19,6 +19,7 @@ const toDocument = (row: typeof documents.$inferSelect): Document => ({
   folderId: row.folderId,
   title: row.title,
   content: row.content,
+  margins: row.margins,
   suggestions: row.suggestions,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,

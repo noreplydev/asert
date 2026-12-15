@@ -52,6 +52,14 @@ export interface UsageRepository {
   edits(userId: string, month: string): Promise<number>;
 }
 
+/** Page margins, mm. */
+export interface Margins {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export interface DocumentSummary {
   id: string;
   /** Null: at the top of the tree. */
@@ -64,10 +72,12 @@ export interface DocumentSummary {
 export interface Document extends DocumentSummary {
   /** Canonical editor HTML, one top-level block per line. */
   content: string;
+  /** Null: never set, the editor's default. */
+  margins: Margins | null;
   suggestions: unknown[];
 }
 
-export type DocumentPatch = Partial<Pick<Document, "title" | "content" | "suggestions" | "folderId">>;
+export type DocumentPatch = Partial<Pick<Document, "title" | "content" | "margins" | "suggestions" | "folderId">>;
 
 /** Every call is scoped to its owner: another user's id behaves as one that doesn't exist. */
 export interface DocumentRepository {

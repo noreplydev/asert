@@ -6,7 +6,7 @@ import { MM, type PageConfig, SHEET, STRIDE, pageConfigs, setSheetMargins } from
 
 const OPPOSITE: Record<Side, Side> = { top: "bottom", bottom: "top", left: "right", right: "left" };
 const onX = (side: Side) => side === "left" || side === "right";
-/** Pull toward the default so 1 in is easy to land on again. */
+/** Pull toward the default so it is easy to land on again. */
 const SNAP_MM = 1;
 const CM_X = Array.from({ length: PAGE_MM.width / 10 }, (_, i) => i + 1).slice(0, -1);
 const CM_Y = Array.from({ length: Math.floor(PAGE_MM.height / 10) }, (_, i) => i + 1);

@@ -1,4 +1,5 @@
 import { toHtml } from "./blocks";
+import { DEFAULT_MARGINS, type Margins } from "./margins";
 import type { StoredSuggestion } from "./suggestions";
 
 export interface DocSummary {
@@ -12,11 +13,13 @@ export interface DocSummary {
 export interface Doc extends DocSummary {
   /** Canonical HTML, one top-level block per line. */
   content: string;
+  /** Every sheet that hasn't set its own uses these. */
+  margins: Margins;
   /** Unreviewed AI suggestions, kept so they can be reviewed in a later session. */
   suggestions?: StoredSuggestion[];
 }
 
-export type DocPatch = Partial<Pick<Doc, "title" | "content" | "suggestions" | "folderId">>;
+export type DocPatch = Partial<Pick<Doc, "title" | "content" | "margins" | "suggestions" | "folderId">>;
 
 export interface Folder {
   id: string;
@@ -55,9 +58,10 @@ const summary = (d: Wire<DocSummary>): DocSummary => ({
   updatedAt: Date.parse(d.updatedAt),
 });
 
-const full = (d: Wire<Doc>): Doc => ({
+const full = (d: Wire<Omit<Doc, "margins">> & { margins?: Margins | null }): Doc => ({
   ...summary(d),
   content: toHtml(d.content),
+  margins: d.margins ?? DEFAULT_MARGINS,
   suggestions: d.suggestions?.length ? d.suggestions : undefined,
 });
 

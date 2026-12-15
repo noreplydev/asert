@@ -28,10 +28,10 @@
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
   /* Page margins; Rulers overrides them with the saved ones. */
-  --m-top: 25.4mm;
-  --m-right: 25.4mm;
-  --m-bottom: 25.4mm;
-  --m-left: 25.4mm;
+  --m-top: 21mm;
+  --m-right: 21mm;
+  --m-bottom: 21mm;
+  --m-left: 21mm;
 }
 
 * {
@@ -2024,7 +2024,7 @@ figure.reviewing .fig-box.show-old > .fig-art {
 
 @page {
   size: A4;
-  margin: 25.4mm;
+  margin: 21mm;
 }
 
 /* Page padding past the sheet it pads (pagination.ts): kept in the document, taking no room. */

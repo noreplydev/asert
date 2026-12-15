@@ -23,7 +23,6 @@ import { isFigureLine } from "./lib/figure";
 import { withHtml, withImage } from "./lib/figureLine";
 import { croppedSrc } from "./lib/imageFigure";
 import { extractHtml, snapshotHtml } from "./lib/htmlFigure";
-import { loadMargins, saveMargins } from "./lib/margins";
 import { markLocked } from "./lib/lockedPages";
 import { blockPages } from "./lib/pagination";
 import { pageBreaks, printDocument } from "./lib/print";
@@ -223,10 +222,10 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
   const flush = () => {
     if (!dirty.current) return queue.current;
     dirty.current = false;
-    const { id, title, content, suggestions } = latest.current;
+    const { id, title, content, margins, suggestions } = latest.current;
     setSave("saving");
     queue.current = queue.current.then(() =>
-      saveDoc(id, { title, content, suggestions: suggestions ?? [] }).then(
+      saveDoc(id, { title, content, margins, suggestions: suggestions ?? [] }).then(
         (updatedAt) => {
           onSaved(updatedAt);
           if (!dirty.current) setSave("saved");
@@ -263,11 +262,9 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
 
   useEffect(() => onBusy(busy), [busy]);
 
-  const [margins, setMargins] = useState(loadMargins);
   /** The drawing under a node selection, for the inspector; null when anything else is selected. */
   const [figure, setFigure] = useState<{ pos: number; attrs: FigureAttrs; locked: "request" | "review" | null } | null>(null);
   const [inTable, setInTable] = useState(false);
-  useEffect(() => saveMargins(margins), [margins]);
 
   // The chat restacks the gutters and narrows the sheet: the block at the top of the view stays where it was.
   // Measured before the toggle renders, since by the layout effect the restack has already moved it.
@@ -830,7 +827,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
           return withImage(line, shot.url);
         }),
       );
-      printDocument(doc.title, lines, pageBreaks(editor.view.dom), margins);
+      printDocument(doc.title, lines, pageBreaks(editor.view.dom), doc.margins);
     } catch (err) {
       setError(`Couldn't prepare the document for printing: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -842,7 +839,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
     try {
       // pdf-lib and the fonts are only needed here; keep them out of the app bundle.
       const { exportPdf } = await import("./lib/pdf");
-      await exportPdf(doc.title, serializeDoc(editor.state.doc), margins);
+      await exportPdf(doc.title, serializeDoc(editor.state.doc), doc.margins);
     } catch (err) {
       setError(`Couldn't export the PDF: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -1049,8 +1046,8 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
               </div>
             }
             content={doc.content}
-            margins={margins}
-            onMargins={setMargins}
+            margins={doc.margins}
+            onMargins={(margins) => updateDoc({ margins })}
             zoomed={zoomed}
             live={active}
             onZoom={setZoomed}

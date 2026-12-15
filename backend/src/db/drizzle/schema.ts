@@ -1,5 +1,6 @@
 import { type AnyPgColumn, boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { PLAN_NAMES } from "../../plans.ts";
+import type { Margins } from "../storage.ts";
 
 export const plan = pgEnum("plan", PLAN_NAMES);
 
@@ -58,6 +59,7 @@ export const documents = pgTable(
     folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
     title: text("title").notNull().default(""),
     content: text("content").notNull().default("<p></p>"),
+    margins: jsonb("margins").$type<Margins>(),
     // Opaque to the backend: the editor's unreviewed AI suggestions, restored when the document reopens.
     suggestions: jsonb("suggestions").$type<unknown[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
