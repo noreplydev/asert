@@ -1,5 +1,5 @@
 import express from "express";
-import type { DocumentPatch, DocumentRepository, FolderRepository, Margins, User } from "./db/storage.ts";
+import type { DocumentPatch, DocumentRepository, FolderRepository, LinkRepository, Margins, User } from "./db/storage.ts";
 import { PLANS } from "./plans.ts";
 
 const MAX_TITLE = 300;
@@ -44,7 +44,7 @@ function readPatch(body: unknown): DocumentPatch | null {
 }
 
 /** Expects requireUser in front. */
-export function createDocumentsRouter(documents: DocumentRepository, folders: FolderRepository) {
+export function createDocumentsRouter(documents: DocumentRepository, folders: FolderRepository, links: LinkRepository) {
   const router = express.Router();
   // Images live inside the content as data URLs.
   router.use(express.json({ limit: "25mb" }));
@@ -94,6 +94,16 @@ export function createDocumentsRouter(documents: DocumentRepository, folders: Fo
       return;
     }
     res.json({ updatedAt });
+  });
+
+  // The document's one public text link, made the first time it's asked for.
+  router.post("/:id/link", async (req, res) => {
+    const token = await links.create(user(res).id, req.params.id);
+    if (!token) {
+      res.status(404).json({ error: "Document not found." });
+      return;
+    }
+    res.json({ token });
   });
 
   router.delete("/:id", async (req, res) => {

@@ -45,6 +45,8 @@ interface Props {
   showToolbar: boolean;
   /** The app menus, at the start of the editor's bar; shown whether or not the formatting tools are. */
   toolbarStart?: ReactNode;
+  /** Document-wide actions, at the end of the bar. */
+  toolbarEnd?: ReactNode;
   /** Floating UI anchored inside the sheet (the inline AI prompt). */
   overlay?: ReactNode;
   /** Beside the sheet, in the canvas (document status, review controls). */
@@ -73,7 +75,7 @@ interface Props {
   onError: (message: string) => void;
 }
 
-export function Editor({ showToolbar, toolbarStart, overlay, header, aside, content, margins, onMargins, zoomed, onZoom, live, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onWrite, onEditFigure, onError }: Props) {
+export function Editor({ showToolbar, toolbarStart, toolbarEnd, overlay, header, aside, content, margins, onMargins, zoomed, onZoom, live, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onWrite, onEditFigure, onError }: Props) {
   const editor = useEditor({
     extensions,
     content,
@@ -127,7 +129,7 @@ export function Editor({ showToolbar, toolbarStart, overlay, header, aside, cont
 
   return (
     <>
-      <Toolbar editor={editor} tools={showToolbar} start={toolbarStart} />
+      <Toolbar editor={editor} tools={showToolbar} start={toolbarStart} end={toolbarEnd} />
       {/* Its own `doc` container, so the sheet's gutters follow the canvas left beside the aside, not the whole column. */}
       <div className="flex min-h-0 flex-1 [container:doc/inline-size] print:block [&>.ruled]:min-w-0">
         <Rulers margins={margins} onChange={onMargins} zoomed={zoomed} onZoom={onZoom} live={live}>

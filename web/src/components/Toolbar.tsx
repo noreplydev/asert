@@ -201,16 +201,18 @@ function More({ items, disabled }: { items: (MoreItem | "sep")[]; disabled?: boo
   );
 }
 
-/** The editor's one bar: `start` (the app menus), then the formatting tools, which `tools: false` hides without taking the menus with them. */
+/** The editor's one bar: `start` (the app menus), the formatting tools, then `end` (document-wide actions). `tools: false` hides only the tools. */
 export function Toolbar({
   editor,
   disabled,
   start,
+  end,
   tools = true,
 }: {
   editor: Editor | null;
   disabled?: boolean;
   start?: ReactNode;
+  end?: ReactNode;
   tools?: boolean;
 }) {
   /** Last colour picked: the highlighter button reuses it, as a pen keeps its ink. */
@@ -412,6 +414,7 @@ export function Toolbar({
           ]}
         />
       </div>
+      <div className="flex items-center justify-self-end">{end}</div>
     </div>
   );
 }

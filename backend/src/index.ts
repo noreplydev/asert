@@ -13,6 +13,7 @@ import { fontFile } from "./fonts.ts";
 import { consoleMailer, createResendMailer, signupEmail } from "./mailing/index.ts";
 import { createApiModel, createCliModel } from "./model.ts";
 import { createQuota } from "./quota.ts";
+import { documentText } from "./text.ts";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -81,7 +82,17 @@ app.post("/figure", auth.requireUser, createFigureHandler(model, quota));
 app.post("/chat", auth.requireUser, createChatHandler(model, quota));
 app.get("/fonts", fontFile);
 app.get("/usage", auth.requireUser, quota.show);
-app.use("/documents", auth.requireUser, createDocumentsRouter(storage.documents, storage.folders));
+app.use("/documents", auth.requireUser, createDocumentsRouter(storage.documents, storage.folders, storage.links));
+// Public: the token is the access. Read fresh on every request, so the link always serves the latest save.
+app.get("/text/:token", async (req, res) => {
+  const doc = /^[\w-]{22}$/.test(req.params.token) ? await storage.links.resolve(req.params.token) : null;
+  res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+  if (!doc) {
+    res.status(404).type("text/plain").send("No document at this link. It may have been turned off.\n");
+    return;
+  }
+  res.type("text/plain; charset=utf-8").send(documentText(doc.title, doc.content));
+});
 app.use("/folders", auth.requireUser, createFoldersRouter(storage.folders));
 app.use("/auth", auth.router);
 app.use("/billing", billing);

@@ -7,6 +7,7 @@ export interface Storage {
   usage: UsageRepository;
   documents: DocumentRepository;
   folders: FolderRepository;
+  links: LinkRepository;
   /** Resolves once the database answers; rejects if it can't be reached. */
   connect(): Promise<void>;
   close(): Promise<void>;
@@ -110,4 +111,12 @@ export interface FolderRepository {
   update(userId: string, id: string, patch: FolderPatch): Promise<"ok" | "not-found" | "cycle">;
   /** Its documents and folders move up to its parent; nothing inside is deleted. */
   remove(userId: string, id: string): Promise<boolean>;
+}
+
+/** A document's public text link. Every call but resolve is scoped to the document's owner. */
+export interface LinkRepository {
+  /** The document's token, made if it has none; null when the document isn't the user's. */
+  create(userId: string, documentId: string): Promise<string | null>;
+  /** Whoever holds the token reads the document's latest saved title and content. */
+  resolve(token: string): Promise<Pick<Document, "title" | "content"> | null>;
 }

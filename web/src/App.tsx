@@ -9,6 +9,7 @@ import { Anchored } from "./components/Anchored";
 import { type FigureAttrs, FigurePanel } from "./components/FigurePanel";
 import { SideAnchor } from "./components/SideAnchor";
 import { TablePanel } from "./components/TablePanel";
+import { TextLink } from "./components/TextLink";
 import { SuggestionNav } from "./components/SuggestionNav";
 import { DocTab, type SaveState } from "./components/DocTab";
 import { chatRoomAtom, sidebarClosedAtom } from "./lib/sidebar";
@@ -961,6 +962,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
             key={doc.id}
             showToolbar={showToolbar}
             toolbarStart={<MenuBar menus={menus} />}
+            toolbarEnd={<TextLink docId={doc.id} />}
             header={
               <div className="doc-head">
                 <div className="doc-left">

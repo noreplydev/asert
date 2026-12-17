@@ -67,3 +67,14 @@ export const documents = pgTable(
   },
   (t) => [index("documents_user_id_idx").on(t.userId, t.createdAt)],
 ).enableRLS();
+
+// Its own table, not a column on documents: code still reading documents with select() keeps working before
+// and after db:push. One link per document, for as long as the document lasts.
+export const documentLinks = pgTable("document_links", {
+  token: text("token").primaryKey(),
+  documentId: uuid("document_id")
+    .notNull()
+    .unique()
+    .references(() => documents.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}).enableRLS();
