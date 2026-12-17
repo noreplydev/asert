@@ -98,7 +98,7 @@ function foldSpacing(hunks: Pair[]): Pair[] {
 
 const plain = (html: string) => html.replace(/<[^>]*>/g, "").trim();
 
-export const isTable = (html: string) => html.startsWith("<table");
+const isTable = (html: string) => html.startsWith("<table");
 
 /** Text turned into a table (or back) is a new structure, not an edit: striking only the words it dropped would misread. */
 function sameKind(a: string, b: string): boolean {
@@ -115,11 +115,13 @@ function overlap(x: string, y: string): number {
   return kept / Math.max(x.length, y.length);
 }
 
-/** Above half in common, two blocks are the same paragraph edited. */
+/** Above half in common, two texts are the same one edited. */
+export const alike = (a: string, b: string) => overlap(a.trim(), b.trim()) >= 0.5;
+
 function similar(a: string, b: string): boolean {
   // Two empty lines share all their (no) text; pairing them as an edit would split a hunk around nothing.
   if (isBlank(a) || isBlank(b)) return false;
-  return sameKind(a, b) && overlap(plain(a), plain(b)) >= 0.5;
+  return sameKind(a, b) && alike(plain(a), plain(b));
 }
 
 /** Whether a hunk's words can be marked against each other: text turned into a table (or back) is a new structure. */
@@ -127,11 +129,66 @@ export function comparable(before: string[], after: string[]): boolean {
   return before.length > 0 && after.length > 0 && before.some(isTable) === after.some(isTable);
 }
 
+/** Longest run of in-order matches between two lists, as index pairs. */
+export function matchUp<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): [number, number][] {
+  const dp = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      dp[i][j] = same(a[i], b[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out: [number, number][] = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (same(a[i], b[j])) out.push([i++, j++]);
+    else if (dp[i][j + 1] >= dp[i + 1][j]) j++;
+    else i++;
+  }
+  return out;
+}
+
+const tag = (html: string) => /^<([\w-]+)/.exec(html)?.[1] ?? "";
+
+/** Blocks with text, each with the blank lines after it (the first also takes those before). */
+function withSpacing(blocks: string[]): string[][] {
+  const out: string[][] = [];
+  let lead: string[] = [];
+  for (const b of blocks) {
+    if (!isBlank(b)) {
+      out.push([...lead, b]);
+      lead = [];
+    } else if (out.length) out[out.length - 1].push(b);
+    else lead.push(b);
+  }
+  return out;
+}
+
+/**
+ * A rewrite too deep to pair by its words still pairs by shape: a heading for a heading, a list for a list, and
+ * paragraphs when there are as many on both sides. Otherwise it stays one replacement.
+ */
+function byKind(group: Pair): Pair[] {
+  const anchors = matchUp(group.before, group.after, (x, y) => tag(x) !== "p" && tag(x) === tag(y));
+  const out: Pair[] = [];
+  let i = 0;
+  let j = 0;
+  for (const [a, b] of [...anchors, [group.before.length, group.after.length]]) {
+    const olds = withSpacing(group.before.slice(i, a));
+    const news = withSpacing(group.after.slice(j, b));
+    if (olds.length > 1 && olds.length === news.length && olds.every((o, k) => tag(o.find((x) => !isBlank(x))!) === tag(news[k].find((x) => !isBlank(x))!))) {
+      olds.forEach((before, k) => out.push({ before, after: news[k] }));
+    } else if (a > i || b > j) out.push({ before: group.before.slice(i, a), after: group.after.slice(j, b) });
+    if (a < group.before.length) out.push({ before: [group.before[a]], after: [group.after[b]] });
+    i = a + 1;
+    j = b + 1;
+  }
+  return out;
+}
+
 /**
  * Splits a changed run into reviewable hunks: blocks that are edits of each other pair up 1:1
  * (so small edits get word-level marks), the rest group as one replacement.
  */
-function align(before: string[], after: string[]): { before: string[]; after: string[] }[] {
+export function align(before: string[], after: string[]): Pair[] {
   const n = before.length;
   const m = after.length;
   // LCS over "similar" instead of "equal".
@@ -146,7 +203,7 @@ function align(before: string[], after: string[]): { before: string[]; after: st
   let group = { before: [] as string[], after: [] as string[] };
   const flush = () => {
     if (!group.before.length && !group.after.length) return;
-    out.push(group);
+    out.push(...byKind(group));
     group = { before: [], after: [] };
   };
 

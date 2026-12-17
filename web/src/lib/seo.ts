@@ -6,8 +6,8 @@ import { STORIES } from "../stories.ts";
 export type Seo = { title: string; description: string; jsonLd?: object };
 
 const HOME: Seo = {
-  title: "Build documents in minutes, not hours · asert",
-  description: "The AI writes at full speed. Nothing reaches your page until you accept it.",
+  title: "Client proposals in minutes, not hours · asert",
+  description: "Proposals and reports for your clients, written at full speed. Every change is marked on your page, and one click takes it back.",
   jsonLd: {
     "@context": "https://schema.org",
     "@type": "WebApplication",
@@ -20,7 +20,7 @@ const HOME: Seo = {
 
 const PRICING: Seo = {
   title: "Pricing · asert",
-  description: "Start free. Nothing reaches your page until you accept it.",
+  description: "Start free. Every change is marked on your page, and one click takes it back.",
 };
 
 /** A headline as the landing writes it: plain runs, the editor's add mark, its strike. */
@@ -71,7 +71,7 @@ export function ogHeadline(path: string): Run[] {
   if (path === "/pricing") return [{ text: "Pay for the " }, { text: "speed", mark: "ins" }, { text: " you get." }];
   const p = PERSONAS.find((x) => `/for/${x.slug}` === path);
   if (p) return heroOf(p).headline;
-  return [{ text: "Build documents in " }, { text: "minutes", mark: "ins" }, { text: ", not " }, { text: "hours", mark: "del" }, { text: "." }];
+  return [{ text: "Client proposals in " }, { text: "minutes", mark: "ins" }, { text: ", not " }, { text: "hours", mark: "del" }, { text: "." }];
 }
 
 /** Who the page is for, set small in the card's corner; the home page speaks to everyone. */

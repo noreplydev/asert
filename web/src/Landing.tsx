@@ -36,6 +36,7 @@ import { LiveDemo, type Script } from "./components/LiveDemo";
 import { Rulers } from "./components/Rulers";
 import { SideAnchor } from "./components/SideAnchor";
 import { SiteBar } from "./components/SiteBar";
+import { WhyAsert } from "./components/WhyAsert";
 import { TablePanel } from "./components/TablePanel";
 import { DEFAULT_MARGINS, type Margins } from "./lib/margins";
 import "./landing.css";
@@ -43,13 +44,13 @@ import "./landing.css";
 const APP = "/app";
 
 const HERO_DOC = [
-  "<h1>Patellar reflex</h1>",
-  "<p>All of this shows that a gesture as simple as a small tap on the knee can offer very valuable information about the nervous system that would otherwise be hard to get.</p>",
+  "<h1>Brand refresh proposal</h1>",
+  "<p>We would basically look at refreshing your brand over the next couple of months or so, and hopefully have something ready to show you at some point in spring.</p>",
   "<table><tbody>",
-  "<tr><th><p>Stage</p></th><th><p>What happens</p></th></tr>",
-  "<tr><td><p>Tap</p></td><td><p>The small rubber hammer is used to quickly stretch the tendon that sits just below the kneecap</p></td></tr>",
-  "<tr><td><p>Signal</p></td><td><p>Sensory neurons carry the stretch to the spinal cord</p></td></tr>",
-  "<tr><td><p>Kick</p></td><td><p>The thigh muscle contracts and the leg swings forward</p></td></tr>",
+  "<tr><th><p>Phase</p></th><th><p>What you get</p></th></tr>",
+  "<tr><td><p>Discovery</p></td><td><p>Some interviews with your team and maybe a few customers, depending on availability</p></td></tr>",
+  "<tr><td><p>Identity</p></td><td><p>Logo, colours and type, with two rounds of review</p></td></tr>",
+  "<tr><td><p>Rollout</p></td><td><p>Templates for the site, decks and social</p></td></tr>",
   "</tbody></table>",
 ].join("");
 
@@ -57,140 +58,154 @@ const HERO_DOC = [
 const HERO_SCRIPT: Script[] = [
   {
     block: 1,
-    next: "<p>So a gesture as simple as a tap on the knee gives very valuable information about the nervous system.</p>",
+    next: "<p>We will refresh your brand in eight weeks, for a fixed price, and present it to you on March 14.</p>",
   },
-  { block: 2, cell: { row: 1, col: 1 }, next: "<p>The hammer stretches the tendon below the kneecap</p>" },
+  { block: 2, cell: { row: 1, col: 1 }, next: "<p>Six interviews: four with your team, two with customers</p>" },
 ];
 
-/** A highlighter stroke over the result each test looks for, as the editor stores one. */
+/** A highlighter stroke over what each phase promises the client, as the editor stores one. */
 const hl = (text: string) => `<mark data-color="#fff1a8" style="background-color: #fff1a8; color: inherit">${text}</mark>`;
 
 const GEN_DOC = [
-  '<p><span style="color: #8a8a8a; font-size: 11px">NEUROLOGY NOTES · WEEK 3</span></p>',
-  "<h2>Two simple tests</h2>",
-  "<h3>The knee</h3>",
-  `<p>Tap just below the kneecap with a small hammer, and the ${hl("leg kicks forward")}.</p>`,
+  '<p><span style="color: #8a8a8a; font-size: 11px">PROPOSAL · ACME WEBSITE</span></p>',
+  "<h2>How we'll work</h2>",
+  "<h3>Design</h3>",
+  `<p>Two rounds of review on every page, and ${hl("you sign off each one")}.</p>`,
   "<p></p>",
-  "<h3>The eye</h3>",
-  `<p>Shine a penlight into one eye, and ${hl("both pupils narrow")}.</p>`,
+  "<h3>Build</h3>",
+  `<p>Each approved page goes onto the CMS, and ${hl("your team can edit it from day one")}.</p>`,
 ].join("");
 
 const GEN_SCRIPT: Script = {
   block: 4,
   ask: "Write a transition between these two sections",
-  next: "<p>Different organs, same principle: a quick stimulus, and the body answers before you decide to.</p>",
+  next: "<p>The two overlap: what you approve on Monday is live on the CMS by Friday.</p>",
 };
 
-/** A highlighted value, as the editor stores one: a highlight mark. */
-const flag = (text: string) => `<mark data-color="#ffe6bf" style="background-color: #ffe6bf; color: inherit">${text}</mark>`;
-
-/** Spinal regions, colour-coded as a report's table would: one fill per region, set on the level's cell. */
-const REGION = { cervical: "#e3ecff", lumbar: "#d8f6e3", sacral: "#ffe6bf" };
-const row = (reflex: string, level: string, region: keyof typeof REGION, latency: string) =>
-  `<tr><td><p>${reflex}</p></td><td style="background-color: ${REGION[region]}"><p>${level}</p></td><td><p>${latency}</p></td></tr>`;
-
-/** An excerpt of a report with the table the AI generated already accepted into it. */
-const GEN_TABLE_DOC = [
-  "<h2>2. Deep tendon reflexes</h2>",
-  "<table><tbody>",
-  "<tr><th><p>Reflex</p></th><th><p>Spinal level</p></th><th><p>Latency</p></th></tr>",
-  row("Biceps", "C5–C6", "cervical", "18 ms"),
-  row("Triceps", "C7–C8", "cervical", "21 ms"),
-  row("Patellar", "L3–L4", "lumbar", "24 ms"),
-  row("Achilles", "S1–S2", "sacral", flag("38 ms")),
-  "</tbody></table>",
-  "<p>Table 1. Reflexes tested in a routine exam, coloured by spinal region, with their typical latency.</p>",
+/** A report's summary, written from the sections under it. */
+const GEN_SUMMARY_DOC = [
+  '<p><span style="color: #8a8a8a; font-size: 11px">ACME · OCTOBER REPORT</span></p>',
+  "<h2>Summary</h2>",
+  "<p>October was the best month of the year: organic traffic grew 21%, and bounce on the new pages fell from 61% to 44%.</p>",
+  "<p>Paid social is the one channel below plan, at −6%. In November its budget moves to search.</p>",
 ].join("");
 
-/**
- * The reflex arc as the editor stores a drawing (a figure line holding an inline SVG), drawn as a textbook
- * figure: a seated leg in profile, the hammer below the knee, a section of the spinal cord, the sensory
- * path up to it and the motor path back to the thigh.
- */
-/**
- * A path the signal or the leg travels: a solid curve over a white halo, so it reads where it crosses the
- * drawing, ending in an open chevron turned to the curve's last direction (from `from`, its last control
- * point, to its end).
- */
-const route = (d: string, color: string, end: [number, number], from: [number, number]) => {
-  const angle = (Math.atan2(end[1] - from[1], end[0] - from[0]) * 180) / Math.PI;
+/** A proposal's opening, written from the scope below it. */
+const GEN_INTRO_DOC = [
+  '<p><span style="color: #8a8a8a; font-size: 11px">PROPOSAL · BRAND REFRESH</span></p>',
+  "<h2>Introduction</h2>",
+  "<p>Acme has outgrown the brand it launched with in 2019. This proposal sets out how we refresh it in eight weeks, for a fixed price, without losing what customers already recognise.</p>",
+  "<p>Discovery, identity and rollout follow, each with what you get and when.</p>",
+].join("");
+
+/** Text in a colour, as the editor stores one: a text-style mark. */
+const ink = (text: string, color: string) => `<span style="color: ${color}">${text}</span>`;
+
+/** Status against plan: a coloured dot before its name, as a client report sets it. */
+const STATUS = { "Ahead": "#0056ff", "On track": "#14a352", "Below plan": "#e5484d" };
+const right = (text: string) => `<p style="text-align: right">${text}</p>`;
+const row = (channel: string, status: keyof typeof STATUS, change: string) =>
+  `<tr><td><p>${channel}</p></td><td><p>${ink("●", STATUS[status])}&nbsp;${status}</p></td><td>${right(ink(change, change.startsWith("−") ? STATUS["Below plan"] : "#0a0a0a"))}</td></tr>`;
+
+/** An excerpt of a client report with the table the AI generated already accepted into it. */
+const GEN_TABLE_DOC = [
+  "<h2>2. Traffic by channel</h2>",
+  '<table data-lines="horizontal" data-outline="none"><tbody>',
+  `<tr><th><p>Channel</p></th><th><p>Status</p></th><th>${right("vs. Sept.")}</th></tr>`,
+  row("Search", "Ahead", "+21%"),
+  row("Referrals", "Ahead", "+34%"),
+  row("Email", "On track", "+8%"),
+  row("Paid social", "Below plan", "−6%"),
+  "</tbody></table>",
+  "<p>Table 1. October traffic for Acme by channel, with its status against plan.</p>",
+].join("");
+
+const label = (x: number, y: number, text: string, color: string, anchor = "start", weight = 500, size = 11) =>
+  `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Geist, sans-serif" font-size="${size}" font-weight="${weight}" fill="${color}">${text}</text>`;
+
+const WEEK_X = 72;
+const WEEK = 37;
+const ROW = 34;
+const TOP = 30;
+
+/** One phase of the plan: its name on the left, a bar across its weeks with the length written inside. */
+const phase = (i: number, name: string, from: number, weeks: number, fill: string, text: string) => {
+  const y = TOP + i * ROW;
+  const x = WEEK_X + from * WEEK + 2;
+  const w = weeks * WEEK - 4;
   return (
-    `<path d="${d}" stroke="#ffffff" stroke-width="5" fill="none" stroke-linecap="round"/>` +
-    `<path d="${d}" stroke="${color}" stroke-width="2" fill="none" stroke-linecap="round"/>` +
-    `<path d="M-6 -4.5 L0 0 L-6 4.5" transform="translate(${end[0]} ${end[1]}) rotate(${angle.toFixed(1)})" stroke="${color}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+    label(0, y + 15, name, "#3a3a3a") +
+    `<rect x="${x}" y="${y}" width="${w}" height="22" rx="11" fill="${fill}"/>` +
+    label(x + w / 2, y + 15, weeks === 1 ? "1 wk" : `${weeks} wks`, text, "middle", 600, 10)
   );
 };
-const label = (x: number, y: number, text: string, color: string, anchor = "start") =>
-  `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Geist, sans-serif" font-size="11" font-weight="500" fill="${color}">${text}</text>`;
-const REFLEX_ARC = [
-  '<svg viewBox="0 0 300 252" xmlns="http://www.w3.org/2000/svg">',
-  // The leg seated, in profile, facing right: thigh, rounded knee, the shin's straight front and the calf
-  // swelling behind it, a narrow ankle, then heel, sole and toes. One outline, drawn clockwise from the hip.
-  '<path d="M28 134 C 70 128, 140 128, 176 134 C 192 137, 200 146, 198 158 C 196 180, 193 205, 192 222 C 196 228, 208 232, 222 236 C 232 239, 236 246, 228 248 L 180 248 C 170 248, 166 240, 168 232 C 170 226, 172 222, 171 216 C 168 200, 152 190, 156 176 C 158 170, 150 168, 140 168 C 100 170, 60 170, 30 166 C 18 162, 18 138, 28 134 Z" fill="#efe9e3" stroke="#d9d0c6" stroke-width="1.2" stroke-linejoin="round"/>',
-  // The calf's edge and the ankle bone, so the lower leg reads as one.
-  '<path d="M160 184 C 166 196, 170 206, 172 214" stroke="#d9d0c6" stroke-width="1.1" fill="none" stroke-linecap="round"/>',
-  '<circle cx="184" cy="226" r="3" fill="#e2d8cc"/>',
-  // The femur inside the thigh: its head at the hip, the shaft, the condyle at the knee.
-  '<path d="M48 148 L166 149 C 176 146, 186 151, 184 157 C 182 163, 172 163, 166 160 L 48 159 Z" fill="#f8f4ec" stroke="#d9cfbf" stroke-width="1"/>',
-  '<circle cx="44" cy="153.5" r="7" fill="#f8f4ec" stroke="#d9cfbf" stroke-width="1"/>',
-  // The quadriceps, the muscle the reflex fires, on the front of the thigh: rectus femoris on top of the
-  // vastus, fibres running lengthwise and gathering into the quadriceps tendon above the kneecap.
-  '<path d="M36 139 C 66 126, 140 125, 172 135 L 182 140 C 160 146, 100 147, 46 147 C 38 146, 33 142, 36 139 Z" fill="#ffe1b3" stroke="#f59100" stroke-width="1.25" stroke-linejoin="round"/>',
-  '<path d="M44 140 C 80 135, 130 135, 168 139" stroke="#f59100" stroke-opacity="0.7" fill="none"/>',
-  '<path d="M60 135 C 92 130, 128 130, 158 135 M58 144 C 92 141, 130 141, 166 142" stroke="#f59100" stroke-opacity="0.35" fill="none"/>',
-  '<path d="M176 137 L188 141" stroke="#e8a64a" stroke-width="3" stroke-linecap="round"/>',
-  // Kneecap and the tendon the hammer stretches.
-  '<ellipse cx="191" cy="146" rx="5.5" ry="7" fill="#ffffff" stroke="#cfcfcf" transform="rotate(-12 191 146)"/>',
-  '<path d="M194 154 L195 176" stroke="#19c25c" stroke-width="3" stroke-linecap="round"/>',
-  // A reflex hammer coming in from the front: a T, its head across the end of the steel handle, one face
-  // striking the tendon. Pivoted and scaled about that face, so it stays on the tendon.
-  '<g transform="translate(204 168) rotate(19) scale(0.7) translate(-199 -168)">',
-  '<path d="M214 168 H272" stroke="#a9a9a9" stroke-width="5" stroke-linecap="round"/>',
-  '<path d="M218 166.6 H268" stroke="#e6e6e6" stroke-width="1.2" stroke-linecap="round"/>',
-  '<circle cx="274" cy="168" r="4" fill="#7a7a7a"/>',
-  '<rect x="209" y="164" width="8" height="8" rx="1.5" fill="#7a7a7a"/>',
-  '<rect x="199" y="148" width="12" height="40" rx="5" fill="#3a3a3a"/>',
-  '<path d="M202.5 153 V183" stroke="#ffffff" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>',
-  "</g>",
-  // The kick: the foot swings forward.
-  route("M240 244 Q 264 238 268 214", "#f59100", [268, 214], [264, 238]),
-  // The spinal cord in section, back to the top: white matter round the grey-matter butterfly (narrow
-  // dorsal horns up, broad ventral horns down), the central canal, the midline sulcus and fissure.
-  '<ellipse cx="234" cy="54" rx="34" ry="26" fill="#f4f7ff" stroke="#0d5bff" stroke-width="1.5"/>',
-  '<path d="M234 49 C 238 45, 243 37, 248 33 C 251 35, 249 43, 245 50 C 251 51, 258 58, 256 66 C 251 69, 243 65, 239 59 L 229 59 C 225 65, 217 69, 212 66 C 210 58, 217 51, 223 50 C 219 43, 217 35, 220 33 C 225 37, 230 45, 234 49 Z" fill="#c9d8ff" stroke="#0d5bff" stroke-opacity="0.6" stroke-width="1"/>',
-  '<circle cx="234" cy="54" r="1.8" fill="#ffffff" stroke="#0d5bff" stroke-width="0.8"/>',
-  '<path d="M234 28 V40 M234 80 V71" stroke="#0d5bff" stroke-opacity="0.5" stroke-width="1"/>',
-  // Ventral root: where the motor path leaves the front horn.
-  '<path d="M214 64 L214 76" stroke="#f59100" stroke-width="2.5" stroke-linecap="round"/>',
-  // In: tendon up to the cord. Out: cord back to the quadriceps.
-  route("M196 156 C 240 130, 288 100, 268 48", "#19c25c", [268, 48], [288, 100]),
-  // Dorsal root ganglion: the sensory neuron's cell bodies, on the way in at the back.
-  '<ellipse cx="271" cy="82" rx="6" ry="9" fill="#d8f6e3" stroke="#19c25c" stroke-width="1.25" transform="rotate(-20 271 82)"/>',
-  route("M216 76 C 186 100, 150 106, 124 120", "#f59100", [124, 120], [150, 106]),
-  label(236, 14, "Spinal cord", "#0d5bff", "middle"),
-  label(294, 140, "Sensory", "#0b6b31", "end"),
-  label(152, 96, "Motor", "#8f4f00", "middle"),
-  label(84, 118, "Quadriceps", "#8f4f00", "middle"),
-  label(228, 200, "Tap", "#6e6e6e"),
-  label(274, 238, "Kick", "#8f4f00"),
+
+/** The project plan as the editor stores a drawing (a figure line holding an inline SVG): six weeks, four phases. */
+const PROJECT_PLAN = [
+  `<svg viewBox="0 0 300 ${TOP + 4 * ROW + 26}" xmlns="http://www.w3.org/2000/svg">`,
+  ...Array.from({ length: 6 }, (_, w) =>
+    label(WEEK_X + w * WEEK + WEEK / 2, 12, `W${w + 1}`, "#9a9a9a", "middle", 500, 10) +
+    `<path d="M${WEEK_X + w * WEEK} 20 V${TOP + 4 * ROW - 8}" stroke="#efefef"/>`,
+  ),
+  `<path d="M${WEEK_X + 6 * WEEK} 20 V${TOP + 4 * ROW - 8}" stroke="#efefef"/>`,
+  phase(0, "Discovery", 0, 1, "#e6eeff", "#0047d6"),
+  phase(1, "Design", 1, 2, "#dff5e8", "#0f7a3d"),
+  phase(2, "Build", 2, 3, "#0056ff", "#ffffff"),
+  phase(3, "Launch", 5, 1, "#0a0a0a", "#ffffff"),
+  label(WEEK_X + 6 * WEEK, TOP + 4 * ROW + 18, "6 weeks · fixed price", "#0a0a0a", "end", 600),
   "</svg>",
 ].join("");
 
-/** An excerpt of a report with the figure the AI drew already accepted into it. */
+/** An excerpt of a proposal with the figure the AI drew already accepted into it. */
 const GEN_DIAGRAM_DOC = [
-  "<h2>3. The reflex arc</h2>",
-  `<figure data-figure data-prompt="Draw this as a diagram">${REFLEX_ARC}</figure>`,
-  "<p>Figure 2. The patellar reflex. The tap stretches the tendon; the signal runs up the sensory path to the spinal cord and straight back down the motor path, and the quadriceps kicks the leg out, all in about 25 ms.</p>",
+  "<h2>3. Timeline</h2>",
+  `<figure data-figure data-prompt="Draw this as a diagram">${PROJECT_PLAN}</figure>`,
+  "<p>Figure 2. Six weeks from kickoff to launch. Design and build overlap by a week, so the site is live before the holidays.</p>",
 ].join("");
 
 /** Who it's for: a coloured tile each, its headline, and a glimpse of that kind of page with the editor's marks on it. */
 const CASES: { label: string; headline: string; text: string; tone: string; wide?: boolean; page: ReactNode }[] = [
   {
+    label: "Proposals",
+    headline: "Pitch it the same day.",
+    text: "From the notes of a call to a proposal a client can sign: scope, price and dates in plain words.",
+    tone: "green",
+    wide: true,
+    page: (
+      <>
+        <h4>Proposal: website redesign</h4>
+        <p>
+          We will <del>basically try to</del> rebuild the site in six weeks, <ins>with a fixed price</ins> and a launch
+          before the holidays.
+        </p>
+        <p>Budget, timeline and team follow below.</p>
+      </>
+    ),
+  },
+  {
+    label: "Reports",
+    headline: "Reports your client reads.",
+    text: "The month's work in, one page out: the summary drafted from everything above it.",
+    tone: "warm",
+    page: (
+      <>
+        <h4>Acme — October report</h4>
+        <div className="ld-case-bars" aria-hidden="true">
+          {[42, 58, 51, 74, 88].map((h, i) => (
+            <span key={i} style={{ height: `${h}%` }} />
+          ))}
+        </div>
+        <p>
+          <ins>Organic traffic grew 21% over September, the best month this year.</ins>
+        </p>
+      </>
+    ),
+  },
+  {
     label: "Students",
     headline: "Essays that hold up.",
     text: "Turn class notes into an essay, then tighten it paragraph by paragraph.",
     tone: "blue",
-    wide: true,
     page: (
       <>
         <h4>The French Revolution, 1789–1799</h4>
@@ -207,6 +222,7 @@ const CASES: { label: string; headline: string; text: string; tone: string; wide
     headline: "Papers, minus the busywork.",
     text: "Summarize sources and turn results into tables and figures.",
     tone: "ink",
+    wide: true,
     page: (
       <>
         <h4>Sleep and next-day recall</h4>
@@ -230,42 +246,6 @@ const CASES: { label: string; headline: string; text: string; tone: string; wide
           </tbody>
         </table>
         <p>Table 1. Words recalled after one night.</p>
-      </>
-    ),
-  },
-  {
-    label: "Proposals",
-    headline: "Pitch it by Friday.",
-    text: "From bullet points to a proposal a client can sign.",
-    tone: "green",
-    page: (
-      <>
-        <h4>Proposal: website redesign</h4>
-        <p>
-          We will <del>basically try to</del> rebuild the site in six weeks, <ins>with a fixed price</ins> and a launch
-          before the holidays.
-        </p>
-        <p>Budget, timeline and team follow below.</p>
-      </>
-    ),
-  },
-  {
-    label: "Reports",
-    headline: "Summaries that write themselves.",
-    text: "Write the summary last: the AI drafts it from everything above it.",
-    tone: "warm",
-    wide: true,
-    page: (
-      <>
-        <h4>Monthly report — October</h4>
-        <div className="ld-case-bars" aria-hidden="true">
-          {[42, 58, 51, 74, 88].map((h, i) => (
-            <span key={i} style={{ height: `${h}%` }} />
-          ))}
-        </div>
-        <p>
-          <ins>Signups grew 21% over September, the best month this year.</ins>
-        </p>
       </>
     ),
   },
@@ -369,7 +349,7 @@ const PLANS = [
     name: "Pro",
     price: "$12",
     per: "per month",
-    blurb: "For writing every day.",
+    blurb: "For proposals and reports every week.",
     lead: "Everything in Free, and:",
     features: ["400 edits a month", "Connect your own agents", "Full change history"],
     cta: "Start with Pro",
@@ -546,8 +526,8 @@ function AgentProposal() {
         <span>2 minutes ago</span>
       </div>
       <p>
-        <del>In all of the forty participants who took part in the study, the patellar reflex was found to be present on both of the sides.</del>{" "}
-        <ins>All 40 participants showed a patellar reflex on both sides.</ins>
+        <del>Over the course of October we were able to see a fairly significant increase in the amount of traffic coming from search.</del>{" "}
+        <ins>Search traffic grew 21% in October.</ins>
       </p>
     </div>
   );
@@ -667,11 +647,95 @@ function AppWindow({ title, words, table, children }: { title: string; words: nu
   );
 }
 
+/** One generator each: its chip in a Use cases colour, and a page with what it wrote already in it. */
+const GENERATORS: { tag: string; tone: string; page: string; doc: string; script?: Script }[] = [
+  { tag: "Transitions", tone: "ink", page: "gen-transition", doc: GEN_DOC, script: GEN_SCRIPT },
+  { tag: "Tables", tone: "blue", page: "gen-table", doc: GEN_TABLE_DOC },
+  { tag: "Diagrams", tone: "warm", page: "gen-figure", doc: GEN_DIAGRAM_DOC },
+  { tag: "Summaries", tone: "green", page: "gen-summary", doc: GEN_SUMMARY_DOC },
+  { tag: "Intros", tone: "blue", page: "gen-intro", doc: GEN_INTRO_DOC },
+];
+
+/** The site bar's height: the row pins under it. */
+const BAR = 48;
+
+/**
+ * Generate: the row pins under the bar while the page scrolls, and the scroll moves it sideways instead,
+ * one generator after another. Where it doesn't pin (narrow or short screens), it scrolls sideways by hand.
+ */
+function GenerateRow() {
+  const section = useRef<HTMLElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sec = section.current;
+    const row = track.current;
+    if (!sec || !row) return;
+    // The pinned block's place in the section; its own offsetTop moves once it sticks.
+    const lead = () => parseFloat(getComputedStyle(sec).paddingTop);
+    const pins = matchMedia("(min-width: 901px) and (min-height: 701px)");
+    let extra = 0;
+    let frame = 0;
+    const move = () => {
+      frame = 0;
+      // Counted from the moment the block pins.
+      const p = extra ? Math.min(1, Math.max(0, (BAR - sec.getBoundingClientRect().top - lead()) / extra)) : 0;
+      row.style.transform = `translateX(${-p * extra}px)`;
+    };
+    const size = () => {
+      extra = pins.matches ? Math.max(0, row.scrollWidth - innerWidth) : 0;
+      sec.style.height = extra ? `${lead() + innerHeight - BAR + extra}px` : "";
+      if (!extra) row.style.transform = "";
+      move();
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(move);
+    };
+    const ro = new ResizeObserver(size);
+    ro.observe(row);
+    size();
+    addEventListener("scroll", onScroll, { passive: true });
+    addEventListener("resize", size);
+    pins.addEventListener("change", size);
+    return () => {
+      ro.disconnect();
+      removeEventListener("scroll", onScroll);
+      removeEventListener("resize", size);
+      pins.removeEventListener("change", size);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return (
+    <section className="ld-gen" id="generate" aria-labelledby="ld-generate" ref={section}>
+      <div className="ld-gen-pin">
+        <div className="ld-gen-copy">
+          <p className="ld-eyebrow" id="ld-generate">
+            Generate
+          </p>
+          <h2 className="ld-h2">Write what's missing.</h2>
+          <p className="ld-body">All kinds of generators: transitions, intros, summaries, tables and diagrams, written from the text around them.</p>
+        </div>
+        <div className="ld-gen-track" ref={track}>
+          {GENERATORS.map((g) => (
+            <div key={g.tag} className="ld-gen-item">
+              <span className={`ld-case-tag ${g.tone}`}>{g.tag}</span>
+              <div className={`ld-gen-page ${g.page}`}>
+                <ClientOnly>
+                  <LiveDemo content={g.doc} script={g.script} className="lv-gen" />
+                </ClientOnly>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** An editor tab waiting for a title. Enter, like the + beside it, opens the editor. */
 function FinalCta() {
   return (
     <section className="ld-final" aria-labelledby="ld-final">
-      <h2 id="ld-final">Start your next document.</h2>
+      <h2 id="ld-final">Start your next proposal.</h2>
       <StartTab />
     </section>
   );
@@ -742,7 +806,7 @@ export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pric
         <section className="ld-page" aria-labelledby="ld-pricing">
           <header className="ld-page-hero">
             <h1 id="ld-pricing">Pay for the speed you get.</h1>
-            <p className="ld-sub">Start free. Nothing reaches your page until you accept it.</p>
+            <p className="ld-sub">Start free. Every change is marked on your page, and one click takes it back.</p>
             <ul className="ld-pricing-proof">
               {["No card to start", "Cancel any time", "Your documents stay yours"].map((t) => (
                 <li key={t}>
@@ -764,7 +828,7 @@ export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pric
                   niche && (
                     <AppWindow title={niche.editor.title} words={wordCount(niche.editor.doc)} table={heroTable}>
                       <ClientOnly>
-                        <LiveDemo content={niche.editor.doc} script={niche.editor.script} className="lv-bare" start="load" fold onSelectTable={setHeroTable} />
+                        <LiveDemo content={niche.editor.doc} script={niche.editor.script} className="lv-bare" start="load" onSelectTable={setHeroTable} />
                       </ClientOnly>
                     </AppWindow>
                   )
@@ -778,26 +842,28 @@ export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pric
         <section className="ld-hero">
           <div className="ld-hero-copy">
             <h1>
-              Build documents
+              Client proposals
               <br />
               in <mark className="ld-ins">minutes</mark>, not <s className="ld-del">hours</s>.
             </h1>
-            <p className="ld-sub">The AI writes at full speed. Nothing reaches your page until you accept it.</p>
+            <p className="ld-sub">Proposals and reports for your clients, written at full speed. Every change is marked on your page, and one click takes it back.</p>
           </div>
-          <AppWindow title="Patellar reflex" words={wordCount(HERO_DOC)} table={heroTable}>
+          <AppWindow title="Brand refresh proposal" words={wordCount(HERO_DOC)} table={heroTable}>
             <ClientOnly>
-              <LiveDemo content={HERO_DOC} script={HERO_SCRIPT} className="lv-bare" start="load" fold onSelectTable={setHeroTable} />
+              <LiveDemo content={HERO_DOC} script={HERO_SCRIPT} className="lv-bare" start="load" onSelectTable={setHeroTable} />
             </ClientOnly>
           </AppWindow>
         </section>
+
+        <WhyAsert />
 
         <section className="ld-split stacked" id="use-cases" aria-labelledby="ld-cases">
           <div className="ld-split-copy">
             <p className="ld-eyebrow" id="ld-cases">
               Use cases
             </p>
-            <h2 className="ld-h2">Whatever you're writing.</h2>
-            <p className="ld-body">From a first essay to a client proposal, the same editor, and every change still in your hands.</p>
+            <h2 className="ld-h2">Made for client work.</h2>
+            <p className="ld-body">Proposals and reports first, and the same editor for anything else you write. Every change still in your hands.</p>
           </div>
           <ul className="ld-cases">
             {CASES.map((c) => (
@@ -813,39 +879,7 @@ export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pric
           </ul>
         </section>
 
-        <section className="ld-split stacked" id="generate" aria-labelledby="ld-generate">
-          <div className="ld-split-copy">
-            <p className="ld-eyebrow" id="ld-generate">
-              Generate
-            </p>
-            <h2 className="ld-h2">Write what's missing.</h2>
-            <p className="ld-body">
-              All kinds of generators: transitions, intros, summaries, tables and diagrams, written from the text around them.
-            </p>
-          </div>
-          {/* Three pages in a row under coloured title chips: the live one in the middle, the others set lower
-              and running past the screen's edges. */}
-          <div className="ld-gen-row">
-            <div className="ld-gen-item gen-side">
-              <span className="ld-case-tag blue">Tables</span>
-              <div className="ld-gen-page gen-table">
-                <ClientOnly><LiveDemo content={GEN_TABLE_DOC} className="lv-gen" /></ClientOnly>
-              </div>
-            </div>
-            <div className="ld-gen-item gen-mid">
-              <span className="ld-case-tag ink">Transitions</span>
-              <div className="ld-gen-page gen-transition">
-                <ClientOnly><LiveDemo content={GEN_DOC} script={GEN_SCRIPT} className="lv-gen" /></ClientOnly>
-              </div>
-            </div>
-            <div className="ld-gen-item gen-side">
-              <span className="ld-case-tag warm">Diagrams</span>
-              <div className="ld-gen-page gen-figure">
-                <ClientOnly><LiveDemo content={GEN_DIAGRAM_DOC} className="lv-gen" /></ClientOnly>
-              </div>
-            </div>
-          </div>
-        </section>
+        <GenerateRow />
 
         <section className="ld-split stacked ld-dev" id="agents" aria-labelledby="ld-agents">
           <div className="ld-split-copy">
@@ -863,7 +897,7 @@ export function Landing({ page = "home", forSlug = "" }: { page?: "home" | "pric
         </section>
 
         <section className="ld-final" aria-labelledby="ld-final">
-          <h2 id="ld-final">Start your next document.</h2>
+          <h2 id="ld-final">Start your next proposal.</h2>
           <StartTab />
         </section>
           </>

@@ -20,7 +20,7 @@ export function SiteBar({ page = "home", overHero = false, back = false }: Props
   const nav = (
     <nav className="ld-nav" aria-label="Sections">
       <div className="ld-nav-menu">
-        <a href="/for/business" aria-current={page === "for" ? "page" : undefined} aria-haspopup="true">
+        <a href="/for/freelancers" aria-current={page === "for" ? "page" : undefined} aria-haspopup="true">
           Resources
           <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
         </a>
@@ -50,9 +50,9 @@ export function SiteBar({ page = "home", overHero = false, back = false }: Props
           {/* The editor's folded-change chip, as in the sign-in: one thing new to look at. */}
           <div className="ld-nav-pop-foot">
             <span className="ld-nav-pop-new">
-              <span>1</span> New: asert for students
+              <span>1</span> New: asert for freelancers
             </span>
-            <a href="/for/students">See it →</a>
+            <a href="/for/freelancers">See it →</a>
             {page !== "app" && (
               <a className="ld-nav-pop-cta" href={APP}>
                 Start writing →

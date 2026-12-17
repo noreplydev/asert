@@ -746,25 +746,60 @@ html:has(.ld) {
   background: #0056ff;
 }
 
-/* Generate: three pages in a row under coloured title chips (the Use cases palette). The row is wider
-   than most screens and stays centred; whatever runs past the edges is cut (.ld clips horizontal
-   overflow). */
-.ld-gen-row {
-  display: grid;
-  grid-template-columns: 540px 640px 540px;
-  align-items: start;
-  gap: 24px;
-  justify-self: start;
-  width: 1764px;
-  margin-left: 50%;
-  translate: -50% 0;
+/* Generate: the heading over a row of generator pages that pins under the bar and slides sideways as the
+   page scrolls (GenerateRow sizes the section to the slide). Where it doesn't pin, the row scrolls by hand. */
+.ld-gen {
+  position: relative;
+  padding-top: 104px;
 }
 
-.ld-gen-row .gen-side {
-  margin-top: 56px;
+.ld-gen-pin {
+  position: sticky;
+  top: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 40px;
+  height: calc(100vh - 48px);
+  overflow: hidden;
+}
+
+.ld-gen-copy {
+  padding: 0 32px;
+  text-align: center;
+}
+
+.ld-gen-copy .ld-body {
+  margin: 0 auto;
+}
+
+.ld-gen-copy .ld-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.ld-gen-track {
+  display: flex;
+  gap: 24px;
+  width: max-content;
+  padding: 0 max(32px, calc((100vw - 1160px) / 2));
+  will-change: transform;
+}
+
+.ld-gen-item {
+  flex: 0 0 460px;
 }
 
 /* The title chip in its section's colour. */
+.ld-gen-item .ld-case-tag {
+  margin-left: 28px;
+}
+
 .ld-gen-item .ld-case-tag.blue {
   background: #0056ff;
   color: #fff;
@@ -780,39 +815,44 @@ html:has(.ld) {
   color: #6b3d00;
 }
 
-/* Each side item loses (1764px - 100vw) / 2 past the screen edge; its chip and its page's outer margin
-   move in by that much, keeping both just inside what's visible. */
-.ld-gen-row {
-  --cut: clamp(0px, calc((1764px - 100vw) / 2), 270px);
+.ld-gen-item .ld-case-tag.green {
+  background: #d8f6e3;
+  color: #0b6b31;
 }
 
-/* Chips start where their page's text does. */
-.ld-gen-item .ld-case-tag {
-  margin-left: 28px;
-}
-
-.ld-gen-row .gen-side:first-child .ld-case-tag {
-  margin-left: calc(var(--cut) + 28px);
-}
-
-.ld-gen-row .gen-side:first-child .lv {
-  --m-left: calc(var(--cut) + 28px);
-}
-
-.ld-gen-row .gen-side:last-child .lv {
-  --m-right: calc(var(--cut) + 28px);
-}
-
-/* Side pages are excerpts: cut at a height and faded out at the foot, as if the page carried on. */
-.ld-gen-row .gen-side .ld-gen-page {
-  max-height: 440px;
+/* Every page cut to one height and faded at the foot, as if it carried on. */
+.ld-gen-item .ld-gen-page {
+  height: min(420px, calc(100vh - 380px));
+  min-height: 300px;
   overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 80%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
+  mask-image: linear-gradient(to bottom, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent);
 }
 
-.ld-gen-row .gen-side .doc-content {
+.ld-gen-item .doc-content {
   font-size: 13.5px;
+}
+
+@media (max-width: 900px), (max-height: 700px) {
+  .ld-gen-pin {
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+
+  .ld-gen-track {
+    width: auto;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 32px;
+    padding-bottom: 16px;
+    scrollbar-width: none;
+  }
+
+  .ld-gen-item {
+    flex-basis: min(460px, 84vw);
+    scroll-snap-align: start;
+  }
 }
 
 .ld-gen-page {
@@ -871,26 +911,41 @@ html:has(.ld) {
   border-radius: 3px;
 }
 
-/* The new text's card and chip anchor after the empty line they fill; lifted by that line (less the
-   card's padding) they sit on the gap itself. The deck's chip stays inside the text column. */
-.gen-transition .sg-new .sg-pop {
-  top: calc(-1lh - 15px);
-}
-
-.ld-gen-page .sg-stack .sg-chip {
+/* These sheets have no margin to hold a pill: it stays inside the text column, clear of the new text. */
+.ld-gen-page .doc-content .sg-side .sg-actions {
   left: auto;
   right: 0;
-  top: -2px;
+  top: -34px;
+}
+
+.gen-table .doc-content table {
+  --table-border: #ececec;
 }
 
 .gen-table .doc-content th {
-  background: #0056ff;
-  color: #fff;
-  border-color: #0056ff;
+  background: none;
+  padding-block: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  border-bottom-color: var(--line-strong);
 }
 
-.gen-table .doc-content td:last-child {
+.gen-table .doc-content :is(th, td) {
+  white-space: nowrap;
+}
+
+.gen-table .doc-content td {
+  padding-block: 8px;
   font-variant-numeric: tabular-nums;
+}
+
+.gen-table .doc-content :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.gen-table .doc-content :is(th, td):last-child {
+  padding-right: 0;
 }
 
 .gen-figure .doc-content figure {
@@ -910,24 +965,6 @@ html:has(.ld) {
   }
   .ld-cases .ld-case.wide > :is(h3, p) {
     max-width: none;
-  }
-  /* Too narrow for three: the transition first, the other two under it, one column. */
-  .ld-gen-row {
-    grid-template-columns: minmax(0, 1fr);
-    justify-self: center;
-    width: 100%;
-    max-width: 640px;
-    margin: 0 auto;
-    translate: none;
-  }
-  .ld-gen-row .gen-mid {
-    order: -1;
-  }
-  .ld-gen-row {
-    --cut: 0px;
-  }
-  .ld-gen-row .gen-side {
-    margin-top: 0;
   }
 }
 
@@ -1123,25 +1160,6 @@ html:has(.ld) {
 /* The table bar sits its own height plus the editor's 10px gap above the table it opened on. */
 .lv .table-anchor {
   translate: 0 calc(-100% - 10px);
-}
-
-/* The editor fills a whole inserted phrase at once, so while its words fade in the demo showed empty
-   green bars. Here each word carries the fill as it appears; the spill each side joins neighbours across
-   the space between them. */
-.lv .doc-content .sg-new .w-ins {
-  background: none;
-}
-
-.lv .doc-content .sg-new .w-ins .sg-word {
-  background: var(--add-strong);
-  box-shadow:
-    0.14em 0 0 var(--add-strong),
-    -0.14em 0 0 var(--add-strong);
-}
-
-/* Shown as in the editor but inert (LiveDemo stops their clicks): no hover suggests otherwise. */
-.lv .sg-actions button:not(.sg-fold) {
-  pointer-events: none;
 }
 
 /* The striking over the original, or the change card itself, is the progress; the editor's "Writing"
@@ -1522,17 +1540,14 @@ html:has(.ld) {
     min-width: 0;
     overflow: hidden;
   }
-  /* No margin to hang the chip in, nor room for every label on the bar. */
-  .lv .sg-stack .sg-chip {
+  /* No margin to hang the pill in. */
+  .lv .doc-content .sg-side .sg-actions {
     left: auto;
     right: 0;
     top: -34px;
   }
   .lv .sg-new.sg-cell .sg-pop {
     min-width: 0;
-  }
-  .lv .sg-actions button:not(.sg-accept) span {
-    display: none;
   }
   .ld-document > div {
     grid-template-columns: minmax(0, 1fr);
@@ -4317,4 +4332,353 @@ html:has(.ld) {
 .st-editor .ld-app {
   margin-top: 0;
 }
+}
+
+/* ---- why asert: each pain played out today against asert, one stage per pain ---- */
+
+/* The heading pins under the bar, each stage pins under the heading, and the next stage scrolls up over
+   it; WhyAsert sinks the covered one back. Only where a stage and the heading fit the screen together. */
+.ld-why {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+/* The heading and the stages, laid out as the section lays out its own children. */
+.ld-why-track {
+  display: grid;
+  justify-items: center;
+  gap: 40px;
+  width: 100%;
+}
+
+.ld-why-tail {
+  display: none;
+}
+
+.ld-why-stage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  transform-origin: 50% 0;
+}
+
+@media (min-width: 701px) and (min-height: 760px) {
+  .ld-why-head {
+    position: sticky;
+    top: 48px;
+    z-index: 2;
+    padding-block: 20px 16px;
+    background: var(--bg);
+  }
+
+  .ld-why {
+    gap: 6vh;
+  }
+
+  .ld-why-stage {
+    position: sticky;
+    top: var(--why-top, 280px);
+    will-change: transform, opacity;
+  }
+
+  /* The last one covers the one before and scrolls on, taking the stack with it. */
+  .ld-why-stage:last-child {
+    position: static;
+  }
+
+  /* The track ends where the last stage starts, so the heading lets go just as that stage reaches its pin
+     and the two leave together; the tail gives the page back the height the track gave up. */
+  .ld-why {
+    margin-bottom: calc(-1 * var(--why-last, 0px) - 8px);
+  }
+
+  .ld-why-tail {
+    display: block;
+    height: calc(var(--why-last, 0px) + 8px - 40px);
+  }
+}
+
+.ld-why-side {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 16px;
+  padding: 20px 16px 16px;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.ld-why-side.today {
+  background: #ececec;
+}
+
+.ld-why-side.asert {
+  background: #0056ff;
+}
+
+.ld-why-scene {
+  position: relative;
+}
+
+.ld-why-win {
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px -12px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+.ld-why-win-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.ld-why-win-bar i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e2e2e2;
+}
+
+.ld-why-win-bar span {
+  margin-left: 6px;
+}
+
+.ld-why-win-body {
+  padding: 16px 18px 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.ld-why-win-body h4 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ld-why-win-body p {
+  margin: 0;
+}
+
+/* The loop: the two windows apart, the trip between them spelled out. */
+.ld-why-loop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.ld-why-loop .ld-why-win-body {
+  padding: 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.ld-why-trip {
+  display: grid;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: #e5484d;
+}
+
+.ld-why-trip i {
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.ld-why-trip b {
+  display: inline-block;
+  font-weight: 400;
+}
+
+.ld-why-picked {
+  background: #cfe0ff;
+  color: inherit;
+}
+
+.ld-why-msg {
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #f1f1f1;
+}
+
+.ld-why-msg.me {
+  justify-self: end;
+  background: var(--ink);
+  color: #fff;
+}
+
+.ld-why-pipes {
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ld-why-win-body p + p {
+  margin-top: 4px;
+}
+
+/* The one line read first: what this side costs you, or saves you. */
+.ld-why-verdict {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.ld-why-verdict svg {
+  flex: none;
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+}
+
+.asert .ld-why-verdict {
+  color: #fff;
+}
+
+.asert .ld-why-verdict svg {
+  background: #fff;
+  color: #0056ff;
+}
+
+.ld-why-banner {
+  margin: -4px 0 14px !important;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #f1f1f1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ld-why-banner.blue {
+  background: #eaf1ff;
+  color: #0047d6;
+}
+
+.ld-why-marked del {
+  color: #b3261e;
+  text-decoration-color: rgba(179, 38, 30, 0.5);
+}
+
+.ld-why-marked ins {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: #d5f5e1;
+  color: #0b6b31;
+  text-decoration: none;
+}
+
+.ld-why-chip {
+  display: inline-flex;
+  vertical-align: middle;
+  gap: 2px;
+  margin-left: 8px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--ink);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.ld-why-chip svg {
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 999px;
+  color: #cfcfcf;
+}
+
+.ld-why-chip svg.ok {
+  background: #0056ff;
+  color: #fff;
+}
+
+.ld-why-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-top: 16px;
+  padding: 0 10px 0 12px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12.5px;
+}
+
+.ld-why-ask svg:last-child {
+  color: #8a8a8a;
+}
+
+.ld-why-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ld-why-table th {
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: left;
+}
+
+.ld-why-table td {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ld-why-table .total td {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.ld-why-table :is(th, td):last-child {
+  text-align: right;
+}
+
+@media (max-width: 700px) {
+  .ld-why-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .ld-why-loop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ld-why-trip {
+    grid-auto-flow: column;
+    justify-content: center;
+    gap: 16px;
+  }
+
+  .ld-why-trip b {
+    transform: rotate(90deg);
+  }
 }

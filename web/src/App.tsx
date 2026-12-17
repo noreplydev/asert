@@ -29,17 +29,15 @@ import { pageBreaks, printDocument } from "./lib/print";
 import { type CellRef, canonicalize, markCell, plainText, replaceCell, serializeBlock, serializeDoc, stripFences } from "./lib/blocks";
 import { type Doc, type DocSummary, saveDoc } from "./lib/documents";
 import {
-  type SuggestionState,
   acceptSuggestions,
-  hunkBlocks,
+  pendingReviews,
   busyWith,
-  inReview,
-  lockedBy,
   suggestionsKey,
   beginRequest,
   endRequest,
   rejectSuggestions,
   restoreSuggestions,
+  type Review,
   revealSuggestion,
   storeSuggestions,
   updateLive,
@@ -65,7 +63,6 @@ function toBlocks(html: string): string[] {
   return canon ? canon.split("\n") : [];
 }
 
-const EMPTY: SuggestionState = { hunks: [], requests: [], decks: [] };
 
 /** Distance from the prompt's top edge to the middle of its text line. */
 const WRITE_LINE_OFFSET = 22;
@@ -181,7 +178,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
   /** `at`: the block the failed request was made on; without one the notice follows the review (statusAnchor). */
   const [error, setErrorState] = useState<{ text: string; at: Element | null } | null>(null);
   const setError = (text: string | null, at: Element | null = null) => setErrorState(text === null ? null : { text, at });
-  const [suggestions, setSuggestions] = useState<SuggestionState>(EMPTY);
+  const [pending, setPending] = useState<Review[]>([]);
   const [cursor, setCursor] = useState(0);
   const [showToolbar, setShowToolbar] = useState(true);
   const [showAscii, setShowAscii] = useState(true);
@@ -191,11 +188,11 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
   const controllers = useRef(new Set<AbortController>());
   const stopAll = () => controllers.current.forEach((c) => c.abort());
   /**
-   * Inline prompt position in the sheet. `refine`: the suggestion being re-edited.
+   * Inline prompt position in the sheet.
    * `write`: the empty block where new text will be generated. `id` is new per opening, so each
    * prompt is a fresh element that animates in where it belongs instead of one that moves.
    */
-  const [inline, setInline] = useState<{ id: number; top: number; refine: string | null; write?: number; figure?: boolean; edit?: number } | null>(null);
+  const [inline, setInline] = useState<{ id: number; top: number; write?: number; figure?: boolean; edit?: number } | null>(null);
   const promptCount = useRef(0);
   const editorRef = useRef<TiptapEditor | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -205,13 +202,8 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
   /** Every file attached in this conversation: each turn sends them all, so later questions can still read them. */
   const chatRefs = useRef<Reference[]>([]);
 
-  const pending = suggestions.hunks.filter((h) => !h.streaming);
   const pendingByRequest = new Map<number, number>();
   for (const h of pending) pendingByRequest.set(h.requestId, (pendingByRequest.get(h.requestId) ?? 0) + 1);
-  // One per AI request still under review, at the change its deck is on, in reading order.
-  const revisions = suggestions.decks
-    .flatMap((d) => suggestions.hunks.filter((h) => h.id === d.current))
-    .sort((a, b) => a.from - b.from);
 
   const [save, setSave] = useState<SaveState>("saved");
   const latest = useRef(doc);
@@ -263,7 +255,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
   useEffect(() => onBusy(busy), [busy]);
 
   /** The drawing under a node selection, for the inspector; null when anything else is selected. */
-  const [figure, setFigure] = useState<{ pos: number; attrs: FigureAttrs; locked: "request" | "review" | null } | null>(null);
+  const [figure, setFigure] = useState<{ pos: number; attrs: FigureAttrs; locked: boolean } | null>(null);
   const [inTable, setInTable] = useState(false);
 
   // The chat restacks the gutters and narrows the sheet: the block at the top of the view stays where it was.
@@ -403,7 +395,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
   const blockCount = range && live && !live.isDestroyed && range.end < live.state.doc.childCount ? countBlocks(live.state.doc, range) : 0;
   const scope = range ? `${blockCount} ${blockCount === 1 ? "block" : "blocks"}` : "Document";
 
-  async function requestEdit(instruction: string, refineId: string | null = null, write?: number, references: Reference[] = []) {
+  async function requestEdit(instruction: string, write?: number, references: Reference[] = []) {
     const editor = editorRef.current;
     if (!editor) return;
     setInline(null);
@@ -411,8 +403,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
     const live = () => !editor.isDestroyed;
 
     const origin = cursorBlock(view);
-    const blocks = serializeDoc(editor.state.doc).split("\n");
-    const refined = refineId ? suggestionsKey.getState(editor.state)?.hunks.find((h) => h.id === refineId) : undefined;
+    let blocks = serializeDoc(editor.state.doc).split("\n");
 
     // `target`: blocks of the live doc being replaced. `sent`/`sel`: what Claude sees and rewrites.
     let target: BlockRange | null;
@@ -426,16 +417,6 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
       target = sel;
       before = blocks.slice(0, write);
       after = blocks.slice(write + 1);
-    } else if (refined) {
-      // Refining edits the proposal, not the original: Claude gets the suggestion in place,
-      // and the result is still diffed against the user's text.
-      const { start, count } = hunkBlocks(editor.state, refined);
-      before = blocks.slice(0, start);
-      after = blocks.slice(start + count);
-      sent = [...before, ...refined.after, ...after];
-      sel = { start, end: start + refined.after.length - 1 };
-      target = { start, end: start + count - 1 };
-      rejectSuggestions(view, [refined.id]);
     } else if ((cell = selectedCell(editor.state))) {
       // Text selected inside one cell: Claude rewrites that cell; the review still shows the whole table.
       sel = { start: cell.index, end: cell.index };
@@ -456,8 +437,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
     // The block now carries the suggestion panel; a lingering selection highlight would sit on top of it.
     if (!editor.state.selection.empty) editor.commands.setTextSelection(editor.state.selection.to);
 
-    // Refining sends the proposal in place, which isn't what is laid out.
-    const layout = (!refined && pageLayout(view)) || undefined;
+    const layout = pageLayout(view) || undefined;
     const id = beginRequest(view, blocks, target);
 
     // One block per output line: only lines Claude has closed are shown, so blocks land whole.
@@ -507,7 +487,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
     if (!ask) return;
     const timer = setTimeout(async () => {
       onAsked();
-      const written = await requestEdit(ask, null, 0);
+      const written = await requestEdit(ask, 0);
       // Unless it was named meanwhile: after its own heading, or else what was asked for.
       if (!written || latest.current.title) return;
       const heading = written.find((b) => /^<h[1-3]/.test(b));
@@ -540,7 +520,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
       content: [
         t.files?.length ? `[Attached: ${t.files.join(", ")}]` : "",
         t.text,
-        t.changes ? `[${t.changes} proposed change(s) to the document]` : "",
+        t.changes ? `[${t.changes} change(s) made to the document, which the user can reject]` : "",
       ].filter(Boolean).join("\n"),
     }));
 
@@ -563,7 +543,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
       const proposal = edits.length ? applyEdits(hidden.lines, edits) : null;
       if (!live()) return;
       if (proposal) updateProposal(view, id, toBlocks(hidden.restore(proposal.join("\n"))), true);
-      const changes = suggestionsKey.getState(view.state)?.hunks.filter((h) => h.requestId === id).length ?? 0;
+      const changes = pendingReviews(view.state).filter((c) => c.requestId === id).length;
       endRequest(view, id, changes > 0);
       if (edits.length && !proposal) {
         setReply({ role: "assistant", text: prose, note: { text: "I couldn't apply the changes to the document. Ask again.", error: true } });
@@ -591,18 +571,18 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
 
   function showChatChanges(requestId: number) {
     const view = editorRef.current?.view;
-    const first = view && suggestionsKey.getState(view.state)?.hunks.find((h) => h.requestId === requestId);
+    const first = view && pendingReviews(view.state).find((c) => c.requestId === requestId);
     if (view && first) revealSuggestion(view, first);
   }
 
-  const at = Math.min(cursor, Math.max(revisions.length - 1, 0));
+  const at = Math.min(cursor, Math.max(pending.length - 1, 0));
 
   function navigate(delta: number) {
     const view = editorRef.current?.view;
-    if (!view || !revisions.length) return;
-    const next = (at + delta + revisions.length) % revisions.length;
+    if (!view || !pending.length) return;
+    const next = (at + delta + pending.length) % pending.length;
     setCursor(next);
-    revealSuggestion(view, revisions[next]);
+    revealSuggestion(view, pending[next]);
   }
 
   const withView = (fn: (view: TiptapEditor["view"]) => void) => () => {
@@ -649,7 +629,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
   /** Applies inspector edits to the selected drawing, keeping it selected (a leaf's markup change is a replace). */
   function updateFigure(patch: FigureAttrs) {
     const editor = editorRef.current;
-    // Styling a drawing Claude is redrawing (or whose redraw awaits review) would drop that proposal.
+    // Styling a drawing Claude is redrawing would drop that proposal.
     if (!editor || editor.isDestroyed || !figure || figure.locked) return;
     const node = editor.state.doc.nodeAt(figure.pos);
     if (node?.type.name !== "figure") return;
@@ -666,16 +646,12 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
     if (node?.type.name !== "figure") return;
     if (node.attrs.src) return void setError("The AI doesn't edit pasted images: select text to edit it.");
     if (busyWith(editor.state, pos, pos + node.nodeSize)) return void setError("The AI is already working on this part: wait for it to finish or stop it (AI → Stop).");
-    if (inReview(editor.state, pos, pos + node.nodeSize)) {
-      setError("This figure already has a pending suggestion: accept or reject it before asking for another.");
-      return;
-    }
     const page = editor.view.dom.closest(".page");
     const dom = editor.view.nodeDOM(pos);
     if (!page || !(dom instanceof HTMLElement)) return;
     // The box, not the figure: a free drawing's figure is a zero-height anchor.
     const box = dom.querySelector(".fig-box") ?? dom;
-    setInline({ id: ++promptCount.current, top: box.getBoundingClientRect().bottom - page.getBoundingClientRect().top + 12, refine: null, edit: pos });
+    setInline({ id: ++promptCount.current, top: box.getBoundingClientRect().bottom - page.getBoundingClientRect().top + 12, edit: pos });
   }
 
   /**
@@ -738,14 +714,10 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
       return;
     }
     if (busyWith(editor.state, from, to)) return void setError("The AI is already working on this part: wait for it to finish or stop it (AI → Stop).");
-    if (inReview(editor.state, from, to)) {
-      setError("This block already has a pending suggestion: accept or reject it before asking for another.");
-      return;
-    }
     const page = editor.view.dom.closest(".page");
     if (!page) return;
     const below = editor.view.coordsAtPos(to).bottom;
-    setInline({ id: ++promptCount.current, top: below - page.getBoundingClientRect().top + 10, refine: null, figure: true });
+    setInline({ id: ++promptCount.current, top: below - page.getBoundingClientRect().top + 10, figure: true });
   }
 
   function askAi() {
@@ -758,14 +730,10 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
     // On an empty line ⌘J writes there, as a double click on it does.
     if (empty && $from.depth === 1 && $from.parent.isTextblock && $from.parent.content.size === 0) return openWrite($from.index(0));
     if (!empty && busyWith(editor.state, from, to)) return void setError("The AI is already working on this part: wait for it to finish or stop it (AI → Stop).");
-    if (!empty && inReview(editor.state, from, to)) {
-      setError("This block already has a pending suggestion: accept or reject it before asking for another change.");
-      return;
-    }
     const page = editor.view.dom.closest(".page");
     if (!page) return;
     const below = editor.view.coordsAtPos(editor.state.selection.to).bottom;
-    setInline({ id: ++promptCount.current, top: below - page.getBoundingClientRect().top + 10, refine: null });
+    setInline({ id: ++promptCount.current, top: below - page.getBoundingClientRect().top + 10 });
   }
 
   /** Opens the prompt on an empty block to have Claude write something new there. */
@@ -776,7 +744,6 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
     if (block >= doc.childCount) return;
     let pos = 0;
     for (let i = 0; i < block; i++) pos += doc.child(i).nodeSize;
-    if (inReview(editor.state, pos, pos + doc.child(block).nodeSize)) return;
     if (busyWith(editor.state, pos, pos + doc.child(block).nodeSize)) return void setError("The AI is already working on this part: wait for it to finish or stop it (AI → Stop).");
     // By position, not DOM index: suggestion and page-gap widgets sit between the blocks.
     const node = editor.view.nodeDOM(pos);
@@ -784,19 +751,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
     if (!(node instanceof HTMLElement) || !page) return;
     // Over the clicked line itself, so the prompt's text sits where the new text will go.
     const line = node.getBoundingClientRect();
-    setInline({ id: ++promptCount.current, top: line.top + line.height / 2 - page.getBoundingClientRect().top - WRITE_LINE_OFFSET, refine: null, write: block });
-  }
-
-  /** Opens the prompt under a suggestion to ask Claude for another pass on it. */
-  function refine(id: string) {
-    const editor = editorRef.current;
-    if (!editor || editor.isDestroyed) return;
-    const page = editor.view.dom.closest(".page");
-    const anchor = editor.view.dom.querySelector(`[data-hunk="${CSS.escape(id)}"]`);
-    // The suggestion floats over the text: the prompt goes under its card, not under its zero-height anchor.
-    const widget = anchor?.querySelector(".sg-pop") ?? anchor;
-    if (!page || !widget) return;
-    setInline({ id: ++promptCount.current, top: widget.getBoundingClientRect().bottom - page.getBoundingClientRect().top + 4, refine: id });
+    setInline({ id: ++promptCount.current, top: line.top + line.height / 2 - page.getBoundingClientRect().top - WRITE_LINE_OFFSET, write: block });
   }
 
   function closePrompt() {
@@ -956,8 +911,8 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
         { label: "Generate figure", disabled: !range, onSelect: openFigure },
         { label: "Fix spelling", onSelect: () => requestEdit("Fix spelling and grammar") },
         "sep",
-        { label: "Previous revision", disabled: !revisions.length, onSelect: () => navigate(-1) },
-        { label: "Next revision", disabled: !revisions.length, onSelect: () => navigate(1) },
+        { label: "Previous change", disabled: !pending.length, onSelect: () => navigate(-1) },
+        { label: "Next change", disabled: !pending.length, onSelect: () => navigate(1) },
         { label: "Accept all", disabled: !pending.length, onSelect: withView((v) => acceptSuggestions(v)) },
         { label: "Reject all", disabled: !pending.length, onSelect: withView((v) => rejectSuggestions(v)) },
         "sep",
@@ -970,7 +925,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
   function statusAnchor(editor: TiptapEditor): Element | null {
     const state = suggestionsKey.getState(editor.state);
     const view = editor.view;
-    const hunk = revisions[Math.min(cursor, revisions.length - 1)] ?? state?.hunks[0];
+    const hunk = pending[Math.min(cursor, pending.length - 1)] ?? state?.hunks[0];
     if (hunk) {
       const old = hunk.from < hunk.to ? view.nodeDOM(hunk.from) : null;
       return old instanceof Element ? old : view.dom.querySelector(`[data-hunk="${CSS.escape(hunk.id)}"]`);
@@ -1024,10 +979,10 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
                 </div>
                 <div className="doc-side">
                   {/* First, so it stays at the top of the gutter whatever panel opens below it. */}
-                  {revisions.length > 0 && (
+                  {pending.length > 0 && (
                     <SuggestionNav
                       at={at}
-                      total={revisions.length}
+                      total={pending.length}
                       onPrev={() => navigate(-1)}
                       onNext={() => navigate(1)}
                       onAcceptAll={withView((v) => acceptSuggestions(v))}
@@ -1060,12 +1015,12 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
               if (!e) {
                 setFigure(null);
                 setInTable(false);
-                return setSuggestions(EMPTY);
+                return setPending([]);
               }
               const syncFigure = () => {
                 const sel = e.state.selection;
                 const node = sel instanceof NodeSelection && sel.node.type.name === "figure" ? sel.node : null;
-                const locked = node ? lockedBy(e.state, sel.from, sel.to) : null;
+                const locked = !!node && busyWith(e.state, sel.from, sel.to);
                 setFigure((prev) =>
                   !node
                     ? null
@@ -1081,10 +1036,10 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
                 restoreSuggestions(e.view, doc.suggestions, serializeDoc(e.state.doc).split("\n"));
               }
             }}
-            onSuggestions={(state) => {
-              setSuggestions(state);
+            onSuggestions={() => {
               const e = editorRef.current;
               if (!e || e.isDestroyed) return;
+              setPending(pendingReviews(e.state));
               const stored = storeSuggestions(e.state, serializeBlock);
               // The editor captured this callback when it mounted, so `doc.id` is the doc it belongs to.
               const owner = doc.id;
@@ -1096,7 +1051,6 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
             onGenerate={openFigure}
             onEditFigure={openFigureEdit}
             onError={setError}
-            onRefine={refine}
             onWrite={openWrite}
             aside={
               <ChatPanel
@@ -1119,18 +1073,16 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
                   <InlinePrompt
                     key={inline.id}
                     top={inline.top}
-                    scope={inline.figure || inline.edit !== undefined ? "Figure" : inline.refine ? "Suggestion" : inline.write !== undefined ? "New text" : scope}
-                    targeted={inline.figure || inline.edit !== undefined || inline.refine !== null || inline.write !== undefined || range !== null}
+                    scope={inline.figure || inline.edit !== undefined ? "Figure" : inline.write !== undefined ? "New text" : scope}
+                    targeted={inline.figure || inline.edit !== undefined || inline.write !== undefined || range !== null}
                     placeholder={
                       inline.edit !== undefined
                         ? "What should I change in the figure?"
                         : inline.figure
                           ? "What figure should I make from this text?"
-                          : inline.refine
-                            ? "How should I adjust it?"
-                            : inline.write !== undefined
-                              ? "What should I write here?"
-                              : undefined
+                          : inline.write !== undefined
+                            ? "What should I write here?"
+                            : undefined
                     }
                     quick={inline.edit !== undefined ? FIGURE_EDIT_QUICK : inline.figure ? FIGURE_QUICK : inline.write !== undefined ? WRITE_QUICK : undefined}
                     mode={inline.figure || inline.edit !== undefined ? "figure" : inline.write !== undefined ? "write" : "edit"}
@@ -1139,7 +1091,7 @@ export default function App({ initial, docs, retitled, ask, onAsked, onTitle, on
                         ? requestFigureEdit(instruction, inline.edit, references)
                         : inline.figure
                           ? requestFigure(instruction, references)
-                          : requestEdit(instruction, inline.refine, inline.write, references)
+                          : requestEdit(instruction, inline.write, references)
                     }
                     onClose={closePrompt}
                   />

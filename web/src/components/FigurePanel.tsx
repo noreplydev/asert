@@ -7,8 +7,8 @@ export type FigureAttrs = Record<string, unknown>;
 
 interface Props {
   attrs: FigureAttrs;
-  /** Claude is redrawing it, or its redraw awaits review: styling would discard that. */
-  locked?: "request" | "review" | null;
+  /** Claude is redrawing it: styling would discard that. */
+  locked?: boolean;
   onChange: (patch: FigureAttrs) => void;
 }
 
@@ -208,7 +208,7 @@ export function FigurePanel({ attrs, locked, onChange }: Props) {
 
       {locked && (
         <p className="m-0 border-b border-line bg-blue-soft px-4 py-2.5 text-[12px] leading-[1.4] text-blue" role="status">
-          {locked === "request" ? "Redrawing: styles can be edited when it finishes." : "Accept or reject the new figure to edit its styles."}
+          Redrawing: styles can be edited when it finishes.
         </p>
       )}
       <fieldset className="group/fields m-0 min-w-0 border-none p-0 transition-opacity duration-150 disabled:opacity-40" disabled={!!locked}>

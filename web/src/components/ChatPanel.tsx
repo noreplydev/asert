@@ -121,7 +121,7 @@ export function ChatPanel({ open, turns, scope, targeted, busy, usedBytes, pendi
           {turns.length === 0 ? (
             <div className="mt-auto flex flex-col items-start gap-2">
               <p className="m-0 mb-1 text-[13.5px] leading-[20px] text-muted">
-                Ask about the document or request changes across it. Changes arrive as suggestions you accept or reject.
+                Ask about the document or request changes across it. Changes go in marked: reject the ones you don't want.
               </p>
               {STARTERS.map((s) => (
                 <button

@@ -172,7 +172,6 @@ export function AccessGate({ children }: { children: ReactNode }) {
               )}
             </div>
             {step === "email" && (
-              // The editor's folded-change chip (.sg-chip), as the error above it is.
               <div className="mt-[22px]">
                 <p className={`${CHIP} m-0 pr-2.5 motion-safe:animate-chip-in`}>
                   <span

@@ -66,13 +66,6 @@ button:disabled {
   background: var(--blue-soft);
 }
 
-/* Mono label: the Creators voice for chrome */
-.doc-content .sg-actions button {
-  font-family: var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-}
-
 .app {
   display: flex;
   flex-direction: column;
@@ -591,7 +584,7 @@ button:disabled {
 .doc-content figure[data-figure] > svg,
 .doc-content figure[data-figure] > .fig-art,
 .doc-content .fig-box > .fig-art,
-.doc-content .fig-box > .fig-next {
+.doc-content .fig-box > .fig-prev {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -1422,19 +1415,19 @@ figure.reviewing > .fig-box {
   cursor: default;
 }
 
-/* Reviewing a redraw in place: the frame shows the proposal (green ring) or, toggled, the current drawing (red ring). */
-figure.reviewing .fig-box:not(.show-old) > .fig-art,
-figure.reviewing .fig-box.show-old > .fig-next {
+/* Reviewing a redraw in place: the frame shows the new drawing (green ring) or, toggled, the previous one (red ring). */
+figure.reviewing .fig-box:not(.show-old) > .fig-prev,
+figure.reviewing .fig-box.show-old > .fig-art {
   display: none;
 }
 
 figure.reviewing .fig-box > .fig-art,
-figure.reviewing .fig-box > .fig-next {
+figure.reviewing .fig-box > .fig-prev {
   outline: 2px solid var(--add-strong);
   outline-offset: 4px;
 }
 
-figure.reviewing .fig-box.show-old > .fig-art {
+figure.reviewing .fig-box.show-old > .fig-prev {
   outline-color: var(--del-strong);
 }
 
@@ -1534,8 +1527,8 @@ figure.reviewing .fig-box.show-old > .fig-art {
 }
 
 /*
- * Proposals float over the text below them instead of pushing it down (suggestions.ts `floating`): a
- * zero-height anchor in the flow, the card on top. The document only moves when one is accepted.
+ * Cards and bars float over the text below them instead of pushing it down (suggestions.ts `floating`): a
+ * zero-height anchor in the flow, the card on top.
  */
 .doc-content .sg-new,
 .doc-content .sg-writing {
@@ -1566,27 +1559,8 @@ figure.reviewing .fig-box.show-old > .fig-art {
   max-height: 400px;
 }
 
-.doc-content .sg-new:not(.streaming, .settled) .sg-pop {
+.doc-content .sg-new:not(.streaming) .sg-pop {
   animation: bubble-in 160ms ease-out;
-}
-
-/* Opened from the deck's chip, top right: the card grows out of it. */
-.doc-content .sg-new.opening .sg-pop {
-  transform-origin: right top;
-  animation: card-open 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-@keyframes card-open {
-  from {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .doc-content .sg-new.opening .sg-pop {
-    animation: none;
-  }
 }
 
 /* The page's palette, inverted for the dark card: headings, lists and insert marks read from these. */
@@ -1598,6 +1572,7 @@ figure.reviewing .fig-box.show-old > .fig-art {
   --line: #2e2e2e;
   --bg: #111;
   --add-strong: rgba(25, 194, 92, 0.3);
+  --hover: #2a2a2a;
   color: var(--text);
 }
 
@@ -1623,52 +1598,6 @@ figure.reviewing .fig-box.show-old > .fig-art {
   right: 0;
 }
 
-/* In the sheet's right margin, level with the change under review: it never covers text. */
-.doc-content .sg-chip {
-  display: none;
-  position: absolute;
-  top: -2px;
-  left: calc(100% + 14px);
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 8px 0 4px;
-  border: none;
-  border-radius: 999px;
-  background: var(--ink);
-  color: #fff;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
-  transform-origin: left center;
-  animation: bubble-in 140ms ease-out;
-  transition: background 0.12s;
-}
-
-.doc-content .sg-chip:hover {
-  background: #262626;
-}
-
-.doc-content .sg-chip svg {
-  width: 13px;
-  height: 13px;
-}
-
-.doc-content .sg-chip-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  box-sizing: border-box;
-  border-radius: 999px;
-  background: var(--blue);
-  color: #fff;
-  font-size: 11.5px;
-  line-height: 1;
-}
 
 .doc-content .sg-body {
   min-height: 0;
@@ -1707,68 +1636,164 @@ figure.reviewing .fig-box.show-old > .fig-art {
   margin-bottom: 0;
 }
 
-/* The actions hang just under the card, on the page, so the card holds only the proposal. */
-.doc-content .sg-foot {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: flex-end;
+/* An original's first line lands on the line that replaced it: the card steps back by its own padding. */
+.doc-content .sg-new.sg-over .sg-pop {
+  top: -15px;
+  left: -17px;
+  right: -17px;
 }
 
-/* A removal has nothing to propose: no card, only its actions under the struck text. */
-.doc-content .sg-new.empty .sg-pop {
+/* One row per change, its actions quieter than the review's own. */
+.doc-content .sg-details .sg-pop {
+  max-height: min(560px, 70vh);
+  padding-block: 6px;
+}
+
+.doc-content .sg-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 8px 0;
+}
+
+.doc-content .sg-row + .sg-row {
+  border-top: 1px solid #262626;
+}
+
+.doc-content .sg-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.doc-content .sg-row-text :is(p, h1, h2, h3, h4, ul, ol, table) {
+  margin-block: 0;
+}
+
+.doc-content .sg-was {
+  color: #8a8a8a;
+}
+
+/* All of it new: colour alone, as what went is red. */
+.doc-content .sg-now:first-child {
+  color: #8fe0ad;
+}
+
+.doc-content .sg-now:first-child .w-ins {
+  background: none;
+}
+
+.doc-content .sg-row-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.doc-content .sg-row-actions button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border: none;
+  border: 1px solid #333;
+  border-radius: 50%;
+  background: transparent;
+  color: #a3a3a3;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.doc-content .sg-row-actions .sg-row-reject:hover {
+  background: #3a1c19;
+  color: #ff8f84;
+}
+
+.doc-content .sg-row-actions .sg-row-accept:hover {
+  background: #12331f;
+  color: #5fdc8f;
+}
+
+.doc-content .sg-pop .w-del {
+  color: #ff8f84;
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 143, 132, 0.55);
+}
+
+/* What a change put in the document: its new words, or whole blocks and cells when all of it is new. */
+.doc-content .sg-add {
+  background: var(--add-strong);
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.doc-content .sg-new-block {
+  background: var(--add-bg);
+  box-shadow: 0 0 0 7px var(--add-bg);
+  border-radius: 3px;
+}
+
+.doc-content :is(td, th).sg-new-cell {
+  position: relative;
+  background: var(--add-bg);
+}
+
+/* A drawing carries a ring instead: a free figure's anchor has no box to fill. */
+.doc-content figure.sg-new-block {
   background: none;
   box-shadow: none;
 }
 
-.doc-content .sg-new.empty .sg-foot {
-  position: static;
+.doc-content figure.sg-new-block .fig-art {
+  outline: 2px solid var(--add-strong);
+  outline-offset: 4px;
 }
 
-/* The deck's chip anchors at the change under review and glides to the next one (suggestions.ts `chipTops`). */
-.doc-content .sg-stack {
+/* Each change's pill sits in the sheet's right margin, level with it (suggestions.ts `placePills`): it never covers text. */
+.doc-content .sg-side {
   position: relative;
-  z-index: 6;
+  /* Over any original on show, which reaches into the margin. */
+  z-index: 7;
   height: 0;
   user-select: none;
 }
 
-.doc-content .sg-stack .sg-chip {
-  display: inline-flex;
+.doc-content .sg-side .sg-actions {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 12px);
+  /* Not shrunk to what is left of a narrow sheet. */
+  width: max-content;
 }
 
-.doc-content .sg-stack.open .sg-chip svg {
-  transform: rotate(180deg);
+/* Nothing is left to tint where text went: a line marks the spot. */
+.doc-content .sg-cut-mark {
+  height: 0;
+  user-select: none;
+  outline: 1px dotted rgba(200, 38, 26, 0.45);
 }
 
-/* Changes still to review peek out under the chip. */
-.doc-content .sg-stack.stacked .sg-chip {
-  box-shadow:
-    0 9px 0 -6px #4a4a4a,
-    0 6px 18px rgba(0, 0, 0, 0.14);
+.doc-content tr.sg-cut-after > * {
+  border-bottom: 2px dotted rgba(200, 38, 26, 0.45);
 }
 
-.doc-content .sg-stack.stacked.deep .sg-chip {
-  box-shadow:
-    0 9px 0 -6px #4a4a4a,
-    0 18px 0 -12px #8a8a8a,
-    0 6px 18px rgba(0, 0, 0, 0.14);
+.doc-content tr.sg-cut-before > * {
+  border-top: 2px dotted rgba(200, 38, 26, 0.45);
 }
 
 /* Where a change or its card scrolls to: clear of the sticky navigator. */
-.doc-content :is(.sg-old, .sg-old-cell, .sg-pop) {
+.doc-content :is(.sg-new-block, .sg-new-cell, .sg-side) {
   scroll-margin-top: 18vh;
 }
 
-/* Queued changes stay legible but quiet, so the one under review is the only red on the page. */
-.doc-content .sg-old.sg-waiting,
-.doc-content .sg-old-cell.sg-waiting {
+/* Queued changes stay legible but quiet, so the one under review stands out. */
+.doc-content .sg-old.sg-waiting {
   background: none;
   box-shadow: none;
+}
+
+.doc-content :is(.sg-add, .sg-new-block, .sg-new-cell).sg-waiting {
+  --add-strong: rgba(25, 194, 92, 0.14);
+  --add-bg: rgba(25, 194, 92, 0.06);
 }
 
 .doc-content .sg-waiting .sg-del,
@@ -1783,37 +1808,6 @@ figure.reviewing .fig-box.show-old > .fig-art {
   color: var(--faint);
 }
 
-@container doc (max-width: 1240px) {
-  .doc-content .sg-stack .sg-chip {
-    left: auto;
-    right: 0;
-    top: -36px;
-  }
-}
-
-.chat-open .doc-content .sg-stack .sg-chip {
-  left: auto;
-  right: 0;
-  top: -36px;
-}
-
-.doc-content .sg-deck {
-  padding: 0 6px 0 10px;
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  font-variant-numeric: tabular-nums;
-  color: #cfcfcf;
-}
-
-.doc-content .sg-deck span {
-  color: #6b6b6b;
-}
-
-/* Only the text dims: a translucent card would show the original through it. */
-.doc-content .sg-new.streaming .sg-body {
-  opacity: 0.85;
-}
 
 /* Proposed text arrives whole, then shows word by word. */
 .doc-content .sg-word {
@@ -1904,12 +1898,9 @@ figure.reviewing .fig-box.show-old > .fig-art {
   }
 }
 
-/* Suggestion actions: inverted pill like the selection popover; Accept is the primary. */
+/* A change's actions. */
 .doc-content .sg-actions {
-  transform-origin: right center;
-  animation: actions-in 240ms cubic-bezier(0.2, 0.7, 0.2, 1) 60ms both;
   display: inline-flex;
-  white-space: nowrap;
   align-items: center;
   gap: 2px;
   padding: 3px;
@@ -1918,46 +1909,68 @@ figure.reviewing .fig-box.show-old > .fig-art {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
 }
 
+.doc-content .sg-actions.sg-enter {
+  transform-origin: left center;
+  animation: actions-in 240ms cubic-bezier(0.2, 0.7, 0.2, 1) 60ms both;
+}
+
 .doc-content .sg-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
   height: 26px;
-  padding: 0 11px;
+  padding: 0;
   border: none;
-  border-radius: 999px;
+  border-radius: 50%;
   background: transparent;
   color: #cfcfcf;
-  font-size: 9.5px;
-  line-height: 1;
   transition:
     background 0.12s,
     color 0.12s;
 }
 
-.doc-content .sg-actions button svg {
-  flex-shrink: 0;
+.doc-content .sg-actions svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* On a phone, what fits beside the text. */
+.doc-content .sg-actions.sg-tight {
+  padding: 1px;
+  box-shadow: none;
+}
+
+.doc-content .sg-actions.sg-tight button {
+  width: 20px;
+  height: 20px;
+}
+
+.doc-content .sg-actions.sg-tight svg {
+  width: 15px;
+  height: 15px;
 }
 
 .doc-content .sg-actions .sg-reject:hover {
-  background: #2a1614;
+  background: #3a1c19;
   color: #ff8f84;
 }
 
-.doc-content .sg-actions .sg-fold:hover,
-.doc-content .sg-actions .sg-refine:hover {
-  background: #262626;
+.doc-content .sg-actions .sg-toggle:is(:hover, [aria-expanded="true"]) {
+  background: #2e2e2e;
   color: #fff;
+}
+
+.doc-content .sg-actions .sg-toggle[aria-expanded="true"] svg {
+  rotate: 180deg;
 }
 
 .doc-content .sg-actions .sg-accept {
-  background: var(--blue);
+  background: #0056ff;
   color: #fff;
-  padding: 0 13px;
 }
 
 .doc-content .sg-actions .sg-accept:hover {
-  background: var(--blue-hover);
+  background: #2e74ff;
 }
 
 @keyframes actions-in {
@@ -1968,16 +1981,9 @@ figure.reviewing .fig-box.show-old > .fig-art {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .doc-content .sg-actions {
+  .doc-content .sg-actions.sg-enter {
     animation: none;
   }
-}
-
-.doc-content .sg-sep {
-  width: 1px;
-  height: 14px;
-  margin: 0 3px;
-  background: #3a3a3a;
 }
 
 /* Inline AI prompt: floats inside the sheet, under the text it will change */
@@ -2049,8 +2055,6 @@ figure.reviewing .fig-box.show-old > .fig-art {
 
 /* Not enough room for the review controls beside the sheet: they go above it. */
 @container doc (max-width: 1240px) {
-  
-  
   .canvas {
     flex-direction: column;
     /* safe: a column narrower than the sheet scrolls to its left edge instead of clipping it. */
@@ -2173,7 +2177,8 @@ figure.reviewing .fig-box.show-old > .fig-art {
   .prompt,
   .ascii,
   .sg-new,
-  .sg-stack,
+  .sg-side,
+  .sg-cut-mark,
   .sg-writing,
   .sg-drawing,
   .page-gap,
@@ -2224,6 +2229,10 @@ figure.reviewing .fig-box.show-old > .fig-art {
   .page::before,
   .page::after {
     display: none;
+  }
+  /* Nothing beside the sheet to hang a change's actions in. */
+  .page:has(.sg-side) {
+    padding-right: 84px;
   }
 }
 
@@ -2327,18 +2336,14 @@ figure.reviewing .fig-box.show-old > .fig-art {
   animation: none;
 }
 
-/* A suggestion for one table cell: that cell turns red and its card hangs under it, over the rows below. */
-.doc-content :is(td, th).sg-old-cell {
-  position: relative;
-  background: var(--del-bg);
-}
-
-/* Never narrower than its action bar (min-content: the bar doesn't wrap), free of the cell's word breaking. */
+/* A change to one table cell shows its original over it, free of the cell's word breaking. */
 .doc-content .sg-new.sg-cell .sg-pop {
   left: -11px;
   right: auto;
   width: calc(100% + 22px);
   min-width: min-content;
+  /* With its border, a cell's own padding, so both texts start at the same point. */
+  padding-inline: 10px;
   overflow-wrap: normal;
   text-align: left;
 }

@@ -1,7 +1,6 @@
 import { type Editor, useEditorState } from "@tiptap/react";
 import { Bold, Italic, Shapes, Sparkle, Underline } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { inReview } from "../lib/suggestions";
 
 interface Props {
   editor: Editor;
@@ -49,8 +48,6 @@ export function SelectionMenu({ editor, onAsk, onGenerate }: Props) {
 
     const show = () => {
       if (editor.isDestroyed || !hasTextSelection(editor)) return;
-      // Blocks with a pending suggestion are locked until it's reviewed: no popover over them.
-      if (inReview(editor.state, editor.state.selection.from, editor.state.selection.to)) return;
       const page = dom.closest(".page");
       if (!page) return;
       const { head, anchor } = editor.state.selection;

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Undo2 } from "lucide-react";
 import { Pill } from "./Pill";
 
 // No padding, fill, colour or cursor here: each button sets its own, since utilities on one property don't override by order.
@@ -10,9 +10,8 @@ const NARROW = "@max-[324px]/side:w-[30px] @max-[324px]/side:justify-center @max
 const LABEL = "@max-[324px]/side:hidden @max-[1240px]/doc:hidden";
 
 interface Props {
-  /** Zero-based position of the revision last navigated to. */
+  /** Zero-based position of the change last navigated to. */
   at: number;
-  /** Revisions pending: one per AI request, whatever number of changes each holds. */
   total: number;
   onPrev: () => void;
   onNext: () => void;
@@ -21,7 +20,7 @@ interface Props {
 }
 
 export function SuggestionNav({ at, total, onPrev, onNext, onAcceptAll, onRejectAll }: Props) {
-  const noun = total === 1 ? "revision" : "revisions";
+  const noun = total === 1 ? "change" : "changes";
   const label = `${total} ${noun}`;
 
   return (
@@ -32,7 +31,7 @@ export function SuggestionNav({ at, total, onPrev, onNext, onAcceptAll, onReject
           ? `${BUTTON} cursor-default bg-transparent pr-2 pl-2.5 text-white tabular-nums`
           : `${BUTTON} cursor-pointer bg-transparent pr-3 pl-2.5 text-[#cfcfcf] tabular-nums`
       }
-      label={`Pending revisions: ${label}`}
+      label={`Pending changes: ${label}`}
       count={total}
       headLabel={(open) => (open ? `${at + 1} of ${total}` : `${label}: show controls`)}
       head={(open) =>
@@ -51,10 +50,10 @@ export function SuggestionNav({ at, total, onPrev, onNext, onAcceptAll, onReject
     >
       {(steer) => (
         <>
-          <button className={ARROW} onClick={steer(onNext)} aria-label="Next revision" title="Next">
+          <button className={ARROW} onClick={steer(onNext)} aria-label="Next change" title="Next">
             <ChevronDown size={14} />
           </button>
-          <button className={ARROW} onClick={steer(onPrev)} aria-label="Previous revision" title="Previous">
+          <button className={ARROW} onClick={steer(onPrev)} aria-label="Previous change" title="Previous">
             <ChevronUp size={14} />
           </button>
           <span className="mx-[3px] h-3.5 w-px bg-[#3a3a3a]" />
@@ -64,7 +63,7 @@ export function SuggestionNav({ at, total, onPrev, onNext, onAcceptAll, onReject
             aria-label="Reject all"
             title="Reject all"
           >
-            <X size={13} />
+            <Undo2 size={13} />
             <span className={LABEL}>Reject all</span>
           </button>
           <button

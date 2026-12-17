@@ -21,6 +21,42 @@ export type Persona = {
 // Placeholder copy, written to rank for each audience's own search terms.
 export const PERSONAS: Persona[] = [
   {
+    slug: "freelancers",
+    label: "Proposals",
+    who: "For freelancers and agencies",
+    headline: "Proposals and client reports, sent the same day.",
+    intro:
+      "Go from bullet points to a proposal a client can sign, and from a month of work to a report they read in two minutes. Scope, prices, dates and numbers stay exactly as you mean them.",
+    problem:
+      "Every new client means rewriting the same proposal from scratch, and generic drafts promise things you never agreed to. One vague line can cost you the project.",
+    answer:
+      "asert drafts from your own bullet points and shows every word it changes. Hedges get cut, prices and dates stay yours, and nothing goes to the client you haven't read.",
+    steps: [
+      { title: "Start from bullet points", text: "Scope, deliverables and budget, in your shorthand." },
+      { title: "Draft the full proposal", text: "Sections, timeline and pricing table written around them." },
+      { title: "Cut the filler", text: "Weak phrasing struck through, firm commitments suggested in." },
+    ],
+    gains: [
+      { title: "Send it the same day", text: "A complete proposal from a call's worth of notes." },
+      { title: "Every promise checked", text: "You approve each line before it goes out." },
+      { title: "Sounds like your studio", text: "Edits match your tone, not a template's." },
+    ],
+    story: [
+      { when: "10:00", text: "Discovery call ends; eight bullet points in a new document." },
+      { when: "10:20", text: "Accepts a draft with scope, a six-week timeline and a fixed price." },
+      { when: "10:35", text: "Strikes \"basically try to\"; keeps \"with a fixed price\"." },
+      { when: "11:00", text: "Exports the PDF and sends it before lunch." },
+    ],
+    cta: "Start a proposal",
+    audience: "freelancers",
+    faq: [
+      ["Will it promise things I didn't agree to?", "Every change it makes is marked. Reject one and your prices, dates and scope go back to exactly what you wrote."],
+      ["Can I reuse past proposals?", "Start from an old proposal and let it adapt the scope and timeline to the new client."],
+      ["Does it write client reports too?", "Paste the month's notes and numbers; it drafts the report and its summary, and every figure lands as a change you check."],
+      ["Can I send a PDF?", "Export to PDF with tables and formatting intact, ready to send."],
+    ],
+  },
+  {
     slug: "students",
     label: "Students",
     who: "For students",
@@ -88,43 +124,8 @@ export const PERSONAS: Persona[] = [
       ["Can my team review it?", "On the Team plan, everyone works in the same doc and reviews suggestions together."],
     ],
   },
-  // Hidden until these pages get their own story; restore to list them in the menu, footer and routes again.
+  // Hidden until this page gets its own story; restore to list it in the menu, footer and routes again.
   /*
-  {
-    slug: "freelancers",
-    label: "Proposals",
-    who: "For freelancers and agencies",
-    headline: "Client proposals, pitched by Friday.",
-    intro:
-      "Go from bullet points to a proposal a client can sign: scope, budget and timeline drafted for you, with the filler cut and the commitments kept exactly as you mean them.",
-    problem:
-      "Every new client means rewriting the same proposal from scratch, and generic drafts promise things you never agreed to. One vague line can cost you the project.",
-    answer:
-      "asert drafts from your own bullet points and shows every word it changes. Hedges get cut, prices and dates stay yours, and nothing goes to the client you haven't read.",
-    steps: [
-      { title: "Start from bullet points", text: "Scope, deliverables and budget, in your shorthand." },
-      { title: "Draft the full proposal", text: "Sections, timeline and pricing table written around them." },
-      { title: "Cut the filler", text: "Weak phrasing struck through, firm commitments suggested in." },
-    ],
-    gains: [
-      { title: "Send it the same day", text: "A complete proposal from a call's worth of notes." },
-      { title: "Every promise checked", text: "You approve each line before it goes out." },
-      { title: "Sounds like your studio", text: "Edits match your tone, not a template's." },
-    ],
-    story: [
-      { when: "10:00", text: "Discovery call ends; eight bullet points in a new document." },
-      { when: "10:20", text: "Accepts a draft with scope, a six-week timeline and a fixed price." },
-      { when: "10:35", text: "Strikes \"basically try to\"; keeps \"with a fixed price\"." },
-      { when: "11:00", text: "Exports the PDF and sends it before lunch." },
-    ],
-    cta: "Start a proposal",
-    audience: "freelancers",
-    faq: [
-      ["Will it promise things I didn't agree to?", "It only suggests. Prices, dates and scope stay exactly as you write them until you accept a change."],
-      ["Can I reuse past proposals?", "Start from an old proposal and let it adapt the scope and timeline to the new client."],
-      ["Can I send a PDF?", "Export to PDF with tables and formatting intact, ready to send."],
-    ],
-  },
   {
     slug: "teams",
     label: "Reports",

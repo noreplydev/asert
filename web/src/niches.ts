@@ -4,6 +4,8 @@ import type { DemoScript } from "./components/NotesDropDemo";
 /** A run of text; `ins` marks the part the AI suggested. */
 export type Run = { text: string; ins?: boolean };
 
+type Flip = { h2: string; label: string; notes: string[]; para: Run[] };
+
 export type Niche = {
   tag: string;
   /** Headline, then the part in the add mark. */
@@ -14,7 +16,11 @@ export type Niche = {
   /** The hero's real editor: a document and the edits replayed into it, as on the landing. */
   editor: { title: string; doc: string; script: Script[] };
   demo: DemoScript;
-  flip: { h2: string; label: string; notes: string[]; para: Run[] };
+  flip: Flip;
+  /** A second notes-to-text flip, for the other doc this audience writes. */
+  report?: Flip;
+  /** Show the thesis (doc and chat in two tabs) in place of `versus`. */
+  why?: boolean;
   versus: { h2: string; them: string; us: string; rows: [string, string][] };
   clock: { h2: string; items: { at: string; what: string }[] };
   stickers: { h2: string; items: string[] };
@@ -178,7 +184,7 @@ export const NICHES: Record<string, Niche> = {
   freelancers: {
     tag: "asert for freelancers",
     h1: ["Proposal due Friday?", "Sent before lunch."],
-    sub: "Bullet points in. A proposal clients sign. Every promise yours.",
+    sub: "Bullet points in. Proposals and reports your clients sign off. Every promise yours.",
     cta: "Start a proposal",
     ctaNote: "Free · no card",
     editor: {
@@ -226,6 +232,19 @@ export const NICHES: Record<string, Niche> = {
         { text: " and a launch before the holidays." },
       ],
     },
+    report: {
+      h2: "Month's work in. A report they read.",
+      label: "October notes",
+      notes: ["organic +21% (best yr)", "8 pages live", "bounce 61 → 44%", "paid social meh, −6%", "nov: blog + SEO"],
+      para: [
+        { text: "October was " },
+        { text: "the best month of the year", ins: true },
+        { text: ": organic traffic grew 21% and " },
+        { text: "bounce fell from 61% to 44%", ins: true },
+        { text: " on the new pages." },
+      ],
+    },
+    why: true,
     versus: {
       h2: "Not another template.",
       them: "A template",
@@ -247,7 +266,7 @@ export const NICHES: Record<string, Niche> = {
     },
     stickers: {
       h2: "Anything a client reads.",
-      items: ["Proposal", "Statement of work", "Quote", "Case study", "Project brief", "Contract draft", "Status update", "Pitch deck script", "Retrospective", "Invoice notes"],
+      items: ["Proposal", "Monthly report", "Statement of work", "Quote", "Status update", "Case study", "Project brief", "Contract draft", "Pitch deck script", "Retrospective"],
     },
     offer: { big: "$12", line: "per month · less than one billable hour", cta: "Start with Pro", href: "/pricing" },
   },

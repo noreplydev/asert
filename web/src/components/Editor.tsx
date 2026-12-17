@@ -7,7 +7,7 @@ import { extensions } from "../lib/extensions";
 import { FIGURE_EDIT_EVENT } from "../lib/figure";
 import { IMAGE_ERROR_EVENT } from "../lib/imageFigure";
 import type { Margins } from "../lib/margins";
-import { REFINE_EVENT, type SuggestionState, suggestionsKey } from "../lib/suggestions";
+import { type SuggestionState, suggestionsKey } from "../lib/suggestions";
 import { PagePanel } from "./PagePanel";
 import { Rulers } from "./Rulers";
 import { SelectionMenu } from "./SelectionMenu";
@@ -66,7 +66,6 @@ interface Props {
   onAskAi: () => void;
   /** "Generate" on the selection: draw it as a figure. */
   onGenerate: () => void;
-  onRefine: (hunkId: string) => void;
   /** An empty block was double-clicked: generate new content there. */
   onWrite: (block: number) => void;
   /** A figure's "Edit": revise it with the AI; the argument is its position. */
@@ -74,7 +73,7 @@ interface Props {
   onError: (message: string) => void;
 }
 
-export function Editor({ showToolbar, toolbarStart, overlay, header, aside, content, margins, onMargins, zoomed, onZoom, live, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onRefine, onWrite, onEditFigure, onError }: Props) {
+export function Editor({ showToolbar, toolbarStart, overlay, header, aside, content, margins, onMargins, zoomed, onZoom, live, onChange, onSelection, onReady, onSuggestions, onAskAi, onGenerate, onWrite, onEditFigure, onError }: Props) {
   const editor = useEditor({
     extensions,
     content,
@@ -99,8 +98,8 @@ export function Editor({ showToolbar, toolbarStart, overlay, header, aside, cont
   });
 
   // DOM listeners are bound once per editor; read the parent's latest handlers, not the first render's.
-  const handlers = useRef({ onRefine, onWrite, onEditFigure, onError });
-  handlers.current = { onRefine, onWrite, onEditFigure, onError };
+  const handlers = useRef({ onWrite, onEditFigure, onError });
+  handlers.current = { onWrite, onEditFigure, onError };
 
   useEffect(() => {
     onReady(editor);
@@ -111,9 +110,7 @@ export function Editor({ showToolbar, toolbarStart, overlay, header, aside, cont
     };
     editor.on("transaction", sync);
     sync();
-    const refine = (e: Event) => handlers.current.onRefine((e as CustomEvent<string>).detail);
     const write = (e: Event) => handlers.current.onWrite((e as CustomEvent<number>).detail);
-    editor.view.dom.addEventListener(REFINE_EVENT, refine);
     editor.view.dom.addEventListener(WRITE_EVENT, write);
     const editFigure = (e: Event) => handlers.current.onEditFigure((e as CustomEvent<number>).detail);
     editor.view.dom.addEventListener(FIGURE_EDIT_EVENT, editFigure);
@@ -121,7 +118,6 @@ export function Editor({ showToolbar, toolbarStart, overlay, header, aside, cont
     editor.view.dom.addEventListener(IMAGE_ERROR_EVENT, imageError);
     return () => {
       editor.view.dom.removeEventListener(IMAGE_ERROR_EVENT, imageError);
-      editor.view.dom.removeEventListener(REFINE_EVENT, refine);
       editor.view.dom.removeEventListener(WRITE_EVENT, write);
       editor.view.dom.removeEventListener(FIGURE_EDIT_EVENT, editFigure);
       editor.off("transaction", sync);

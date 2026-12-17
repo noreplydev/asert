@@ -42,7 +42,7 @@ const ICONS = {
   crop: icon('<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>'),
   free: icon('<path d="M12 2v20"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/><path d="M2 12h20"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/>'),
   download: icon('<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'),
-  x: icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+  back: icon('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
   check: icon('<path d="M20 6 9 17l-5-5"/>'),
   trash: icon('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>'),
 };
@@ -729,8 +729,8 @@ export const Figure = Node.create({
       };
 
       /**
-       * A proposed redraw is reviewed in place: the frame shows the new drawing, a toggle flips back
-       * to the current one, and accept/reject act on the suggestion.
+       * A redraw is reviewed in place: the frame shows the new drawing, a toggle flips back to the one it
+       * replaced (`line`), and accept/reject act on the suggestion.
        */
       let review: { id: string; line: string } | null = null;
       let reviewNodes: Element[] = [];
@@ -741,12 +741,12 @@ export const Figure = Node.create({
         box.classList.remove("show-old");
         review = next;
         const parsed = next ? parseFigureLine(next.line) : null;
-        const proposed = parsed ? renderArt(parsed.art) : null;
-        fig.classList.toggle("reviewing", !!proposed);
-        if (!next || !proposed) return;
+        const previous = parsed ? renderArt(parsed.art) : null;
+        fig.classList.toggle("reviewing", !!previous);
+        if (!next || !previous) return;
 
-        proposed.classList.replace("fig-art", "fig-next");
-        box.prepend(proposed);
+        previous.classList.replace("fig-art", "fig-prev");
+        box.prepend(previous);
 
         const rbar = document.createElement("div");
         rbar.className = "fig-review-bar";
@@ -779,10 +779,10 @@ export const Figure = Node.create({
         side("Previous", true);
         side("New", false);
         rbar.appendChild(Object.assign(document.createElement("span"), { className: "fig-sep" }));
-        rbutton(`${ICONS.x}<span>Reject</span>`, "fig-reject", "Discard the new figure", () => rejectSuggestions(view, [next.id]));
+        rbutton(`${ICONS.back}<span>Reject</span>`, "fig-reject", "Put the previous figure back", () => rejectSuggestions(view, [next.id]));
         rbutton(`${ICONS.check}<span>Accept</span>`, "fig-accept", "Keep the new figure", () => acceptSuggestions(view, [next.id]));
         box.appendChild(rbar);
-        reviewNodes = [proposed, rbar];
+        reviewNodes = [previous, rbar];
       };
 
       const readDecorations = (decos: readonly Decoration[]) => {

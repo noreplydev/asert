@@ -2,11 +2,31 @@ import type { ReactNode } from "react";
 import { ArrowRight, Check, X } from "lucide-react";
 import { Faq } from "./components/Faq";
 import { NotesDropDemo } from "./components/NotesDropDemo";
+import { WhyAsert } from "./components/WhyAsert";
 import type { Niche } from "./niches";
 
 const APP = "/app";
 
 const TONES = ["blue", "green", "warm", "ink"];
+
+function FlipBlock({ id, flip }: { id: string; flip: NonNullable<Niche["report"]> }) {
+  return (
+    <section className="ld-stu-block" aria-labelledby={id}>
+      <h2 id={id}>{flip.h2}</h2>
+      <div className="ld-stu-flip">
+        <ul className="ld-stu-notes" aria-label={flip.label}>
+          {flip.notes.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+        <ArrowRight className="ld-stu-arrow" size={32} strokeWidth={1.5} aria-hidden="true" />
+        <div className="ld-stu-para">
+          <p>{flip.para.map((r, i) => (r.ins ? <ins key={i}>{r.text}</ins> : <span key={i}>{r.text}</span>))}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 /** An audience's own landing: built for a glance, every block a picture before it's a sentence. */
 export function NicheLanding({ niche: n, faq, hero, final }: { niche: Niche; faq: [string, string][]; hero: ReactNode; final: ReactNode }) {
@@ -42,21 +62,12 @@ export function NicheLanding({ niche: n, faq, hero, final }: { niche: Niche; faq
         </div>
         </section>
 
-        <section className="ld-stu-block" aria-labelledby="ld-stu-flip">
-          <h2 id="ld-stu-flip">{n.flip.h2}</h2>
-          <div className="ld-stu-flip">
-            <ul className="ld-stu-notes" aria-label={n.flip.label}>
-              {n.flip.notes.map((x) => (
-                <li key={x}>{x}</li>
-              ))}
-            </ul>
-            <ArrowRight className="ld-stu-arrow" size={32} strokeWidth={1.5} aria-hidden="true" />
-            <div className="ld-stu-para">
-              <p>{n.flip.para.map((r, i) => (r.ins ? <ins key={i}>{r.text}</ins> : <span key={i}>{r.text}</span>))}</p>
-            </div>
-          </div>
-        </section>
+        <FlipBlock id="ld-stu-flip" flip={n.flip} />
+        {n.report && <FlipBlock id="ld-stu-report" flip={n.report} />}
 
+        {n.why ? (
+          <WhyAsert />
+        ) : (
         <section className="ld-stu-block" aria-labelledby="ld-stu-vs">
           <h2 id="ld-stu-vs">{n.versus.h2}</h2>
           <div className="ld-stu-vs">
@@ -84,6 +95,7 @@ export function NicheLanding({ niche: n, faq, hero, final }: { niche: Niche; faq
             </div>
           </div>
         </section>
+        )}
 
         <section className="ld-stu-block" aria-labelledby="ld-stu-clock">
           <h2 id="ld-stu-clock">{n.clock.h2}</h2>

@@ -7,7 +7,7 @@ import { type CellRef, replaceCell, serializeDoc } from "../lib/blocks";
 import { PROMPT } from "./InlinePrompt";
 import { BarMenu, type MenuItem } from "./TablePanel";
 import { extensions } from "../lib/extensions";
-import { beginRequest, endRequest, foldAll, suggestionsKey, updateLive, updateProposal } from "../lib/suggestions";
+import { beginRequest, endRequest, suggestionsKey, updateLive, updateProposal } from "../lib/suggestions";
 
 /** Panels and bars beside a demo stay live to the touch, but only accepting a suggestion changes the text. */
 const ReadOnly = Extension.create({
@@ -58,7 +58,6 @@ function locate(editor: Editor, script: Script): { from: number; to: number } {
  * reopened. Nothing is sent anywhere; the replies are scripted.
  *
  * `start`: "load" plays at once, "view" the first time the demo is mostly on screen.
- * `fold`: end folded to the chip, as a document reopened with a pending change.
  * `onWords`: the document's word count, on load and after every accepted change.
  * `onSelectTable`: given the editor when the table is selected (cursor in its first cell), null when
  *   it's let go, for a side panel.
@@ -68,7 +67,6 @@ export function LiveDemo({
   script,
   className,
   start = "view",
-  fold = false,
   onSelectTable,
   onWords,
 }: {
@@ -77,7 +75,6 @@ export function LiveDemo({
   script?: Script | Script[];
   className?: string;
   start?: "load" | "view";
-  fold?: boolean;
   onSelectTable?: (editor: Editor | null) => void;
   onWords?: (words: number) => void;
 }) {
@@ -218,10 +215,8 @@ export function LiveDemo({
     if (!editor || editor.isDestroyed) return;
     const me = ++run.current;
     const live = () => run.current === me && !editor.isDestroyed;
-    // Folding each proposal as it lands keeps its card from covering the next edit.
     for (const s of script === undefined ? [] : Array.isArray(script) ? script : [script]) {
       if (!(await edit(s, live))) return;
-      if (fold) foldAll(editor.view);
     }
   }
 
@@ -256,14 +251,8 @@ export function LiveDemo({
       ref={box}
       // On the box, not the table: ProseMirror redraws the table's own element and would drop a class.
       className={`lv ${selected ? "table-on" : ""} ${className ?? ""}`}
-      // Edit is shown as in the editor but stopped before its own listener, keyboard activation
-      // included: there's no prompt here to refine with. Hide, Reject and Accept work.
       onClickCapture={(e) => {
         const target = e.target as HTMLElement;
-        if (target.closest(".sg-actions .sg-refine")) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
         // A click in a table opens the editor's table bar over it, as in the app (read-only here).
         if (target.closest("table") && !target.closest(".sg-new")) setSelected(true);
       }}
