@@ -1,5 +1,6 @@
 import { type Editor as TiptapEditor, EditorContent, useEditor } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { useAtomValue } from "jotai";
 import { type ReactNode, useEffect, useRef } from "react";
 import { serializeDoc } from "../lib/blocks";
 import { WRITE_EVENT } from "../lib/dragSelect";
@@ -7,6 +8,7 @@ import { extensions } from "../lib/extensions";
 import { FIGURE_EDIT_EVENT } from "../lib/figure";
 import { IMAGE_ERROR_EVENT } from "../lib/imageFigure";
 import type { Margins } from "../lib/margins";
+import { focusedPageAtom, usePageFocus } from "../lib/pageFocus";
 import { type SuggestionState, suggestionsKey } from "../lib/suggestions";
 import { PagePanel } from "./PagePanel";
 import { Rulers } from "./Rulers";
@@ -127,11 +129,17 @@ export function Editor({ showToolbar, toolbarStart, toolbarEnd, overlay, header,
     };
   }, [editor]);
 
+  usePageFocus(editor, live, zoomed);
+  const focusedPage = useAtomValue(focusedPageAtom);
+  useEffect(() => {
+    if (live) console.log("focused page:", focusedPage);
+  }, [live, focusedPage]);
+
   return (
     <>
       <Toolbar editor={editor} tools={showToolbar} start={toolbarStart} end={toolbarEnd} />
       {/* Its own `doc` container, so the sheet's gutters follow the canvas left beside the aside, not the whole column. */}
-      <div className="flex min-h-0 flex-1 [container:doc/inline-size] print:block [&>.ruled]:min-w-0">
+      <div className="flex min-h-0 flex-1 [container:doc/inline-size] print:block [&>.ruled]:min-w-0" data-focused-page={live ? focusedPage : undefined}>
         <Rulers margins={margins} onChange={onMargins} zoomed={zoomed} onZoom={onZoom} live={live}>
           {header}
           <div className="page">

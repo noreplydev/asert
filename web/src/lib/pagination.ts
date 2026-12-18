@@ -16,7 +16,7 @@ export const SHEET_W = 210 * MM;
 export const GAP = 28;
 /** Distance from one page's text area to the next, in editor coordinates. */
 export const STRIDE = SHEET + GAP;
-const NARROW = "(max-width: 900px)";
+export const NARROW = "(max-width: 900px)";
 
 /** The sheet's margins in px, read from the `.page` padding that holds the editor. */
 export function pageMargins(dom: HTMLElement): { top: number; right: number; bottom: number; left: number } {
