@@ -141,7 +141,7 @@ export function Editor({ showToolbar, toolbarStart, toolbarEnd, overlay, header,
       <Toolbar editor={editor} tools={showToolbar} start={toolbarStart} end={toolbarEnd} />
       {/* Its own `doc` container, so the sheet's gutters follow the canvas left beside the aside, not the whole column. */}
       <div className="flex min-h-0 flex-1 [container:doc/inline-size] print:block [&>.ruled]:min-w-0" data-focused-page={live ? focusedPage : undefined}>
-        <Rulers margins={margins} onChange={onMargins} zoomed={zoomed} onZoom={onZoom} live={live}>
+        <Rulers margins={margins} onChange={onMargins} zoomed={zoomed} onZoom={onZoom} live={live} away={live && !!pageConfig?.custom}>
           {header}
           <div className="page">
             <EditorContent editor={editor} />

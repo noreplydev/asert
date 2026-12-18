@@ -129,6 +129,8 @@ interface Props {
   onZoom?: (zoomed: boolean) => void;
   /** False for a tab behind another: it still resizes with the window, and has no one to show its rulers to. */
   live?: boolean;
+  /** The page in focus has margins of its own, and rulers for them on its sheet: these step aside. */
+  away?: boolean;
   /** Canvas content: the side panel and the sheet. */
   children: ReactNode;
 }
@@ -139,7 +141,7 @@ type Mark = { side: Side; sheet: number };
  * Rulers framing the canvas, aligned to the sheet. Margin markers drag the margins of every sheet that hasn't set its
  * own (SheetRulers, on each sheet); while one is hovered or dragged its line runs across the whole view.
  */
-export function Rulers({ margins, onChange, zoomed = false, onZoom, live = true, children }: Props) {
+export function Rulers({ margins, onChange, zoomed = false, onZoom, live = true, away = false, children }: Props) {
   const canvas = useRef<HTMLDivElement>(null);
   const tracked = useRef<(HTMLDivElement | null)[]>([]);
   const [sheets, setSheets] = useState(1);
@@ -266,7 +268,7 @@ export function Rulers({ margins, onChange, zoomed = false, onZoom, live = true,
     handle.addEventListener("pointercancel", end);
   }
 
-  const shown: Mark | null = drag ?? hot;
+  const shown: Mark | null = drag ?? (away ? null : hot);
   const value = (side: Side) => (drag?.side === side ? drag.value : margins[side]);
   const label = (side: Side) => (
     <span
@@ -310,7 +312,7 @@ export function Rulers({ margins, onChange, zoomed = false, onZoom, live = true,
       style={{ ...marginVars(margins), ...(zoom && ({ "--zoom": zoom.k, "--zoom-shrink": `${zoom.shrink}px` } as CSSProperties)) }}
     >
       <div
-        className={`${RULER} top-0 right-0 left-0 z-4 h-(--rl) border-b ${zoom ? "hidden" : ""} ${showX ? SHOWN : "border-transparent bg-transparent [transform:translateY(calc(var(--rl-peek)-var(--rl)))]"}`}
+        className={`${RULER} top-0 right-0 left-0 z-4 h-(--rl) border-b ${zoom ? "hidden" : ""} ${showX ? SHOWN : `border-transparent bg-transparent ${away ? "[transform:translateY(-100%)]" : "[transform:translateY(calc(var(--rl-peek)-var(--rl)))]"}`}`}
         ref={(el) => void (tracked.current[0] = el)}
       >
         <div className={`absolute top-0 bottom-0 left-[var(--px,0)] w-[var(--pw,210mm)] ${fade(true)} ${showX ? "bg-bg" : ""}`}>
@@ -327,7 +329,7 @@ export function Rulers({ margins, onChange, zoomed = false, onZoom, live = true,
         </div>
       </div>
       <div
-        className={`${RULER} top-0 bottom-0 left-0 z-3 w-(--rl) border-r ${zoom ? "hidden" : ""} ${showY ? SHOWN : "border-transparent bg-transparent [transform:translateX(calc(var(--rl-peek)-var(--rl)))]"}`}
+        className={`${RULER} top-0 bottom-0 left-0 z-3 w-(--rl) border-r ${zoom ? "hidden" : ""} ${showY ? SHOWN : `border-transparent bg-transparent ${away ? "[transform:translateX(-100%)]" : "[transform:translateX(calc(var(--rl-peek)-var(--rl)))]"}`}`}
         ref={(el) => void (tracked.current[1] = el)}
       >
         <div className="absolute top-[var(--py,0)] right-0 left-0">
