@@ -290,9 +290,10 @@ function settle(view: EditorView, pages: PageConfig[], preview?: Preview) {
   return result;
 }
 
-const samePages = (a: PageConfig[], b: PageConfig[]) =>
-  a.length === b.length &&
-  a.every((p, k) => p.custom === b[k].custom && p.locked === b[k].locked && p.bg === b[k].bg && p.image === b[k].image && sameMargins(p.margins, b[k].margins));
+export const samePage = (a: PageConfig, b: PageConfig) =>
+  a.custom === b.custom && a.locked === b.locked && a.bg === b.bg && a.image === b.image && sameMargins(a.margins, b.margins);
+
+const samePages = (a: PageConfig[], b: PageConfig[]) => a.length === b.length && a.every((p, k) => samePage(p, b[k]));
 
 const sameSides = (a: Side[], b: Side[]) =>
   a.length === b.length && a.every((s, k) => s.pos === b[k].pos && s.sheet === b[k].sheet && s.left === b[k].left && s.right === b[k].right);

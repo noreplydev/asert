@@ -8,7 +8,7 @@ import { extensions } from "../lib/extensions";
 import { FIGURE_EDIT_EVENT } from "../lib/figure";
 import { IMAGE_ERROR_EVENT } from "../lib/imageFigure";
 import type { Margins } from "../lib/margins";
-import { focusedPageAtom, usePageFocus } from "../lib/pageFocus";
+import { focusedPageAtom, focusedPageConfigAtom, usePageFocus } from "../lib/pageFocus";
 import { type SuggestionState, suggestionsKey } from "../lib/suggestions";
 import { PagePanel } from "./PagePanel";
 import { Rulers } from "./Rulers";
@@ -131,9 +131,10 @@ export function Editor({ showToolbar, toolbarStart, toolbarEnd, overlay, header,
 
   usePageFocus(editor, live, zoomed);
   const focusedPage = useAtomValue(focusedPageAtom);
+  const pageConfig = useAtomValue(focusedPageConfigAtom);
   useEffect(() => {
-    if (live) console.log("focused page:", focusedPage);
-  }, [live, focusedPage]);
+    if (live) console.log("focused page:", focusedPage, pageConfig);
+  }, [live, focusedPage, pageConfig]);
 
   return (
     <>
