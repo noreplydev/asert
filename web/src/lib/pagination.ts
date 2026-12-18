@@ -88,7 +88,7 @@ const AFTER_WIDGETS = 10000;
 /**
  * Pushes every block, and every widget (proposals, indicators), that would cross a sheet's bottom
  * margin to the next sheet. Elements are measured without gaps (natural layout). Tables break between
- * rows instead; any other block taller than a sheet overflows.
+ * rows instead, once their first row fits; any other block taller than a sheet overflows.
  */
 function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layout & { height: number } {
   const dom = view.dom as HTMLElement;
@@ -147,8 +147,11 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
     shift += target - top;
   };
 
-  /** A table stays where it starts and breaks between rows; a row taller than a sheet overflows. */
-  const splitRows = (table: HTMLElement, tablePos: number) => {
+  /**
+   * Breaks a table between rows; a row taller than a sheet overflows. When not even the first fits, `move` takes the
+   * whole table on: a gap above the first row would leave the table's empty top on the sheet before.
+   */
+  const splitRows = (table: HTMLElement, tablePos: number, move?: () => void) => {
     const node = view.state.doc.nodeAt(tablePos);
     if (!node) return;
     // A wider span would add phantom columns to the fixed layout and squeeze the real ones.
@@ -179,7 +182,8 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
       minPage = page;
       const firstOnPage = top - textTop(page) < 1;
       if (!firstOnPage && (bottom > textEnd(page) + 0.5 || top >= textEnd(page))) {
-        push(rowPos, AFTER_WIDGETS, page, top, border, prevRowBottom ?? top, cols);
+        if (prevRowBottom !== null) push(rowPos, AFTER_WIDGETS, page, top, border, prevRowBottom, cols);
+        else move?.();
         prevRowBottom = end.getBoundingClientRect().bottom - origin + shift;
       } else {
         prevRowBottom = bottom;
@@ -221,17 +225,19 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
     const table = el.tagName === "TABLE" && side === AFTER_WIDGETS && pos !== undefined;
     /** The sheet this block starts on once placed. */
     let start = page;
-    if (lockEdge && pos !== undefined && !firstOnPage) {
-      push(pos, side, page, top, mt, prevBottom + prevMarginBottom);
+    // The gap sits after the previous element's bottom margin and before this one's top margin.
+    const move = () => {
+      push(pos!, side, page, top, mt, prevBottom + prevMarginBottom);
       start = minPage;
+    };
+    if (lockEdge && pos !== undefined && !firstOnPage) {
+      move();
       // Now at the top of its own sheet, a table longer than it still breaks between rows.
       if (table) splitRows(el, pos);
     } else if (crosses && table) {
-      splitRows(el, pos!);
+      splitRows(el, pos!, firstOnPage ? undefined : move);
     } else if (pos !== undefined && pos > 0 && !firstOnPage && crosses) {
-      // The gap sits after the previous element's bottom margin and before this one's top margin.
-      push(pos, side, page, top, mt, prevBottom + prevMarginBottom);
-      start = minPage;
+      move();
     }
     if (side === AFTER_WIDGETS && pos !== undefined) {
       sides.push({ pos, page: start });
