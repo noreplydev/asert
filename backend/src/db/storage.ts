@@ -86,7 +86,7 @@ export interface DocumentRepository {
   list(userId: string): Promise<DocumentSummary[]>;
   get(userId: string, id: string): Promise<Document | null>;
   /** Null when the user already has `limit` documents (null: no limit). */
-  create(userId: string, limit: number | null, init?: Pick<DocumentPatch, "title" | "folderId">): Promise<Document | null>;
+  create(userId: string, limit: number | null, init?: Omit<DocumentPatch, "suggestions">): Promise<Document | null>;
   /** The new updatedAt, or null when there is no such document. */
   update(userId: string, id: string, patch: DocumentPatch): Promise<Date | null>;
   /** False when there was no such document. */

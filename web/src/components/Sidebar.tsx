@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
+  Copy,
   CircleArrowUp,
   CreditCard,
   FilePlus,
@@ -51,6 +52,7 @@ interface Props {
   onOpen: (id: string | null) => void;
   onNewDoc: (title: string, folderId: string | null) => void;
   onRenameDoc: (id: string, title: string) => void;
+  onDuplicateDoc: (id: string) => void;
   onDeleteDoc: (id: string) => void;
   onMoveDoc: (id: string, folderId: string | null) => void;
   onNewFolder: (name: string, parentId: string | null) => void;
@@ -435,6 +437,7 @@ export function Sidebar(props: Props) {
     return [
       { label: "Open", icon: <FileText size={13} />, disabled: doc.id === openId || locked, onSelect: () => onOpen(doc.id) },
       { label: "Rename", icon: <Pencil size={13} />, hint: "F2", onSelect: () => setRenaming(doc.id) },
+      { label: "Duplicate", icon: <Copy size={13} />, onSelect: () => props.onDuplicateDoc(doc.id) },
       ...(doc.folderId ? [{ label: "Move to top level", icon: <ArrowUpToLine size={13} />, disabled: locked, onSelect: () => props.onMoveDoc(doc.id, null) }] : []),
       "sep",
       { label: "Delete", icon: <Trash2 size={13} />, hint: "⌫", danger: true, disabled: locked, onSelect: () => props.onDeleteDoc(doc.id) },

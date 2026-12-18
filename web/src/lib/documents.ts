@@ -72,6 +72,9 @@ export const getDoc = (id: string) => call<{ document: Wire<Doc> }>(`/documents/
 export const createDoc = (init: Pick<DocPatch, "title" | "folderId"> = {}) =>
   call<{ document: Wire<Doc> }>("/documents", { method: "POST", body: JSON.stringify(init) }).then((r) => full(r.document));
 
+export const duplicateDoc = (id: string) =>
+  call<{ document: Wire<Doc> }>(`/documents/${id}/duplicate`, { method: "POST" }).then((r) => full(r.document));
+
 export const saveDoc = (id: string, patch: DocPatch) =>
   call<{ updatedAt: string }>(`/documents/${id}`, { method: "PUT", body: JSON.stringify(patch) }).then((r) =>
     Date.parse(r.updatedAt),

@@ -11,6 +11,7 @@ import {
   createFolder,
   deleteDoc,
   deleteFolder,
+  duplicateDoc,
   getDoc,
   listDocs,
   listFolders,
@@ -300,6 +301,17 @@ export function Workspace() {
     }
   }
 
+  async function copyDoc(id: string) {
+    try {
+      const doc = await duplicateDoc(id);
+      setDocs((d) => [...(d ?? []), doc]);
+      setLoaded((l) => ({ ...l, [doc.id]: doc }));
+      go(doc.id);
+    } catch (err) {
+      report(err);
+    }
+  }
+
   async function moveDoc(id: string, folderId: string | null) {
     const before = docs?.find((d) => d.id === id)?.folderId ?? null;
     patchDoc(id, { folderId });
@@ -354,6 +366,7 @@ export function Workspace() {
         onOpen={go}
         onNewDoc={newDoc}
         onRenameDoc={renameDoc}
+        onDuplicateDoc={copyDoc}
         onDeleteDoc={removeDoc}
         onMoveDoc={moveDoc}
         onNewFolder={newFolder}

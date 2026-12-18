@@ -96,6 +96,24 @@ export function createDocumentsRouter(documents: DocumentRepository, folders: Fo
     res.json({ updatedAt });
   });
 
+  // Copies what's saved: suggestions stay with the original, as they review its text.
+  router.post("/:id/duplicate", async (req, res) => {
+    const { id, plan } = user(res);
+    const source = await documents.get(id, req.params.id);
+    if (!source) {
+      res.status(404).json({ error: "Document not found." });
+      return;
+    }
+    const limit = PLANS[plan].documents;
+    const title = source.title ? `${source.title} (copy)`.slice(0, MAX_TITLE) : "";
+    const doc = await documents.create(id, limit, { title, content: source.content, margins: source.margins, folderId: source.folderId });
+    if (!doc) {
+      res.status(402).json({ error: `Your plan holds ${limit} documents. Delete one or upgrade to keep going.` });
+      return;
+    }
+    res.status(201).json({ document: doc });
+  });
+
   // The document's one public text link, made the first time it's asked for.
   router.post("/:id/link", async (req, res) => {
     const token = await links.create(user(res).id, req.params.id);
