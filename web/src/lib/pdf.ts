@@ -17,7 +17,8 @@ import { SHADOWS } from "./figure";
 import { htmlReady, snapshotHtml } from "./htmlFigure";
 import { croppedImage, mountedImage } from "./imageFigure";
 import { type Margins, marginVars } from "./margins";
-import { STRIDE, pageMargins, sheetBackgrounds } from "./pagination";
+import { type PageImage, parsePageImage, placeImage } from "./pageImage";
+import { STRIDE, pageConfigs, pageMargins, sheetBackgrounds } from "./pagination";
 
 /**
  * A real PDF exporter, WYSIWYG with the editor: the clean document is laid out offscreen by
@@ -563,6 +564,25 @@ async function paintFigures(root: HTMLElement, pdf: PDFDocument, p: Painter) {
   }
 }
 
+/** A sheet's background and image flattened into one full-page JPEG, at the image's own resolution up to 300 dpi or so. */
+async function sheetImage(image: PageImage, bg: string | null): Promise<Uint8Array> {
+  const source = await croppedImage(image.src, null);
+  const at = placeImage(image, A4[0], A4[1]);
+  const scale = Math.min(4, Math.max(1, source.width / at.width));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(A4[0] * scale);
+  canvas.height = Math.round(A4[1] * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = bg ?? "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.globalAlpha = image.opacity / 100;
+  ctx.drawImage(source, at.left * scale, at.top * scale, at.width * scale, at.height * scale);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+  if (!blob) throw new Error("Couldn't convert a page's background image.");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
 // ---- entry -------------------------------------------------------------------------------------
 
 export async function exportPdf(title: string, html: string, margins: Margins): Promise<void> {
@@ -584,6 +604,11 @@ export async function exportPdf(title: string, html: string, margins: Margins): 
       const n = parseInt(bg.slice(1), 16);
       p.page(i).drawRectangle({ x: 0, y: 0, width: A4[0], height: A4[1], color: rgb((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255) });
     });
+
+    for (const [i, config] of pageConfigs(editor.view).slice(0, pages).entries()) {
+      const image = parsePageImage(config.image);
+      if (image) p.page(i).drawImage(await pdf.embedJpg(await sheetImage(image, config.bg)), { x: 0, y: 0, width: A4[0], height: A4[1] });
+    }
 
     await paintBoxes(root, p, fonts);
     await paintText(root, p, fonts);

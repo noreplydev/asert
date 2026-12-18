@@ -391,7 +391,13 @@ button:disabled {
   left: 0;
   right: 0;
   z-index: -1;
+  overflow: hidden;
   pointer-events: none;
+}
+
+.page-bgs img {
+  position: absolute;
+  max-width: none;
 }
 
 .page::before,
@@ -1628,7 +1634,7 @@ figure.reviewing .fig-box.show-old > .fig-prev {
 }
 
 /* The blank lines a proposed table brings to space the page only pad the card. */
-.doc-content .sg-body > table ~ p:empty:not([data-blanks], [data-page-bg], [data-page-margins], :has(~ :not(p:empty))) {
+.doc-content .sg-body > table ~ p:empty:not([data-blanks], [data-page-bg], [data-page-image], [data-page-margins], :has(~ :not(p:empty))) {
   display: none;
 }
 
@@ -2040,11 +2046,15 @@ figure.reviewing .fig-box.show-old > .fig-prev {
 .doc-content .sg-new p[data-page-bg]:empty::before {
   content: "Page background";
 }
+.doc-content .sg-new p[data-page-image]:empty::before {
+  content: "Page image";
+}
 .doc-content .sg-new p[data-page-margins]:empty::before {
   content: "Page margins";
 }
 .doc-content .sg-new p[data-blanks]::before,
 .doc-content .sg-new p[data-page-bg]:empty::before,
+.doc-content .sg-new p[data-page-image]:empty::before,
 .doc-content .sg-new p[data-page-margins]:empty::before {
   font-family: var(--mono);
   font-size: 9.5px;

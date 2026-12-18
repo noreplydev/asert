@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { defaultMargins, deleteSheet, pageConfigs, previewSheetBackground, setSheetBackground, setSheetMargins } from "../lib/pagination";
 import { FP, Swatches, Wide } from "./FigurePanel";
+import { PageImageField } from "./PageImageField";
 
 const BACKGROUNDS = [null, "#f7f5f0", "#eaf0ff", "#effcf3", "#fff8d6", "#0a0a0a", "#0d5bff"];
 
@@ -123,6 +124,9 @@ export function PagePanel({ editor }: { editor: Editor }) {
               onChange={(c) => setSheetBackground(editor.view, sheet, c)}
             />
           </Wide>
+        </div>
+        <div className={FP.section}>
+          <PageImageField key={sheet} view={editor.view} sheet={sheet} value={config?.image ?? null} bg={bg} />
         </div>
         <div className={FP.section}>
           {/* Custom starts from the document's margins; the sheet's own rulers then set it. */}

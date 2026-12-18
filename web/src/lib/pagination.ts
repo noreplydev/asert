@@ -5,12 +5,14 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { TableMap } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { type Margins, PAGE_MM, formatMargins, parseMargins, sameMargins } from "./margins";
-import { LOCK_META, SETTING_META, lockedSpans } from "./pageSettings";
+import { parsePageImage, placeImage } from "./pageImage";
+import { LOCK_META, type PageSetting, SETTING_META, carriesSettings, lockedSpans } from "./pageSettings";
 import type { PageLayout } from "./protocol";
 
 /** Geometry in CSS px; must match `.page` (210 × 297 mm) in styles.css. */
 export const MM = 96 / 25.4;
 export const SHEET = 297 * MM;
+export const SHEET_W = 210 * MM;
 export const GAP = 28;
 /** Distance from one page's text area to the next, in editor coordinates. */
 export const STRIDE = SHEET + GAP;
@@ -46,6 +48,8 @@ interface PageGap {
 export interface PageConfig {
   margins: Margins;
   bg: string | null;
+  /** As the block carries it (pageImage.ts), so layouts compare it as a string. */
+  image: string | null;
   custom: boolean;
   locked: boolean;
 }
@@ -96,6 +100,7 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
   const base = defaultMargins(dom);
   const own: (Margins | null)[] = [];
   const bgs: (string | null)[] = [];
+  const images: (string | null)[] = [];
   const locks: boolean[] = [];
   /** Each top-level block's locked page, by the index of its first block; -1 outside one. */
   const lockOf = new Map<number, number>();
@@ -244,6 +249,7 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
       const m = parseMargins(node?.attrs.pageMargins);
       if (m) own[start] ??= m;
       if (node?.attrs.pageBg) bgs[start] ??= node.attrs.pageBg;
+      if (node?.attrs.pageImage) images[start] ??= node.attrs.pageImage;
       if (lock >= 0) locks[start] = true;
     }
     prevBottom = rect.bottom - origin + shift;
@@ -253,7 +259,7 @@ function layout(view: EditorView, sheets: PageConfig[], preview?: Preview): Layo
 
   const count = pageAt(Math.max(end - 1, 0)) + 1;
   if (preview) own[preview.sheet] = preview.margins;
-  const pages = Array.from({ length: count }, (_, k): PageConfig => ({ margins: own[k] ?? base, bg: bgs[k] ?? null, custom: !!own[k], locked: !!locks[k] }));
+  const pages = Array.from({ length: count }, (_, k): PageConfig => ({ margins: own[k] ?? base, bg: bgs[k] ?? null, image: images[k] ?? null, custom: !!own[k], locked: !!locks[k] }));
   return {
     gaps,
     sides: sides.map(({ pos, page }) => ({ pos, sheet: page, left: pages[page].margins.left, right: pages[page].margins.right })),
@@ -286,7 +292,7 @@ function settle(view: EditorView, pages: PageConfig[], preview?: Preview) {
 
 const samePages = (a: PageConfig[], b: PageConfig[]) =>
   a.length === b.length &&
-  a.every((p, k) => p.custom === b[k].custom && p.locked === b[k].locked && p.bg === b[k].bg && sameMargins(p.margins, b[k].margins));
+  a.every((p, k) => p.custom === b[k].custom && p.locked === b[k].locked && p.bg === b[k].bg && p.image === b[k].image && sameMargins(p.margins, b[k].margins));
 
 const sameSides = (a: Side[], b: Side[]) =>
   a.length === b.length && a.every((s, k) => s.pos === b[k].pos && s.sheet === b[k].sheet && s.left === b[k].left && s.right === b[k].right);
@@ -379,6 +385,9 @@ export const sheetBackgrounds = (view: EditorView, pages: number): (string | nul
 /** Sets sheet `sheet`'s background on the first block starting on it, clearing it from the rest of that sheet. */
 export const setSheetBackground = (view: EditorView, sheet: number, color: string | null) => setSheetSetting(view, sheet, "pageBg", color);
 
+/** Sets sheet `sheet`'s background image (pageImage.ts's format), null to remove it. */
+export const setSheetImage = (view: EditorView, sheet: number, image: string | null) => setSheetSetting(view, sheet, "pageImage", image);
+
 /** A sheet's own margins in mm, null to keep the page's. */
 export const setSheetMargins = (view: EditorView, sheet: number, margins: Margins | null) =>
   setSheetSetting(view, sheet, "pageMargins", margins && formatMargins(margins));
@@ -411,13 +420,13 @@ export function pageSides(el: Element): { left: number; right: number } | null {
  * Sets one of a sheet's settings on the block already carrying the others, else the first block starting on it, and
  * clears it from the rest of that sheet: a sheet's settings travel together.
  */
-function setSheetSetting(view: EditorView, sheet: number, attr: "pageBg" | "pageMargins", value: string | null) {
+function setSheetSetting(view: EditorView, sheet: number, attr: PageSetting, value: string | null) {
   const blocks = blocksBySheet(view).filter((b) => b.sheet === sheet);
   if (!blocks.length) return;
   const tr = view.state.tr;
   const attrs = (pos: number) => view.state.doc.nodeAt(pos)?.attrs ?? {};
   for (const b of blocks) if (attrs(b.pos)[attr]) tr.setNodeAttribute(b.pos, attr, null);
-  const carrier = blocks.find((b) => attrs(b.pos).pageBg || attrs(b.pos).pageMargins) ?? blocks[0];
+  const carrier = blocks.find((b) => carriesSettings(attrs(b.pos))) ?? blocks[0];
   if (value) tr.setNodeAttribute(carrier.pos, attr, value);
   if (tr.docChanged) view.dispatch(tr.setMeta(SETTING_META, true));
 }
@@ -467,28 +476,21 @@ export function setSheetLocked(view: EditorView, sheet: number, locked: boolean)
 }
 
 /** Paints a sheet's background without touching the document, until the next layout redraws it from there. */
-export function previewSheetBackground(view: EditorView, sheet: number, color: string) {
-  const layer = view.dom.closest(".page")?.querySelector<HTMLElement>(":scope > .page-bgs");
-  if (!layer) return;
-  let el = layer.querySelector<HTMLElement>(`:scope > [data-sheet="${sheet}"]`);
-  if (!el) {
-    el = sheetLayer(sheet);
-    layer.append(el);
-  }
-  el.style.background = color;
+export const previewSheetBackground = (view: EditorView, sheet: number, bg: string) => previewSheet(view, sheet, { bg });
+
+/** As previewSheetBackground, for its image. */
+export const previewSheetImage = (view: EditorView, sheet: number, image: string) => previewSheet(view, sheet, { image });
+
+function previewSheet(view: EditorView, sheet: number, patch: Partial<Pick<PageConfig, "bg" | "image">>) {
+  const layer = backgroundLayer(view.dom as HTMLElement);
+  const config = pageConfigs(view)[sheet];
+  if (layer && config) drawSheet(layer, sheet, { ...config, ...patch });
 }
 
-function sheetLayer(sheet: number): HTMLElement {
-  const el = document.createElement("div");
-  el.dataset.sheet = String(sheet);
-  Object.assign(el.style, { top: `${sheet * STRIDE}px`, height: `${SHEET}px` });
-  return el;
-}
-
-/** Sheet backgrounds, behind the text (`.page` isolates them) and under the bands between sheets. */
-function drawBackgrounds(dom: HTMLElement, pages: PageConfig[]) {
+/** Each sheet's background, behind the text (`.page` isolates them) and under the bands between sheets. */
+function backgroundLayer(dom: HTMLElement): HTMLElement | null {
   const page = dom.closest<HTMLElement>(".page");
-  if (!page) return;
+  if (!page) return null;
   let layer = page.querySelector<HTMLElement>(":scope > .page-bgs");
   if (!layer) {
     layer = document.createElement("div");
@@ -496,15 +498,39 @@ function drawBackgrounds(dom: HTMLElement, pages: PageConfig[]) {
     layer.setAttribute("aria-hidden", "true");
     page.prepend(layer);
   }
-  layer.replaceChildren(
-    ...pages.flatMap(({ bg, locked }, k) => {
-      if (!bg) return [];
-      const sheet = sheetLayer(k);
-      sheet.style.background = bg;
-      sheet.toggleAttribute("data-locked", locked);
-      return [sheet];
-    }),
-  );
+  return layer;
+}
+
+// Updated in place: a layout lands on every keystroke, and an image put back each time would decode, and flash, again.
+function drawSheet(layer: HTMLElement, k: number, { bg, image, locked }: PageConfig) {
+  let el = layer.querySelector<HTMLElement>(`:scope > [data-sheet="${k}"]`);
+  if (!bg && !image) return el?.remove();
+  if (!el) {
+    el = document.createElement("div");
+    el.dataset.sheet = String(k);
+    Object.assign(el.style, { top: `${k * STRIDE}px`, height: `${SHEET}px` });
+    layer.append(el);
+  }
+  el.style.background = bg ?? "";
+  el.toggleAttribute("data-locked", locked);
+  const placed = parsePageImage(image);
+  let img = el.querySelector("img");
+  if (!placed) return img?.remove();
+  if (!img) {
+    img = document.createElement("img");
+    img.alt = "";
+    el.append(img);
+  }
+  if (img.getAttribute("src") !== placed.src) img.src = placed.src;
+  const { left, top, width, height } = placeImage(placed, SHEET_W, SHEET);
+  Object.assign(img.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, opacity: String(placed.opacity / 100) });
+}
+
+function drawBackgrounds(dom: HTMLElement, pages: PageConfig[]) {
+  const layer = backgroundLayer(dom);
+  if (!layer) return;
+  for (const el of Array.from(layer.children) as HTMLElement[]) if (Number(el.dataset.sheet) >= pages.length) el.remove();
+  pages.forEach((config, k) => drawSheet(layer, k, config));
 }
 
 /** An element's top on the page and the top of the sheet holding it, in page px; one in a gap belongs to the next sheet. */

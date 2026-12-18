@@ -4,9 +4,13 @@ import { AttrStep, Mapping, type Step } from "@tiptap/pm/transform";
 import { type EditorState, Plugin, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { formatMargins, parseMargins } from "./margins";
+import { formatPageImage, parsePageImage } from "./pageImage";
 import { suggestionsKey } from "./suggestions";
 
-const SETTINGS = ["pageBg", "pageMargins"] as const;
+const SETTINGS = ["pageBg", "pageImage", "pageMargins"] as const;
+export type PageSetting = (typeof SETTINGS)[number];
+/** Whether a block carries any of its page's settings. */
+export const carriesSettings = (attrs: Record<string, unknown>) => SETTINGS.some((a) => attrs[a]);
 /** On a transaction that sets or clears page settings on purpose: nothing to carry over. */
 export const SETTING_META = "pageSetting";
 /** On the transaction locking or unlocking a page: the one change a locked page takes. */
@@ -123,7 +127,7 @@ const keepSettings = new Plugin({
     for (const tr of trs) mapping.appendMapping(tr.mapping);
     const tr = state.tr;
     old.doc.forEach((node, offset) => {
-      if (!SETTINGS.some((a) => node.attrs[a])) return;
+      if (!carriesSettings(node.attrs)) return;
       // Still there, maybe pushed down by blocks inserted before it.
       const self = state.doc.nodeAt(mapping.map(offset, 1));
       if (self && SETTINGS.every((a) => self.attrs[a] === node.attrs[a])) return;
@@ -157,7 +161,7 @@ function toHex(value: string | null): string | null {
 }
 
 /**
- * A sheet's background and margins, carried by a block that starts on it (pagination.ts applies them) rather than
+ * A sheet's background, image and margins, carried by a block that starts on it (pagination.ts applies them) rather than
  * by page number: they stay with the page's content when text above pushes it on to another sheet.
  */
 export const PageSettings = Extension.create({
@@ -172,6 +176,15 @@ export const PageSettings = Extension.create({
             keepOnSplit: false,
             parseHTML: (el) => toHex(el.getAttribute("data-page-bg")),
             renderHTML: (attrs) => (attrs.pageBg ? { "data-page-bg": attrs.pageBg } : {}),
+          },
+          pageImage: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: (el) => {
+              const image = parsePageImage(el.getAttribute("data-page-image"));
+              return image && formatPageImage(image);
+            },
+            renderHTML: (attrs) => (attrs.pageImage ? { "data-page-image": attrs.pageImage } : {}),
           },
           pageMargins: {
             default: null,

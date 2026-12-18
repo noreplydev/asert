@@ -11,7 +11,7 @@ function lines(text: string): string[] {
 const EMPTY = /^<(p|h[1-6])\b([^>]*)>(?:\s|&nbsp;|<br\s*\/?>)*<\/\1>$/i;
 
 /** Attributes that make a line its page's settings. */
-const SETTINGS = /\bdata-page-(bg|margins|locked)\b/;
+const SETTINGS = /\bdata-page-(bg|image|margins|locked)\b/;
 
 /** A text block with nothing in it (`<p></p>`, `<h2><br></h2>`). Rules, other void blocks and a line carrying its page's settings aren't blank. */
 export function isBlank(html: string): boolean {

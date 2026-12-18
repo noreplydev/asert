@@ -126,12 +126,13 @@ function encode(source: ImageBitmap, edge: number): string {
   return hasAlpha(ctx, canvas.width, canvas.height) ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.9);
 }
 
-async function prepare(file: File): Promise<{ src: string; width: number; height: number }> {
+/** An image file as a data URL small enough to live in the document. */
+export async function prepareImage(file: File): Promise<{ src: string; width: number; height: number }> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    throw new Error("Couldn't read the pasted image.");
+    throw new Error("Couldn't read the image.");
   }
   try {
     const { width, height } = bitmap;
@@ -210,7 +211,7 @@ export const PasteImage = Extension.create({
             const file = clipboardImage(event.clipboardData);
             if (!file) return false;
             const fail = (message: string) => view.dom.dispatchEvent(new CustomEvent(IMAGE_ERROR_EVENT, { detail: message }));
-            prepare(file)
+            prepareImage(file)
               .then(({ src, width, height }) => {
                 if (!view.isDestroyed) insertImage(view, src, width / height, width);
               })

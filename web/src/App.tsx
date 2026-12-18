@@ -25,6 +25,7 @@ import { withHtml, withImage } from "./lib/figureLine";
 import { croppedSrc } from "./lib/imageFigure";
 import { extractHtml, snapshotHtml } from "./lib/htmlFigure";
 import { markLocked } from "./lib/lockedPages";
+import { hidePageImages } from "./lib/pageImage";
 import { pageLayout } from "./lib/pagination";
 import { pageBreaks, printDocument } from "./lib/print";
 import { type CellRef, canonicalize, markCell, plainText, replaceCell, serializeBlock, serializeDoc, stripFences } from "./lib/blocks";
@@ -91,14 +92,15 @@ const escapeAttr = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;
 
 /**
  * The document as it travels to the AI: figures as short placeholders, as their SVG is heavy and an edit never needs
- * it, and locked pages marked so they come back as they were (lockedPages.ts).
+ * it, page images as an index for the same reason, and locked pages marked so they come back as they were (lockedPages.ts).
  */
 function hideForAi(blocks: string[]): { lines: string[]; restore: (text: string) => string } {
   const figures: string[] = [];
   const shown = blocks.map((line) => (isFigureLine(line) ? `<figure data-ref="${figures.push(line) - 1}"></figure>` : line));
-  const locked = markLocked(blocks, shown);
+  const images = hidePageImages(shown);
+  const locked = markLocked(blocks, images.lines);
   const unref = (text: string) => text.replace(/<figure data-ref="(\d+)"\s*>\s*<\/figure>/g, (_, i) => figures[+i] ?? "");
-  return { lines: locked.lines, restore: (text) => unref(locked.restore(text)) };
+  return { lines: locked.lines, restore: (text) => unref(images.restore(locked.restore(text))) };
 }
 
 /** The top-level table cell holding the whole text selection, if the user selected inside one. */
